@@ -35,6 +35,12 @@ const SYMBOL_MAP: Record<string, string> = {
   "TVC:USOIL": "CL=F",
   "TVC:UKOIL": "BZ=F",
   "OANDA:NATGASUSD": "NG=F",
+  "NSE:NIFTY": "^NSEI",
+  "NSE:NIFTY50": "^NSEI",
+  "NSE:BANKNIFTY": "^NSEBANK",
+  "NSE:CNXIT": "^CNXIT",
+  "NSE:CNXAUTO": "^CNXAUTO",
+  "NSE:CNXPHARMA": "^CNXPHARMA",
 };
 
 const cache = new Map<string, CacheEntry>();
@@ -43,6 +49,11 @@ const pendingRequests = new Map<string, Promise<CacheEntry["data"]>>();
 function resolveYahooSymbol(rawSymbol: string): string {
   const upper = rawSymbol.trim().toUpperCase();
   if (SYMBOL_MAP[upper]) return SYMBOL_MAP[upper];
+
+  if (upper.startsWith("NSE:")) {
+    const ticker = upper.slice("NSE:".length);
+    return ticker.endsWith(".NS") ? ticker : `${ticker.replace(".", "-")}.NS`;
+  }
 
   if (upper.startsWith("FX:") || upper.startsWith("FX_IDC:")) {
     const pair = upper.split(":").pop() || upper;

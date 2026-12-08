@@ -14,7 +14,8 @@ export type RgbCardVariant =
   | "copper"
   | "oil"
   | "gas"
-  | "forex";
+  | "forex"
+  | "india";
 
 type RgbCardProps = {
   children: ReactNode;
@@ -98,6 +99,13 @@ const VARIANT_STYLES: Record<
     glow: "shadow-[0_0_22px_rgba(16,185,129,0.32),0_0_44px_rgba(34,211,238,0.16)]",
     spotlight: "rgba(16, 185, 129, 0.18)",
     duration: 9,
+  },
+  india: {
+    gradient:
+      "linear-gradient(90deg, #f97316, #fbbf24, #f8fafc, #10b981, #0ea5e9, #f97316)",
+    glow: "shadow-[0_0_22px_rgba(249,115,22,0.28),0_0_42px_rgba(16,185,129,0.18)]",
+    spotlight: "rgba(251, 191, 36, 0.16)",
+    duration: 10,
   },
 };
 

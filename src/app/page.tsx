@@ -13,6 +13,8 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import EnergyCardSurface from "@/components/EnergyCardSurface";
 import MarktickrLogo from "@/components/MarktickrLogo";
 import AnalystQuantSuite from "@/components/AnalystQuantSuite";
+import IndiaNseSection from "@/components/IndiaNseSection";
+import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import type { QuantAnalysis } from "@/lib/quantModel";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -76,7 +78,7 @@ type NewsArticle = {
 
 type WatchlistItem = {
   symbol: string;
-  type: "stock" | "crypto" | "commodity" | "forex";
+  type: "stock" | "india" | "crypto" | "commodity" | "forex";
 };
 
 const WATCHLIST_STORAGE_KEY = "marktickr-watchlist";
@@ -92,6 +94,7 @@ function isValidWatchlistItem(item: unknown): item is WatchlistItem {
   return (
     typeof candidate.symbol === "string" &&
     (candidate.type === "stock" ||
+      candidate.type === "india" ||
       candidate.type === "crypto" ||
       candidate.type === "commodity" ||
       candidate.type === "forex")
@@ -273,6 +276,9 @@ const CURRENCY_LABELS: Record<string, string> = {
 
 export default function Home() {
   const [stocks, setStocks] = useState<Stock[]>([]);
+  const [indiaIndices, setIndiaIndices] = useState<IndiaIndex[]>([]);
+  const [indiaStocks, setIndiaStocks] = useState<IndiaStock[]>([]);
+  const [indiaUpdatedAt, setIndiaUpdatedAt] = useState("");
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [forexPairs, setForexPairs] = useState<ForexPair[]>([]);
@@ -295,7 +301,7 @@ export default function Home() {
   const [forexSearch, setForexSearch] = useState("");
   const [newsSearch, setNewsSearch] = useState("");
   const [watchlistFilter, setWatchlistFilter] = useState<
-    "all" | "stock" | "crypto" | "commodity" | "forex"
+    "all" | "stock" | "india" | "crypto" | "commodity" | "forex"
   >("all");
 
   const [newsLoading, setNewsLoading] = useState(true);
@@ -308,15 +314,19 @@ export default function Home() {
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const [marketLoading, setMarketLoading] = useState(true);
+  const [indiaLoading, setIndiaLoading] = useState(true);
   const [cryptoLoading, setCryptoLoading] = useState(true);
   const [commoditiesLoading, setCommoditiesLoading] = useState(true);
   const [forexLoading, setForexLoading] = useState(true);
   const [marketError, setMarketError] = useState("");
+  const [indiaError, setIndiaError] = useState("");
   const [cryptoError, setCryptoError] = useState("");
   const [commoditiesError, setCommoditiesError] = useState("");
   const [forexError, setForexError] = useState("");
 
   const [selectedSymbol, setSelectedSymbol] = useState("NASDAQ:AAPL");
+  const [selectedIndiaSymbol, setSelectedIndiaSymbol] =
+    useState("NSE:RELIANCE");
   const [selectedCryptoSymbol, setSelectedCryptoSymbol] =
     useState("BINANCE:BTCUSDT");
   const [selectedMetalSymbol, setSelectedMetalSymbol] =
@@ -630,17 +640,44 @@ export default function Home() {
     }
   }, []);
 
+  const loadIndiaMarkets = useCallback(async () => {
+    setIndiaLoading(true);
+    setIndiaError("");
+
+    try {
+      const response = await fetch("/api/india");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "NSE India data unavailable");
+      }
+
+      setIndiaIndices(Array.isArray(data.indices) ? data.indices : []);
+      setIndiaStocks(Array.isArray(data.stocks) ? data.stocks : []);
+      setIndiaUpdatedAt(
+        typeof data.updatedAt === "string" ? data.updatedAt : ""
+      );
+    } catch (err) {
+      setIndiaError(
+        err instanceof Error ? err.message : "Unable to load NSE India market data"
+      );
+    } finally {
+      setIndiaLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadMarkets();
+    loadIndiaMarkets();
     loadCrypto();
     loadCommodities();
     loadForex();
     loadNews();
-  }, [loadMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
+  }, [loadMarkets, loadIndiaMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
 
   function addToWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity" | "forex"
+    type: WatchlistItem["type"]
   ) {
     const alreadyAdded = watchlist.some(
       (item) => item.symbol === symbol && item.type === type
@@ -653,7 +690,7 @@ export default function Home() {
 
   function removeFromWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity" | "forex"
+    type: WatchlistItem["type"]
   ) {
     saveWatchlist(
       watchlist.filter(
@@ -664,7 +701,7 @@ export default function Home() {
 
   function isInWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity" | "forex"
+    type: WatchlistItem["type"]
   ) {
     return watchlist.some(
       (item) => item.symbol === symbol && item.type === type
@@ -673,9 +710,14 @@ export default function Home() {
 
   function openWatchlistChart(
     symbol: string,
-    type: "stock" | "crypto" | "commodity" | "forex"
+    type: WatchlistItem["type"]
   ) {
-    if (type === "crypto") {
+    if (type === "india") {
+      setSelectedIndiaSymbol(`NSE:${symbol}`);
+      document.getElementById("india-nse-chart")?.scrollIntoView({
+        behavior: "smooth",
+      });
+    } else if (type === "crypto") {
       setSelectedCryptoSymbol(`BINANCE:${symbol}USDT`);
       document.getElementById("crypto-chart")?.scrollIntoView({
         behavior: "smooth",
@@ -719,12 +761,15 @@ export default function Home() {
     }
   }
 
-  async function askAnalyst(overrideQuestion?: string) {
+  async function askAnalyst(overrideQuestion?: string, overrideTicker?: string) {
     const promptText = (overrideQuestion ?? question).trim();
     if (!promptText || loading) return;
 
     if (overrideQuestion !== undefined) {
       setQuestion(overrideQuestion);
+    }
+    if (overrideTicker !== undefined) {
+      setAnalystTicker(overrideTicker);
     }
 
     setLoading(true);
@@ -738,7 +783,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: promptText,
-          ticker: analystTicker,
+          ticker: overrideTicker ?? analystTicker,
         }),
       });
 
@@ -759,11 +804,11 @@ export default function Home() {
     }
   }
 
-  function askAboutAsset(promptText: string) {
+  function askAboutAsset(promptText: string, explicitSymbol?: string) {
     document.getElementById("analyst")?.scrollIntoView({
       behavior: "smooth",
     });
-    void askAnalyst(promptText);
+    void askAnalyst(promptText, explicitSymbol ?? "AUTO");
   }
 
   async function analyzeNews(article: NewsArticle) {
@@ -940,6 +985,12 @@ export default function Home() {
               className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
               Stocks
+            </a>
+            <a
+              href="#india-nse"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-amber-300"
+            >
+              India (NSE)
             </a>
             <a
               href="#crypto"
@@ -1341,6 +1392,28 @@ export default function Home() {
             </div>
           </section>
         </Reveal>
+
+        <IndiaNseSection
+          indices={indiaIndices}
+          stocks={indiaStocks}
+          loading={indiaLoading}
+          error={indiaError}
+          updatedAt={indiaUpdatedAt}
+          onRefresh={() => void loadIndiaMarkets()}
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          inrPerUsd={usdRates.INR || 85}
+          selectedChartSymbol={selectedIndiaSymbol}
+          onSelectChartSymbol={setSelectedIndiaSymbol}
+          isInWatchlist={(sym) => isInWatchlist(sym, "india")}
+          onToggleWatchlist={(sym) =>
+            isInWatchlist(sym, "india")
+              ? removeFromWatchlist(sym, "india")
+              : addToWatchlist(sym, "india")
+          }
+          onAskAi={(prompt, yahooSymbol) => askAboutAsset(prompt, yahooSymbol)}
+        />
 
         <section id="crypto" className="mb-12">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -2357,6 +2430,11 @@ export default function Home() {
                   <option value="GOOGL">Alphabet (GOOGL)</option>
                   <option value="AMD">AMD (AMD)</option>
                   <option value="JPM">JPMorgan (JPM)</option>
+                  <option value="^NSEI">NIFTY 50 (NSE)</option>
+                  <option value="RELIANCE.NS">Reliance Ind. (NSE)</option>
+                  <option value="TCS.NS">TCS (NSE)</option>
+                  <option value="HDFCBANK.NS">HDFC Bank (NSE)</option>
+                  <option value="INFY.NS">Infosys (NSE)</option>
                   <option value="BTC-USD">Bitcoin (BTC)</option>
                   <option value="ETH-USD">Ethereum (ETH)</option>
                   <option value="GC=F">Gold (XAU)</option>
@@ -2453,6 +2531,7 @@ export default function Home() {
                 displayCurrency={displayCurrency}
                 currencyRate={displayRate}
                 currencySymbol={displaySymbol}
+                inrPerUsd={usdRates.INR || 85}
               />
             )}
 
@@ -2520,6 +2599,7 @@ export default function Home() {
                 [
                   { id: "all", label: "All" },
                   { id: "stock", label: "Stocks" },
+                  { id: "india", label: "India (NSE)" },
                   { id: "crypto", label: "Crypto" },
                   { id: "commodity", label: "Commodities" },
                   { id: "forex", label: "Forex" },
@@ -2563,11 +2643,18 @@ export default function Home() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredWatchlist.map((item) => {
                 const isStock = item.type === "stock";
+                const isIndia = item.type === "india";
                 const isCommodity = item.type === "commodity";
                 const isForex = item.type === "forex";
 
                 const stock = isStock
                   ? workingStocks.find(
+                      (entry) => entry.symbol === item.symbol
+                    )
+                  : undefined;
+
+                const indiaStock = isIndia
+                  ? indiaStocks.find(
                       (entry) => entry.symbol === item.symbol
                     )
                   : undefined;
@@ -2593,76 +2680,99 @@ export default function Home() {
 
                 const name = stock
                   ? stock.name || stock.symbol
-                  : commodity
-                    ? commodity.name
-                    : fx
-                      ? fx.name
-                      : cryptoNames[item.symbol] || item.symbol;
+                  : indiaStock
+                    ? indiaStock.name
+                    : commodity
+                      ? commodity.name
+                      : fx
+                        ? fx.name
+                        : cryptoNames[item.symbol] || item.symbol;
+
+                const inrPerUsdRate = Math.max(1, usdRates.INR || 85);
+                const convertInrToDisplay = (inrVal: number) =>
+                  displayCurrency === "INR"
+                    ? inrVal
+                    : (inrVal / inrPerUsdRate) * displayRate;
 
                 const rawPrice =
                   stock?.price ??
                   coin?.price ??
                   commodity?.price ??
-                  fx?.price;
+                  fx?.price ??
+                  indiaStock?.price;
                 const rawChange =
                   stock?.change ??
                   coin?.change ??
                   commodity?.change ??
-                  fx?.change;
+                  fx?.change ??
+                  indiaStock?.change;
                 const percentChange =
                   stock?.percent_change ??
                   coin?.percent_change ??
                   commodity?.percent_change ??
-                  fx?.percent_change;
+                  fx?.percent_change ??
+                  indiaStock?.percentChange;
                 const displayValue =
                   rawPrice !== undefined
                     ? isForex
                       ? Number(rawPrice)
-                      : convertUsd(Number(rawPrice))
+                      : isIndia
+                        ? convertInrToDisplay(Number(rawPrice))
+                        : convertUsd(Number(rawPrice))
                     : undefined;
                 const displayChange =
                   rawChange !== undefined
                     ? isForex
                       ? Number(rawChange)
-                      : convertUsd(Number(rawChange))
+                      : isIndia
+                        ? convertInrToDisplay(Number(rawChange))
+                        : convertUsd(Number(rawChange))
                     : undefined;
                 const itemLoading = isStock
                   ? marketLoading
-                  : isCommodity
-                    ? commoditiesLoading
+                  : isIndia
+                    ? indiaLoading
+                    : isCommodity
+                      ? commoditiesLoading
+                      : isForex
+                        ? forexLoading
+                        : cryptoLoading;
+                const changeDecimals =
+                  isStock || isIndia
+                    ? getConvertedDecimals(displayValue ?? 100, 2)
                     : isForex
-                      ? forexLoading
-                      : cryptoLoading;
-                const changeDecimals = isStock
-                  ? getConvertedDecimals(displayValue ?? 100, 2)
-                  : isForex
-                    ? fx?.decimals ?? 4
-                    : isCommodity
-                      ? getConvertedDecimals(
-                          displayValue ?? 100,
-                          Number(rawPrice) < 20 ? 3 : 2
-                        )
-                      : displayChange !== undefined
-                        ? getCryptoDecimals(displayChange)
-                        : 2;
-                const priceDecimals = isStock
-                  ? getConvertedDecimals(displayValue ?? 100, 2)
-                  : isForex
-                    ? fx?.decimals ?? 4
-                    : isCommodity
-                      ? getConvertedDecimals(
-                          displayValue ?? 100,
-                          Number(rawPrice) < 20 ? 3 : 2
-                        )
-                      : displayValue !== undefined
-                        ? getCryptoDecimals(displayValue)
-                        : 2;
+                      ? fx?.decimals ?? 4
+                      : isCommodity
+                        ? getConvertedDecimals(
+                            displayValue ?? 100,
+                            Number(rawPrice) < 20 ? 3 : 2
+                          )
+                        : displayChange !== undefined
+                          ? getCryptoDecimals(displayChange)
+                          : 2;
+                const priceDecimals =
+                  isStock || isIndia
+                    ? getConvertedDecimals(displayValue ?? 100, 2)
+                    : isForex
+                      ? fx?.decimals ?? 4
+                      : isCommodity
+                        ? getConvertedDecimals(
+                            displayValue ?? 100,
+                            Number(rawPrice) < 20 ? 3 : 2
+                          )
+                        : displayValue !== undefined
+                          ? getCryptoDecimals(displayValue)
+                          : 2;
 
                 return (
                   <RgbCard
                     key={`${item.type}-${item.symbol}`}
                     variant={
-                      isForex ? "forex" : commodity?.theme || "rgb"
+                      isForex
+                        ? "forex"
+                        : isIndia
+                          ? "india"
+                          : commodity?.theme || "rgb"
                     }
                     className="bg-[#101e30] p-5"
                   >
@@ -2671,11 +2781,13 @@ export default function Home() {
                         <p className="text-xs uppercase tracking-wider text-slate-500">
                           {isStock
                             ? "Stock"
-                            : isCommodity
-                              ? "Commodity"
-                              : isForex
-                                ? "Currency Pair"
-                                : "Cryptocurrency"}
+                            : isIndia
+                              ? "NSE India"
+                              : isCommodity
+                                ? "Commodity"
+                                : isForex
+                                  ? "Currency Pair"
+                                  : "Cryptocurrency"}
                         </p>
 
                         <h3 className="mt-1 font-semibold">
@@ -2751,7 +2863,8 @@ export default function Home() {
                         type="button"
                         onClick={() =>
                           askAboutAsset(
-                            `Analyze ${name} (${item.symbol}) market outlook, key drivers, and risks.`
+                            `Analyze ${name} (${item.symbol}) market outlook, key drivers, and risks.`,
+                            isIndia ? `${item.symbol}.NS` : undefined
                           )
                         }
                         className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-500/50 px-3 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:bg-blue-500/15"

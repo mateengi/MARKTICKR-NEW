@@ -164,7 +164,7 @@ const TIER1_WALL_STREET_GIANTS = [
 let cachedYahooAuth: { cookie: string; crumb: string; expiresAt: number } | null =
   null;
 
-async function getYahooAuth(forceRefresh = false) {
+export async function getYahooAuth(forceRefresh = false) {
   if (!forceRefresh && cachedYahooAuth && Date.now() < cachedYahooAuth.expiresAt) {
     return cachedYahooAuth;
   }
@@ -417,6 +417,29 @@ const KNOWN_SYMBOL_ALIASES: Array<[RegExp, string]> = [
   [/\b(COPPER)\b/i, "HG=F"],
   [/\b(CRUDE|OIL|WTI|BRENT)\b/i, "CL=F"],
   [/\b(NATURAL GAS|NATGAS)\b/i, "NG=F"],
+  [/\b(RELIANCE|RELIANCE\.NS)\b/i, "RELIANCE.NS"],
+  [/\b(TCS|TATA CONSULTANCY|TCS\.NS)\b/i, "TCS.NS"],
+  [/\b(HDFCBANK|HDFC BANK|HDFCBANK\.NS)\b/i, "HDFCBANK.NS"],
+  [/\b(ICICIBANK|ICICI BANK|ICICIBANK\.NS)\b/i, "ICICIBANK.NS"],
+  [/\b(INFY|INFOSYS|INFY\.NS)\b/i, "INFY.NS"],
+  [/\b(BHARTIARTL|AIRTEL|BHARTI AIRTEL|BHARTIARTL\.NS)\b/i, "BHARTIARTL.NS"],
+  [/\b(SBIN|SBI|STATE BANK OF INDIA|SBIN\.NS)\b/i, "SBIN.NS"],
+  [/\b(ITC|ITC\.NS)\b/i, "ITC.NS"],
+  [/\b(LARSEN|L&T|LT\.NS)\b/i, "LT.NS"],
+  [/\b(HINDUNILVR|HUL|HINDUSTAN UNILEVER|HINDUNILVR\.NS)\b/i, "HINDUNILVR.NS"],
+  [/\b(BAJFINANCE|BAJAJ FINANCE|BAJFINANCE\.NS)\b/i, "BAJFINANCE.NS"],
+  [/\b(SUNPHARMA|SUN PHARMA|SUNPHARMA\.NS)\b/i, "SUNPHARMA.NS"],
+  [/\b(MARUTI|MARUTI SUZUKI|MARUTI\.NS)\b/i, "MARUTI.NS"],
+  [/\b(AXISBANK|AXIS BANK|AXISBANK\.NS)\b/i, "AXISBANK.NS"],
+  [/\b(WIPRO|WIPRO\.NS)\b/i, "WIPRO.NS"],
+  [/\b(TATASTEEL|TATA STEEL|TATASTEEL\.NS)\b/i, "TATASTEEL.NS"],
+  [/\b(ONGC|ONGC\.NS)\b/i, "ONGC.NS"],
+  [/\b(NTPC|NTPC\.NS)\b/i, "NTPC.NS"],
+  [/\b(M&M|MAHINDRA)\b/i, "M&M.NS"],
+  [/\b(HCLTECH|HCL TECH|HCLTECH\.NS)\b/i, "HCLTECH.NS"],
+  [/\b(BANKNIFTY|NIFTY BANK)\b/i, "^NSEBANK"],
+  [/\b(NIFTY IT|CNXIT)\b/i, "^CNXIT"],
+  [/\b(NIFTY|NIFTY 50|NIFTY50)\b/i, "^NSEI"],
 ];
 
 // Representative baseline Three-Statement / DCF drivers ($B, shares in B)
@@ -555,6 +578,59 @@ const BASELINE_FUNDAMENTALS: Record<
     netDebtBn: 0,
     sharesBn: 2.82,
   },
+  // Indian NSE Blue Chips (native INR Billions, shares in Billions)
+  "RELIANCE.NS": {
+    baseRevenueBn: 9600,
+    revenueGrowthPct: 10.5,
+    ebitMarginPct: 11.8,
+    daPctOfRev: 5.2,
+    capexPctOfRev: 10.5,
+    nwcPctOfRev: 1.0,
+    taxRatePct: 24.0,
+    waccPct: 11.2,
+    terminalGrowthPct: 4.5,
+    netDebtBn: 1250,
+    sharesBn: 13.53,
+  },
+  "TCS.NS": {
+    baseRevenueBn: 2550,
+    revenueGrowthPct: 8.5,
+    ebitMarginPct: 24.8,
+    daPctOfRev: 2.1,
+    capexPctOfRev: 1.6,
+    nwcPctOfRev: 1.5,
+    taxRatePct: 25.0,
+    waccPct: 10.8,
+    terminalGrowthPct: 4.5,
+    netDebtBn: -380,
+    sharesBn: 3.62,
+  },
+  "HDFCBANK.NS": {
+    baseRevenueBn: 2800,
+    revenueGrowthPct: 11.5,
+    ebitMarginPct: 34.0,
+    daPctOfRev: 1.5,
+    capexPctOfRev: 1.8,
+    nwcPctOfRev: 1.0,
+    taxRatePct: 25.0,
+    waccPct: 11.0,
+    terminalGrowthPct: 4.5,
+    netDebtBn: 0,
+    sharesBn: 7.62,
+  },
+  "INFY.NS": {
+    baseRevenueBn: 1620,
+    revenueGrowthPct: 8.0,
+    ebitMarginPct: 21.2,
+    daPctOfRev: 2.8,
+    capexPctOfRev: 1.9,
+    nwcPctOfRev: 1.5,
+    taxRatePct: 26.0,
+    waccPct: 10.9,
+    terminalGrowthPct: 4.5,
+    netDebtBn: -260,
+    sharesBn: 4.15,
+  },
 };
 
 export function detectTickerFromQuery(
@@ -564,6 +640,20 @@ export function detectTickerFromQuery(
   if (explicitTicker && explicitTicker !== "AUTO") {
     return explicitTicker.trim().toUpperCase();
   }
+
+  const nsePrefixed = /\bNSE:([A-Z0-9&-]{1,15})\b/i.exec(question);
+  if (nsePrefixed) {
+    const raw = nsePrefixed[1].toUpperCase();
+    if (raw === "NIFTY" || raw === "NIFTY50") return "^NSEI";
+    if (raw === "BANKNIFTY") return "^NSEBANK";
+    if (raw === "CNXIT") return "^CNXIT";
+    if (raw === "CNXAUTO") return "^CNXAUTO";
+    if (raw === "CNXPHARMA") return "^CNXPHARMA";
+    return `${raw}.NS`;
+  }
+
+  const nseDot = /\b([A-Z0-9&-]{2,15}\.NS)\b/i.exec(question);
+  if (nseDot) return nseDot[1].toUpperCase();
 
   for (const [pattern, symbol] of KNOWN_SYMBOL_ALIASES) {
     if (pattern.test(question)) {
@@ -1026,29 +1116,41 @@ export async function buildQuantAnalysis(
         status: assetTierContribution >= 0 ? "positive" : "negative",
       },
     ];
+    const isIndian = yahooSymbol.endsWith(".NS") || yahooSymbol.startsWith("^NSE") || yahooSymbol.startsWith("^CNX");
     const dcfDrivers: DcfDrivers = baseline
       ? {
           ...baseline,
           isEquity: true,
-          sourceNote:
-            "Baseline 3-statement scenario calibrated to company scale — adjust any driver slider below.",
+          sourceNote: isIndian
+            ? "Baseline INR (₹B) 3-statement scenario — adjust any driver slider below."
+            : "Baseline 3-statement scenario calibrated to company scale — adjust any driver slider below.",
         }
       : {
-          baseRevenueBn: isEquity ? 50 : 100,
-          revenueGrowthPct: isEquity ? 10.0 : 6.0,
+          baseRevenueBn: isIndian ? 1200 : isEquity ? 50 : 100,
+          revenueGrowthPct: isIndian ? 11.0 : isEquity ? 10.0 : 6.0,
           ebitMarginPct: isEquity ? 22.0 : 25.0,
           daPctOfRev: 4.5,
           capexPctOfRev: 5.5,
           nwcPctOfRev: 1.5,
-          taxRatePct: 18.0,
-          waccPct: clamp(Number((annualizedVolPct * 0.28).toFixed(1)), 7.5, 14.5),
-          terminalGrowthPct: 2.8,
-          netDebtBn: 5,
-          sharesBn: isEquity ? 1.0 : 100 / Math.max(0.01, spotPrice),
+          taxRatePct: isIndian ? 25.0 : 18.0,
+          waccPct: clamp(
+            Number((annualizedVolPct * 0.28).toFixed(1)),
+            isIndian ? 9.5 : 7.5,
+            14.5
+          ),
+          terminalGrowthPct: isIndian ? 4.2 : 2.8,
+          netDebtBn: isIndian ? 40 : 5,
+          sharesBn: isIndian
+            ? 2400 / Math.max(1, spotPrice)
+            : isEquity
+              ? 1.0
+              : 100 / Math.max(0.01, spotPrice),
           isEquity,
-          sourceNote: isEquity
-            ? "Illustrative 3-statement & DCF template — customize Revenue, Margin, WACC & Growth sliders."
-            : "Scenario cash-flow proxy calibrated to spot price & volatility — customize sliders to stress-test.",
+          sourceNote: isIndian
+            ? "Illustrative NSE INR (₹B) 3-statement & DCF template — customize Revenue, Margin, WACC & Growth sliders."
+            : isEquity
+              ? "Illustrative 3-statement & DCF template — customize Revenue, Margin, WACC & Growth sliders."
+              : "Scenario cash-flow proxy calibrated to spot price & volatility — customize sliders to stress-test.",
         };
 
     // Technicals for Prediction of the Day

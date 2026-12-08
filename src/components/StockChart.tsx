@@ -9,6 +9,7 @@ type StockChartProps = {
   currencyRate?: number;
   currencySymbol?: string;
   convertible?: boolean;
+  defaultMode?: "tradingview" | "converted";
 };
 
 type Candle = {
@@ -61,11 +62,12 @@ export default function StockChart({
   currencyRate = 1,
   currencySymbol = "$",
   convertible = true,
+  defaultMode = "tradingview",
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
 
   const [activeMode, setActiveMode] = useState<"tradingview" | "converted">(
-    "tradingview"
+    defaultMode
   );
   const [range, setRange] = useState<"1mo" | "3mo" | "6mo" | "1y">("6mo");
   const [candles, setCandles] = useState<Candle[]>([]);

@@ -13,6 +13,7 @@ type AnalystQuantSuiteProps = {
   displayCurrency?: string;
   currencyRate?: number;
   currencySymbol?: string;
+  inrPerUsd?: number;
 };
 
 type GaugeSegment = {
@@ -263,9 +264,16 @@ function formatMoney(
 export default function AnalystQuantSuite({
   quant,
   displayCurrency = "USD",
-  currencyRate = 1,
+  currencyRate: rawCurrencyRate = 1,
   currencySymbol = "$",
+  inrPerUsd = 85,
 }: AnalystQuantSuiteProps) {
+  const currencyRate =
+    quant.currency === "INR"
+      ? displayCurrency === "INR"
+        ? 1
+        : rawCurrencyRate / Math.max(1, inrPerUsd)
+      : rawCurrencyRate;
   const reduceMotion = useReducedMotion();
   const [drivers, setDrivers] = useState<DcfDrivers>(quant.dcfDrivers);
   const [activeTab, setActiveTab] = useState<

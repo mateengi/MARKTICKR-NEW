@@ -1,0 +1,840 @@
+"use client";
+
+import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
+import GeminiSparkle from "@/components/GeminiSparkle";
+import RgbButton from "@/components/RgbButton";
+import RgbCard from "@/components/RgbCard";
+import StockChart from "@/components/StockChart";
+import { useMemo, useState } from "react";
+
+type IndiaNseSectionProps = {
+  indices: IndiaIndex[];
+  stocks: IndiaStock[];
+  loading: boolean;
+  error: string;
+  updatedAt?: string;
+  onRefresh: () => void;
+  displayCurrency: string;
+  displayRate: number;
+  displaySymbol: string;
+  inrPerUsd: number;
+  selectedChartSymbol: string;
+  onSelectChartSymbol: (symbol: string) => void;
+  isInWatchlist: (symbol: string) => boolean;
+  onToggleWatchlist: (symbol: string) => void;
+  onAskAi: (prompt: string, yahooSymbol?: string) => void;
+};
+
+type LensPreset =
+  | "all"
+  | "growth_discount"
+  | "momentum_breakout"
+  | "income_safety"
+  | "top_gainers"
+  | "top_losers";
+
+const LENS_PRESETS: Array<{ id: LensPreset; label: string; hint: string }> = [
+  { id: "all", label: "All NSE Leaders", hint: "NIFTY 50 Flagships" },
+  {
+    id: "growth_discount",
+    label: "Growth at a Discount",
+    hint: "P/E < 22 & ROE ≥ 14%",
+  },
+  {
+    id: "momentum_breakout",
+    label: "Momentum + Breakout",
+    hint: "Above 50 & 200 DMA",
+  },
+  {
+    id: "income_safety",
+    label: "Income + Safety",
+    hint: "Div ≥ 1.4% & Low D/E",
+  },
+  { id: "top_gainers", label: "Top Gainers", hint: "Strongest % Today" },
+  { id: "top_losers", label: "Top Losers", hint: "Biggest Dip Today" },
+];
+
+function formatCrores(cr: number | null): string {
+  if (cr === null) return "—";
+  return `₹${cr.toLocaleString("en-IN")} Cr`;
+}
+
+function formatConvertedInrPrice(
+  inrValue: number,
+  displayCurrency: string,
+  displayRate: number,
+  displaySymbol: string,
+  inrPerUsd: number
+): string {
+  const rate =
+    displayCurrency === "INR" ? 1 : displayRate / Math.max(1, inrPerUsd);
+  const converted = inrValue * rate;
+  const prefix = displaySymbol.length > 2 ? `${displaySymbol} ` : displaySymbol;
+  const decimals =
+    displayCurrency === "JPY" && Math.abs(converted) >= 100
+      ? 0
+      : Math.abs(converted) < 1
+        ? 4
+        : 2;
+  return `${prefix}${converted.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
+
+export default function IndiaNseSection({
+  indices,
+  stocks,
+  loading,
+  error,
+  updatedAt,
+  onRefresh,
+  displayCurrency,
+  displayRate,
+  displaySymbol,
+  inrPerUsd,
+  selectedChartSymbol,
+  onSelectChartSymbol,
+  isInWatchlist,
+  onToggleWatchlist,
+  onAskAi,
+}: IndiaNseSectionProps) {
+  const [selectedPreset, setSelectedPreset] = useState<LensPreset>("all");
+  const [selectedSector, setSelectedSector] = useState("ALL");
+  const [lensQuery, setLensQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [showAllIndia, setShowAllIndia] = useState(false);
+
+  const sectors = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of stocks) {
+      if (s.sector) set.add(s.sector);
+    }
+    return ["ALL", ...Array.from(set).sort()];
+  }, [stocks]);
+
+  const advances = stocks.filter((s) => s.percentChange >= 0).length;
+  const declines = stocks.length - advances;
+
+  const screenedStocks = useMemo(() => {
+    const q = lensQuery.trim().toLowerCase();
+
+    let list = stocks.filter((stock) => {
+      if (selectedSector !== "ALL" && stock.sector !== selectedSector) {
+        return false;
+      }
+
+      if (selectedPreset === "growth_discount") {
+        const peOk = stock.pe !== null && stock.pe > 0 && stock.pe <= 24;
+        const roeOk = stock.roePct === null || stock.roePct >= 14;
+        if (!peOk || !roeOk) return false;
+      } else if (selectedPreset === "momentum_breakout") {
+        if (!stock.above50Dma || !stock.above200Dma) return false;
+      } else if (selectedPreset === "income_safety") {
+        const divOk = stock.divYieldPct !== null && stock.divYieldPct >= 1.4;
+        const deOk = stock.debtToEquity === null || stock.debtToEquity <= 75;
+        if (!divOk || !deOk) return false;
+      }
+
+      if (!q) return true;
+
+      // Support NSE Market Lens style smart English queries too
+      if (q.includes("high roe") && (stock.roePct === null || stock.roePct < 15)) {
+        return false;
+      }
+      if (q.includes("low pe") && (stock.pe === null || stock.pe > 22)) {
+        return false;
+      }
+      if (
+        (q.includes("breakout") || q.includes("dma")) &&
+        (!stock.above50Dma || !stock.above200Dma)
+      ) {
+        return false;
+      }
+      if (
+        q.includes("low debt") &&
+        stock.debtToEquity !== null &&
+        stock.debtToEquity > 50
+      ) {
+        return false;
+      }
+      if (
+        (q.includes("dividend") || q.includes("income")) &&
+        (stock.divYieldPct === null || stock.divYieldPct < 1.5)
+      ) {
+        return false;
+      }
+
+      if (
+        q.includes("high roe") ||
+        q.includes("low pe") ||
+        q.includes("breakout") ||
+        q.includes("dma") ||
+        q.includes("low debt") ||
+        q.includes("dividend") ||
+        q.includes("income")
+      ) {
+        return true;
+      }
+
+      return (
+        stock.symbol.toLowerCase().includes(q) ||
+        stock.name.toLowerCase().includes(q) ||
+        stock.sector.toLowerCase().includes(q)
+      );
+    });
+
+    if (selectedPreset === "top_gainers") {
+      list = [...list].sort((a, b) => b.percentChange - a.percentChange);
+    } else if (selectedPreset === "top_losers") {
+      list = [...list].sort((a, b) => a.percentChange - b.percentChange);
+    } else if (selectedPreset === "momentum_breakout") {
+      list = [...list].sort((a, b) => b.percentChange - a.percentChange);
+    }
+
+    return list;
+  }, [stocks, selectedPreset, selectedSector, lensQuery]);
+
+  const displayedStocks =
+    showAllIndia ||
+    viewMode === "table" ||
+    lensQuery.trim() ||
+    selectedPreset !== "all" ||
+    selectedSector !== "ALL"
+      ? screenedStocks
+      : screenedStocks.slice(0, 8);
+
+  const isIndexChart =
+    selectedChartSymbol.includes("NIFTY") ||
+    selectedChartSymbol.includes("CNX");
+
+  const chartEffectiveRate = isIndexChart
+    ? 1
+    : displayCurrency === "INR"
+      ? 1
+      : displayRate / Math.max(1, inrPerUsd);
+
+  const activeStockMeta = stocks.find(
+    (s) => s.chartSymbol === selectedChartSymbol
+  );
+  const activeIndexMeta = indices.find(
+    (i) => i.chartSymbol === selectedChartSymbol
+  );
+  const activeLabel =
+    activeStockMeta?.name ||
+    activeIndexMeta?.name ||
+    selectedChartSymbol.split(":").pop() ||
+    "RELIANCE";
+
+  const chartSelectOptions = useMemo(() => {
+    const opts: Array<{ symbol: string; label: string }> = [
+      ...indices.map((i) => ({
+        symbol: i.chartSymbol,
+        label: `${i.name} Index (${i.symbol})`,
+      })),
+      ...stocks.map((s) => ({
+        symbol: s.chartSymbol,
+        label: `${s.name} (NSE:${s.symbol})`,
+      })),
+    ];
+    if (opts.length === 0) {
+      return [
+        { symbol: "NSE:RELIANCE", label: "Reliance Industries (NSE:RELIANCE)" },
+        { symbol: "NSE:TCS", label: "TCS (NSE:TCS)" },
+        { symbol: "NSE:NIFTY", label: "NIFTY 50 Index" },
+      ];
+    }
+    return opts;
+  }, [indices, stocks]);
+
+  function handleSelectChart(chartSym: string) {
+    onSelectChartSymbol(chartSym);
+    document
+      .getElementById("india-nse-chart")
+      ?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  return (
+    <section id="india-nse" className="mb-12">
+      {/* Header Banner */}
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
+              🇮🇳 INDIA · NSE MARKET LENS
+            </span>
+            {stocks.length > 0 && (
+              <span className="rounded-full border border-slate-700 bg-[#0d1d2b] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                Breadth:{" "}
+                <span className="font-bold text-emerald-400">
+                  {advances} Adv
+                </span>{" "}
+                /{" "}
+                <span className="font-bold text-rose-400">{declines} Dec</span>
+              </span>
+            )}
+            {updatedAt && (
+              <span className="text-[11px] text-slate-500">
+                Updated{" "}
+                {new Date(updatedAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            )}
+          </div>
+
+          <h2 className="text-2xl font-semibold text-white">
+            Indian Stock Market — NSE Market Lens
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Live NIFTY indices, Market Lens P/E, P/B, ROE &amp; 50/200 DMA
+            screener for NSE equities. Displayed in {displayCurrency} with native{" "}
+            <span className="text-amber-300">INR (₹)</span> exchange reference.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://marketlens.nseindia.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-amber-500/40 bg-[#101e30] px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/10"
+          >
+            Official NSE Market Lens ↗
+          </a>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="rounded-lg border border-emerald-500/40 bg-[#0d1d2b] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
+          >
+            Refresh NSE
+          </button>
+        </div>
+      </div>
+
+      {/* Live NSE Indices Strip */}
+      {indices.length > 0 && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {indices.map((idx) => {
+            const isPositive = idx.percentChange >= 0;
+            const isSelected = selectedChartSymbol === idx.chartSymbol;
+            return (
+              <button
+                key={idx.symbol}
+                type="button"
+                onClick={() => handleSelectChart(idx.chartSymbol)}
+                className={`rounded-xl border p-3.5 text-left transition ${
+                  isSelected
+                    ? "border-amber-400 bg-[#132336] shadow-[0_0_16px_rgba(245,158,11,0.22)]"
+                    : "border-slate-800 bg-[#0b1726] hover:border-amber-500/50"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-300">
+                    {idx.name}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      isPositive
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "bg-rose-500/15 text-rose-400"
+                    }`}
+                  >
+                    {isPositive ? "+" : ""}
+                    {idx.percentChange.toFixed(2)}%
+                  </span>
+                </div>
+                <p className="mt-1.5 text-lg font-extrabold text-white">
+                  {idx.price.toLocaleString("en-IN", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </p>
+                <p
+                  className={`text-xs ${
+                    isPositive ? "text-emerald-400" : "text-rose-400"
+                  }`}
+                >
+                  {isPositive ? "+" : ""}
+                  {idx.change.toFixed(2)} pts
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Market Lens Screener Controls */}
+      <div className="mb-5 space-y-3 rounded-xl border border-slate-800 bg-[#091423] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex-1 min-w-[240px]">
+            <label htmlFor="nse-lens-search" className="sr-only">
+              Search NSE stocks or enter Market Lens query
+            </label>
+            <input
+              id="nse-lens-search"
+              type="search"
+              value={lensQuery}
+              onChange={(e) => setLensQuery(e.target.value)}
+              placeholder='NSE Lens Query: "RELIANCE", "Technology", or try "high roe", "low pe", "breakout", "dividend"...'
+              className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-400"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#07111f] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("cards")}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "cards"
+                  ? "bg-amber-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              Lens Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "table"
+                  ? "bg-amber-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              Screener Table
+            </button>
+          </div>
+        </div>
+
+        {/* Ready-Made NSE Market Lens Screens */}
+        <div className="flex flex-wrap gap-2">
+          {LENS_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setSelectedPreset(preset.id)}
+              title={preset.hint}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                selectedPreset === preset.id
+                  ? "bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950"
+                  : "border border-slate-700 bg-[#0d1c30] text-slate-300 hover:border-amber-400/60"
+              }`}
+            >
+              {preset.label}
+              <span className="ml-1.5 text-[10px] opacity-75">
+                ({preset.hint})
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Sector Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Sector:
+          </span>
+          {sectors.map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              onClick={() => setSelectedSector(sec)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                selectedSector === sec
+                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50"
+                  : "bg-[#0d1c30] text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {sec === "ALL" ? "All Sectors" : sec}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Loading / Error / Empty */}
+      {loading && stocks.length === 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-44 animate-pulse rounded-xl border border-slate-800 bg-[#0d192a] p-5"
+            />
+          ))}
+        </div>
+      )}
+
+      {error && stocks.length === 0 && (
+        <p className="text-sm text-rose-400">{error}</p>
+      )}
+
+      {!loading && !error && screenedStocks.length === 0 && (
+        <div className="rounded-xl border border-slate-800 bg-[#0b1726] p-6 text-center text-sm text-slate-400">
+          No NSE stocks matched this Market Lens screen.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPreset("all");
+              setSelectedSector("ALL");
+              setLensQuery("");
+            }}
+            className="font-semibold text-amber-300 underline"
+          >
+            Reset Filters
+          </button>
+        </div>
+      )}
+
+      {/* Screened NSE Equities: Card View or Table View */}
+      {displayedStocks.length > 0 && viewMode === "cards" && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {displayedStocks.map((stock) => {
+            const isPositive = stock.percentChange >= 0;
+            const added = isInWatchlist(stock.symbol);
+            const selected = selectedChartSymbol === stock.chartSymbol;
+
+            return (
+              <RgbCard
+                key={stock.symbol}
+                variant="india"
+                className={`flex h-full flex-col justify-between bg-[#0f1d2e] p-4 ${
+                  selected ? "ring-1 ring-amber-400/70" : ""
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectChart(stock.chartSymbol)}
+                  className="text-left"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        NSE · {stock.sector}
+                      </p>
+                      <h3 className="mt-0.5 truncate text-base font-bold text-white">
+                        {stock.symbol}
+                      </h3>
+                      <p className="truncate text-xs text-slate-400">
+                        {stock.name}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded px-2 py-0.5 text-xs font-bold ${
+                        isPositive
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-rose-500/15 text-rose-400"
+                      }`}
+                    >
+                      {isPositive ? "+" : ""}
+                      {stock.percentChange.toFixed(2)}%
+                    </span>
+                  </div>
+
+                  <p className="mt-3 text-xl font-extrabold text-white">
+                    {formatConvertedInrPrice(
+                      stock.price,
+                      displayCurrency,
+                      displayRate,
+                      displaySymbol,
+                      inrPerUsd
+                    )}
+                  </p>
+                  {displayCurrency !== "INR" && (
+                    <p className="text-[11px] text-slate-400">
+                      NSE Spot: ₹
+                      {stock.price.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </p>
+                  )}
+
+                  {/* Market Lens Fundamental Snapshot */}
+                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-800 bg-[#08121f] p-2 text-[11px]">
+                    <div>
+                      <span className="block text-[9px] text-slate-500">
+                        P/E
+                      </span>
+                      <span className="font-semibold text-slate-200">
+                        {stock.pe !== null ? `${stock.pe}x` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[9px] text-slate-500">
+                        ROE
+                      </span>
+                      <span className="font-semibold text-emerald-300">
+                        {stock.roePct !== null ? `${stock.roePct}%` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[9px] text-slate-500">
+                        Trend
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          stock.above50Dma && stock.above200Dma
+                            ? "text-emerald-300"
+                            : !stock.above50Dma && !stock.above200Dma
+                              ? "text-rose-300"
+                              : "text-amber-300"
+                        }`}
+                      >
+                        {stock.above50Dma && stock.above200Dma
+                          ? "↑ 50/200"
+                          : !stock.above50Dma && !stock.above200Dma
+                            ? "↓ DMA"
+                            : "~ Mixed"}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAskAi(
+                        `Analyze Indian NSE stock ${stock.name} (${stock.yahooSymbol}) with Bullish/Bearish verdict, day prediction, fundamentals, and risks.`,
+                        stock.yahooSymbol
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-blue-500/40 bg-[#0b1628] px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition hover:border-blue-400"
+                  >
+                    <GeminiSparkle className="h-3 w-3" />
+                    <span>Ask AI</span>
+                  </button>
+
+                  <RgbButton
+                    aria-label={
+                      added
+                        ? `Remove ${stock.symbol} from Watchlist`
+                        : `Add ${stock.symbol} to Watchlist`
+                    }
+                    className={`h-8 w-8 text-xs font-bold ${
+                      added
+                        ? "border-emerald-400 text-emerald-400"
+                        : "border-slate-700 text-slate-300 hover:border-emerald-400"
+                    }`}
+                    onClick={() => onToggleWatchlist(stock.symbol)}
+                  >
+                    {added ? "✓" : "+"}
+                  </RgbButton>
+                </div>
+              </RgbCard>
+            );
+          })}
+        </div>
+      )}
+
+      {displayedStocks.length > 0 && viewMode === "table" && (
+        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#091423]">
+          <table className="w-full min-w-[820px] text-left text-xs">
+            <thead className="border-b border-slate-800 bg-[#0c1a2d] text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th className="px-3.5 py-3">NSE Stock</th>
+                <th className="px-3 py-3">Sector</th>
+                <th className="px-3 py-3 text-right">Price ({displayCurrency})</th>
+                <th className="px-3 py-3 text-right">Day %</th>
+                <th className="px-3 py-3 text-right">M.Cap (₹ Cr)</th>
+                <th className="px-3 py-3 text-right">P/E</th>
+                <th className="px-3 py-3 text-right">P/B</th>
+                <th className="px-3 py-3 text-right">ROE</th>
+                <th className="px-3 py-3 text-right">D/E</th>
+                <th className="px-3 py-3 text-center">50 / 200 DMA</th>
+                <th className="px-3 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/80">
+              {displayedStocks.map((s) => {
+                const pos = s.percentChange >= 0;
+                const added = isInWatchlist(s.symbol);
+                return (
+                  <tr
+                    key={s.symbol}
+                    className="transition hover:bg-[#102036]"
+                  >
+                    <td className="px-3.5 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectChart(s.chartSymbol)}
+                        className="text-left font-bold text-white hover:text-amber-300"
+                      >
+                        {s.symbol}
+                        <span className="block text-[11px] font-normal text-slate-400">
+                          {s.name}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-300">{s.sector}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-white">
+                      {formatConvertedInrPrice(
+                        s.price,
+                        displayCurrency,
+                        displayRate,
+                        displaySymbol,
+                        inrPerUsd
+                      )}
+                      {displayCurrency !== "INR" && (
+                        <span className="block text-[10px] font-normal text-slate-400">
+                          ₹{s.price.toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-bold ${
+                        pos ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {pos ? "+" : ""}
+                      {s.percentChange.toFixed(2)}%
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-300">
+                      {formatCrores(s.marketCapCr)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-200">
+                      {s.pe !== null ? `${s.pe}x` : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-300">
+                      {s.pb !== null ? `${s.pb}x` : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-emerald-300">
+                      {s.roePct !== null ? `${s.roePct}%` : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-300">
+                      {s.debtToEquity !== null ? s.debtToEquity : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      <span
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                          s.above50Dma && s.above200Dma
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : !s.above50Dma && !s.above200Dma
+                              ? "bg-rose-500/15 text-rose-300"
+                              : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {s.above50Dma && s.above200Dma
+                          ? "Above Both"
+                          : !s.above50Dma && !s.above200Dma
+                            ? "Below Both"
+                            : s.above200Dma
+                              ? "Above 200"
+                              : "Above 50"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAskAi(
+                              `Analyze Indian NSE stock ${s.name} (${s.yahooSymbol}) with Bullish/Bearish verdict, day prediction, fundamentals, and risks.`,
+                              s.yahooSymbol
+                            )
+                          }
+                          className="rounded border border-blue-500/40 bg-[#0b1628] px-2 py-1 text-[10px] font-semibold text-sky-300 hover:border-blue-400"
+                        >
+                          AI
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleWatchlist(s.symbol)}
+                          className={`rounded border px-2 py-1 text-[10px] font-bold ${
+                            added
+                              ? "border-emerald-400 text-emerald-300"
+                              : "border-slate-700 text-slate-300 hover:border-emerald-400"
+                          }`}
+                        >
+                          {added ? "✓" : "+"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {viewMode === "cards" &&
+        screenedStocks.length > 8 &&
+        !lensQuery.trim() &&
+        selectedPreset === "all" &&
+        selectedSector === "ALL" && (
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllIndia(!showAllIndia)}
+              className="rounded-lg border border-amber-500/60 px-6 py-2.5 text-sm font-semibold text-amber-300 transition hover:bg-amber-400 hover:text-slate-950"
+            >
+              {showAllIndia
+                ? "Show Fewer NSE Stocks ↑"
+                : `View All ${screenedStocks.length} NSE Stocks ↓`}
+            </button>
+          </div>
+        )}
+
+      {/* Dedicated NSE Chart */}
+      <div id="india-nse-chart" className="mt-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="mb-1 text-xl font-semibold text-white">
+              {activeLabel} ({selectedChartSymbol}) NSE Chart
+            </h3>
+            <p className="text-sm text-slate-400">
+              Click any NSE index or stock above, or switch tickers below.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              onAskAi(
+                `Analyze Indian NSE asset ${activeLabel} (${selectedChartSymbol}) with Bullish/Bearish verdict, day prediction, fundamentals, and risks.`,
+                activeStockMeta?.yahooSymbol || activeIndexMeta?.symbol
+              )
+            }
+            className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+          >
+            <GeminiSparkle className="h-3.5 w-3.5" />
+            <span>Ask AI about {selectedChartSymbol.split(":").pop()}</span>
+          </button>
+        </div>
+
+        <div className="mb-4">
+          <label
+            htmlFor="india-nse-chart-select"
+            className="mb-2 block text-sm text-slate-400"
+          >
+            Select an NSE stock or index
+          </label>
+          <select
+            id="india-nse-chart-select"
+            value={selectedChartSymbol}
+            onChange={(e) => onSelectChartSymbol(e.target.value)}
+            className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-amber-400"
+          >
+            {chartSelectOptions.map((opt) => (
+              <option key={opt.symbol} value={opt.symbol}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <StockChart
+          key={selectedChartSymbol}
+          symbol={selectedChartSymbol}
+          defaultMode="converted"
+          convertible={!isIndexChart}
+          displayCurrency={isIndexChart ? "PTS" : displayCurrency}
+          currencyRate={chartEffectiveRate}
+          currencySymbol={isIndexChart ? "" : displaySymbol}
+        />
+      </div>
+    </section>
+  );
+}
