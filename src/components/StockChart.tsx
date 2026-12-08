@@ -64,22 +64,14 @@ export default function StockChart({
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
 
-  const [userMode, setUserMode] = useState<{
-    currency: string;
-    mode: "tradingview" | "converted";
-  } | null>(null);
+  const [activeMode, setActiveMode] = useState<"tradingview" | "converted">(
+    "tradingview"
+  );
   const [range, setRange] = useState<"1mo" | "3mo" | "6mo" | "1y">("6mo");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartError, setChartError] = useState("");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
-
-  const activeMode: "tradingview" | "converted" =
-    userMode && userMode.currency === displayCurrency
-      ? userMode.mode
-      : convertible && displayCurrency !== "USD"
-        ? "converted"
-        : "tradingview";
 
   // Fetch historical OHLC candles when in Converted / Candles mode
   useEffect(() => {
@@ -247,9 +239,7 @@ export default function StockChart({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              setUserMode({ currency: displayCurrency, mode: "tradingview" })
-            }
+            onClick={() => setActiveMode("tradingview")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeMode === "tradingview"
                 ? "bg-cyan-400 text-slate-950"
@@ -261,9 +251,7 @@ export default function StockChart({
 
           <button
             type="button"
-            onClick={() =>
-              setUserMode({ currency: displayCurrency, mode: "converted" })
-            }
+            onClick={() => setActiveMode("converted")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeMode === "converted"
                 ? "bg-emerald-400 text-slate-950"
@@ -375,9 +363,7 @@ export default function StockChart({
               <p className="text-sm text-red-400">{chartError}</p>
               <button
                 type="button"
-                onClick={() =>
-                  setUserMode({ currency: displayCurrency, mode: "tradingview" })
-                }
+                onClick={() => setActiveMode("tradingview")}
                 className="rounded-lg border border-cyan-500/50 px-4 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400 hover:text-slate-950"
               >
                 Switch to TradingView
