@@ -128,7 +128,6 @@ const DEFAULT_CHART_STOCKS = [
 const STOCK_EXCHANGE_FALLBACK: Record<string, string> = {
   "BRK.B": "NYSE",
   JPM: "NYSE",
-  WMT: "NYSE",
 };
 
 function getStockChartSymbol(symbol: string, exchange?: string): string {

@@ -54,7 +54,10 @@ template onto unrelated questions.
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.GEMINI_API_KEY) {
+    const geminiApiKey =
+      process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+
+    if (!geminiApiKey) {
       return NextResponse.json(
         { error: "Gemini API key is not configured." },
         { status: 500 }
@@ -88,7 +91,7 @@ export async function POST(request: Request) {
     }
 
     const ai = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey: geminiApiKey,
     });
 
     let response;

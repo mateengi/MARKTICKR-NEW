@@ -88,12 +88,85 @@ async function fetchQuote(symbol: string, apiKey: string): Promise<Stock> {
   }
 }
 
+async function fetchYahooQuote(symbol: string): Promise<Stock> {
+  try {
+    const yahooSymbol = symbol.replace(".", "-");
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+      yahooSymbol
+    )}?interval=1d&range=2d`;
+
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      return {
+        symbol,
+        error: `Yahoo Finance HTTP ${response.status}`,
+      };
+    }
+
+    const data = await response.json();
+    const meta = data?.chart?.result?.[0]?.meta;
+    const price = Number(meta?.regularMarketPrice);
+    const prevClose = Number(meta?.chartPreviousClose);
+
+    if (!meta || !Number.isFinite(price)) {
+      return {
+        symbol,
+        error: "Data unavailable",
+      };
+    }
+
+    const hasPrevClose = Number.isFinite(prevClose) && prevClose !== 0;
+    const change = hasPrevClose ? price - prevClose : 0;
+    const percentChange = hasPrevClose ? (change / prevClose) * 100 : 0;
+
+    return {
+      symbol,
+      name:
+        typeof meta.shortName === "string" && meta.shortName.trim()
+          ? meta.shortName.trim()
+          : symbol,
+      exchange:
+        typeof meta.fullExchangeName === "string"
+          ? meta.fullExchangeName
+          : typeof meta.exchangeName === "string"
+            ? meta.exchangeName
+            : undefined,
+      price: String(price),
+      change: String(change),
+      percent_change: String(percentChange),
+      currency: typeof meta.currency === "string" ? meta.currency : "USD",
+    };
+  } catch {
+    return {
+      symbol,
+      error: "Unable to fetch stock data",
+    };
+  }
+}
+
+async function fetchQuoteWithFallback(
+  symbol: string,
+  twelveDataKey?: string
+): Promise<Stock> {
+  if (twelveDataKey) {
+    const tdResult = await fetchQuote(symbol, twelveDataKey);
+    if (!tdResult.error && tdResult.price) {
+      return tdResult;
+    }
+  }
+
+  return fetchYahooQuote(symbol);
+}
+
 async function fetchMarkets(): Promise<Stock[]> {
   const apiKey = process.env.TWELVE_DATA_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("Twelve Data API key is missing.");
-  }
 
   const now = Date.now();
   const staleOrMissing = SYMBOLS.filter((symbol) => {
@@ -105,7 +178,7 @@ async function fetchMarkets(): Promise<Stock[]> {
   for (let i = 0; i < staleOrMissing.length; i += CHUNK_SIZE) {
     const chunk = staleOrMissing.slice(i, i + CHUNK_SIZE);
     const chunkResults = await Promise.all(
-      chunk.map((symbol) => fetchQuote(symbol, apiKey))
+      chunk.map((symbol) => fetchQuoteWithFallback(symbol, apiKey))
     );
 
     const fetchedAt = Date.now();
