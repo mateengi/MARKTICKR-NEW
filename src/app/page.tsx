@@ -241,18 +241,32 @@ const COMMODITY_THEME_ACCENTS: Record<
   },
 };
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  INR: "₹",
+  JPY: "¥",
+  CAD: "C$",
+  AUD: "A$",
+  CHF: "Fr.",
+  CNY: "¥",
+  AED: "د.إ",
+  SGD: "S$",
+};
+
 const CURRENCY_LABELS: Record<string, string> = {
-  USD: "US Dollar (USD)",
-  EUR: "Euro (EUR)",
-  GBP: "British Pound (GBP)",
-  INR: "Indian Rupee (INR)",
-  JPY: "Japanese Yen (JPY)",
-  CAD: "Canadian Dollar (CAD)",
-  AUD: "Australian Dollar (AUD)",
-  CHF: "Swiss Franc (CHF)",
-  CNY: "Chinese Yuan (CNY)",
-  AED: "UAE Dirham (AED)",
-  SGD: "Singapore Dollar (SGD)",
+  USD: "$ USD — US Dollar",
+  EUR: "€ EUR — Euro",
+  GBP: "£ GBP — British Pound",
+  INR: "₹ INR — Indian Rupee",
+  JPY: "¥ JPY — Japanese Yen",
+  CAD: "C$ CAD — Canadian Dollar",
+  AUD: "A$ AUD — Australian Dollar",
+  CHF: "Fr. CHF — Swiss Franc",
+  CNY: "¥ CNY — Chinese Yuan",
+  AED: "د.إ AED — UAE Dirham",
+  SGD: "S$ SGD — Singapore Dollar",
 };
 
 export default function Home() {
@@ -1862,17 +1876,22 @@ export default function Home() {
                   htmlFor="fx-amount"
                   className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-300"
                 >
-                  Amount
+                  Amount ({CURRENCY_SYMBOLS[fxFrom] || fxFrom})
                 </label>
-                <input
-                  id="fx-amount"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={fxAmount}
-                  onChange={(e) => setFxAmount(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
-                />
+                <div className="flex items-center rounded-lg border border-slate-700 bg-[#07111f] focus-within:border-emerald-400">
+                  <span className="pl-3.5 text-sm font-semibold text-emerald-300">
+                    {CURRENCY_SYMBOLS[fxFrom] || fxFrom}
+                  </span>
+                  <input
+                    id="fx-amount"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={fxAmount}
+                    onChange={(e) => setFxAmount(e.target.value)}
+                    className="w-full bg-transparent px-3 py-3 text-white outline-none"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1941,19 +1960,26 @@ export default function Home() {
               <div>
                 <p className="text-2xl font-bold text-white">
                   {convertedAmount !== null
-                    ? `${Number(fxAmount || 0).toLocaleString("en-US", {
+                    ? `${CURRENCY_SYMBOLS[fxFrom] || ""}${Number(
+                        fxAmount || 0
+                      ).toLocaleString("en-US", {
                         maximumFractionDigits: 4,
-                      })} ${fxFrom} = ${convertedAmount.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 4,
-                      })} ${fxTo}`
+                      })} ${fxFrom} = ${CURRENCY_SYMBOLS[fxTo] || ""}${convertedAmount.toLocaleString(
+                        "en-US",
+                        {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 4,
+                        }
+                      )} ${fxTo}`
                     : forexLoading
                       ? "Loading live exchange rates..."
                       : "Conversion unavailable"}
                 </p>
                 {unitExchangeRate !== null && (
                   <p className="mt-1 text-xs text-slate-400">
-                    1 {fxFrom} = {unitExchangeRate.toFixed(4)} {fxTo}
+                    1 {fxFrom} ({CURRENCY_SYMBOLS[fxFrom] || fxFrom}) ={" "}
+                    {CURRENCY_SYMBOLS[fxTo] || ""}
+                    {unitExchangeRate.toFixed(4)} {fxTo}
                   </p>
                 )}
               </div>
@@ -2002,6 +2028,12 @@ export default function Home() {
                 )
                 .map((pair) => {
                   const added = isInWatchlist(pair.symbol, "forex");
+                  const baseSym = CURRENCY_SYMBOLS[pair.base] || pair.base;
+                  const quoteSym = CURRENCY_SYMBOLS[pair.quote] || "";
+                  const prefixSym =
+                    quoteSym && quoteSym.length > 2
+                      ? `${quoteSym} `
+                      : quoteSym;
 
                   return (
                     <RgbCard
@@ -2022,7 +2054,7 @@ export default function Home() {
                         className="w-full pr-9 text-left"
                       >
                         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                          {pair.symbol}
+                          {baseSym} → {quoteSym || pair.quote} · {pair.symbol}
                         </p>
 
                         <h3 className="mt-2 font-semibold">
@@ -2032,6 +2064,7 @@ export default function Home() {
                         <p className="mt-3 text-2xl font-bold">
                           <AnimatedNumber
                             value={Number(pair.price)}
+                            prefix={prefixSym}
                             decimals={pair.decimals}
                           />
                         </p>
@@ -2446,7 +2479,18 @@ export default function Home() {
 
                     <p className="mt-4 text-2xl font-bold">
                       {price !== undefined
-                        ? `${isForex ? "" : "$"}${Number(price).toLocaleString(
+                        ? `${
+                            isForex
+                              ? CURRENCY_SYMBOLS[fx?.quote || ""]
+                                ? `${CURRENCY_SYMBOLS[fx?.quote || ""]}${
+                                    (CURRENCY_SYMBOLS[fx?.quote || ""] || "")
+                                      .length > 2
+                                      ? " "
+                                      : ""
+                                  }`
+                                : ""
+                              : "$"
+                          }${Number(price).toLocaleString(
                             "en-US",
                             {
                               minimumFractionDigits: priceDecimals,
