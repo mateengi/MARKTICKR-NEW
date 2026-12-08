@@ -2448,7 +2448,7 @@ export default function Home() {
 
             {quantResult && (
               <AnalystQuantSuite
-                key={quantResult.symbol}
+                key={`${quantResult.symbol}-${quantResult.generatedAt}`}
                 quant={quantResult}
                 displayCurrency={displayCurrency}
                 currencyRate={displayRate}
@@ -2457,14 +2457,24 @@ export default function Home() {
             )}
 
             {answer && (
-              <RgbCard
-                hoverable={false}
-                variant="gemini"
-                outerClassName="mt-6"
-                className="bg-[#07111f] p-5 text-slate-200"
-              >
-                <MarkdownRenderer content={answer} />
-              </RgbCard>
+              <Reveal key={quantResult?.generatedAt ?? answer.slice(0, 40)} delay={0.18}>
+                <RgbCard
+                  hoverable={false}
+                  variant="gemini"
+                  outerClassName="mt-6"
+                  className="bg-[#07111f] p-5 text-slate-200"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                      Full AI Analyst Report · Plain-English Breakdown
+                    </span>
+                    <span className="rounded-full border border-blue-500/30 bg-[#0b1628] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
+                      Beginner-Friendly Summary Included
+                    </span>
+                  </div>
+                  <MarkdownRenderer content={answer} />
+                </RgbCard>
+              </Reveal>
             )}
           </section>
         </RgbCard>

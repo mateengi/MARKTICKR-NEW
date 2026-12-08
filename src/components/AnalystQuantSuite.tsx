@@ -111,6 +111,131 @@ function scoreToAngle(score: number): number {
   return 66 + ((clamped - 800) / (850 - 800)) * 42;
 }
 
+// Semicircular segmented arc for Bullish/Bearish Verdict (0 = Strong Bear -> 100 = Strong Bull)
+const SENTIMENT_GAUGE_SEGMENTS: GaugeSegment[] = [
+  {
+    label: "Strong Bear",
+    minLabel: "0",
+    startAngle: -108,
+    endAngle: -66,
+    color: "#e11d48",
+  },
+  {
+    label: "Bearish",
+    minLabel: "20",
+    startAngle: -64,
+    endAngle: -22,
+    color: "#fb7185",
+  },
+  {
+    label: "Neutral",
+    minLabel: "50",
+    startAngle: -20,
+    endAngle: 20,
+    color: "#f59e0b",
+  },
+  {
+    label: "Bullish",
+    minLabel: "75",
+    startAngle: 22,
+    endAngle: 64,
+    color: "#84cc16",
+  },
+  {
+    label: "Strong Bull",
+    minLabel: "100",
+    startAngle: 66,
+    endAngle: 108,
+    color: "#22c55e",
+  },
+];
+
+function sentimentToAngle(score: number): number {
+  const clamped = Math.max(0, Math.min(100, score));
+  if (clamped <= 20) return -108 + (clamped / 20) * 42;
+  if (clamped <= 40) return -64 + ((clamped - 20) / 20) * 42;
+  if (clamped <= 60) return -20 + ((clamped - 40) / 20) * 40;
+  if (clamped <= 80) return 22 + ((clamped - 60) / 20) * 42;
+  return 66 + ((clamped - 80) / 20) * 42;
+}
+
+type SemicircularGaugeProps = {
+  segments: GaugeSegment[];
+  needleAngle: number;
+  reduceMotion: boolean | null;
+  ariaLabel: string;
+  transitionDelay?: number;
+};
+
+function SemicircularGauge({
+  segments,
+  needleAngle,
+  reduceMotion,
+  ariaLabel,
+  transitionDelay = 0.1,
+}: SemicircularGaugeProps) {
+  return (
+    <svg
+      viewBox="0 0 360 228"
+      className="h-auto w-full overflow-visible"
+      aria-label={ariaLabel}
+    >
+      {segments.map((seg) => {
+        const midAngle = (seg.startAngle + seg.endAngle) / 2;
+        const pos = polarToCartesian(180, 172, 112, midAngle);
+
+        return (
+          <g key={seg.label}>
+            <path
+              d={describeArcWedge(180, 172, 74, 150, seg.startAngle, seg.endAngle)}
+              fill={seg.color}
+              opacity={0.92}
+            />
+            <text
+              x={pos.x}
+              y={pos.y - 8}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fill="#ffffff"
+              fontSize="9.5"
+              fontWeight="600"
+            >
+              {seg.label}
+            </text>
+            <text
+              x={pos.x}
+              y={pos.y + 10}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fill="#ffffff"
+              fontSize="14"
+              fontWeight="800"
+            >
+              {seg.minLabel}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Animated Needle */}
+      <motion.g
+        initial={reduceMotion ? { rotate: needleAngle } : { rotate: -108 }}
+        animate={{ rotate: needleAngle }}
+        transition={{
+          duration: 1.0,
+          delay: transitionDelay,
+          ease: [0.22, 1, 0.36, 1],
+        }}
+        style={{ transformOrigin: "180px 172px" }}
+      >
+        <polygon points="174,172 180,108 186,172" fill="#e2e8f0" />
+        <circle cx="180" cy="172" r="10" fill="#e2e8f0" />
+        <circle cx="180" cy="172" r="4.5" fill="#07111f" />
+      </motion.g>
+    </svg>
+  );
+}
+
 function formatMoney(
   usdValue: number,
   rate: number,
@@ -190,10 +315,23 @@ export default function AnalystQuantSuite({
       ? ((giants.targetMean - quant.spotPrice) / quant.spotPrice) * 100
       : null;
 
+  const sentimentNeedleAngle = sentimentToAngle(verdict.sentimentScore);
+  const cardMotion = (delay: number) =>
+    reduceMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 18, scale: 0.985 },
+          animate: { opacity: 1, y: 0, scale: 1 },
+          transition: { duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] as const },
+        };
+
   return (
     <div className="mt-6 space-y-5">
       {/* Header & Section Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-[#07111f] px-4 py-3">
+      <motion.div
+        {...cardMotion(0)}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-[#07111f] px-4 py-3"
+      >
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
             Quantitative Valuation &amp; Risk Engine · {quant.displayName} (
@@ -251,12 +389,13 @@ export default function AnalystQuantSuite({
             </button>
           ))}
         </div>
-      </div>
+      </motion.div>
 
-      {/* 1. FIRST: BULLISH OR BEARISH VERDICT */}
+      {/* 1. FIRST: BULLISH OR BEARISH VERDICT WITH SEMICIRCULAR GAUGE */}
       {(activeTab === "all" || activeTab === "outlook") && (
-        <div
-          className={`rounded-xl border p-5 ${
+        <motion.div
+          {...cardMotion(0.06)}
+          className={`grid gap-5 rounded-xl border p-5 lg:grid-cols-[1.02fr_1.15fr] ${
             verdict.stance === "BULLISH"
               ? "border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-[#07111f] to-[#07111f]"
               : verdict.stance === "BEARISH"
@@ -264,14 +403,103 @@ export default function AnalystQuantSuite({
                 : "border-amber-500/40 bg-gradient-to-br from-amber-950/25 via-[#07111f] to-[#07111f]"
           }`}
         >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-                  01 · Market Stance
-                </span>
+          {/* Left: Bullish / Bearish Semicircular Gauge */}
+          <div className="flex flex-col items-center justify-between">
+            <div className="flex w-full items-center justify-between">
+              <div className="flex items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold tracking-wider ${
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                    verdict.stance === "BULLISH"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : verdict.stance === "BEARISH"
+                        ? "bg-rose-500/20 text-rose-300"
+                        : "bg-amber-500/20 text-amber-300"
+                  }`}
+                >
+                  {verdict.stance === "BULLISH"
+                    ? "▲"
+                    : verdict.stance === "BEARISH"
+                      ? "▼"
+                      : "◆"}
+                </span>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                    01 · Market Verdict Meter
+                  </p>
+                  <h3 className="text-sm font-semibold uppercase tracking-wider text-white">
+                    Bullish or Bearish Score
+                  </h3>
+                </div>
+              </div>
+              <span className="rounded-full border border-slate-700 bg-[#0d1c30] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                Scale 0–100
+              </span>
+            </div>
+
+            <div className="relative mt-2 w-full max-w-[390px]">
+              <SemicircularGauge
+                segments={SENTIMENT_GAUGE_SEGMENTS}
+                needleAngle={sentimentNeedleAngle}
+                reduceMotion={reduceMotion}
+                transitionDelay={0.18}
+                ariaLabel={`Market verdict ${verdict.stance} (${verdict.sentimentScore} out of 100)`}
+              />
+
+              <div className="-mt-4 w-full text-center">
+                <p className="text-3xl font-extrabold text-white">
+                  {verdict.sentimentScore}
+                  <span className="text-lg font-bold text-slate-400">/100</span>{" "}
+                  <span
+                    className={`text-base font-bold ${
+                      verdict.stance === "BULLISH"
+                        ? "text-emerald-400"
+                        : verdict.stance === "BEARISH"
+                          ? "text-rose-400"
+                          : "text-amber-300"
+                    }`}
+                  >
+                    · {verdict.sentimentBand}
+                  </span>
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-left">
+                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      Overall Direction
+                    </p>
+                    <p
+                      className={`mt-0.5 text-sm font-extrabold ${
+                        verdict.stance === "BULLISH"
+                          ? "text-emerald-300"
+                          : verdict.stance === "BEARISH"
+                            ? "text-rose-300"
+                            : "text-amber-300"
+                      }`}
+                    >
+                      {verdict.stance}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      Signal Conviction
+                    </p>
+                    <p className="mt-0.5 text-sm font-extrabold text-cyan-300">
+                      {verdict.convictionPct}% Confidence
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Plain-English Takeaway & 5-Signal Scorecard */}
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#0b1628]/90 p-4">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                  Simple Summary — Why This Verdict?
+                </p>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-extrabold ${
                     verdict.stance === "BULLISH"
                       ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50"
                       : verdict.stance === "BEARISH"
@@ -283,66 +511,62 @@ export default function AnalystQuantSuite({
                     ? "▲ BULLISH"
                     : verdict.stance === "BEARISH"
                       ? "▼ BEARISH"
-                      : "◆ NEUTRAL / MIXED"}
+                      : "◆ NEUTRAL"}
                 </span>
               </div>
-              <p className="max-w-3xl text-sm text-slate-200">
+              <p className="mt-2 text-sm leading-relaxed text-slate-200">
                 {verdict.headline}
               </p>
-            </div>
 
-            <div className="min-w-[160px] rounded-lg border border-slate-800 bg-[#0b1628] px-3.5 py-2.5 text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Model Conviction
-              </p>
-              <p
-                className={`text-2xl font-extrabold ${
-                  verdict.stance === "BULLISH"
-                    ? "text-emerald-400"
-                    : verdict.stance === "BEARISH"
-                      ? "text-rose-400"
-                      : "text-amber-300"
-                }`}
-              >
-                {verdict.convictionPct}%
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {verdict.signals.map((sig) => (
-              <div
-                key={sig.label}
-                className="rounded-lg border border-slate-800/90 bg-[#0b1628] px-3 py-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                    {sig.label}
-                  </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                      sig.stance === "Bullish"
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : sig.stance === "Bearish"
-                          ? "bg-rose-500/15 text-rose-300"
-                          : "bg-amber-500/15 text-amber-300"
-                    }`}
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                {verdict.signals.map((sig, sIdx) => (
+                  <motion.div
+                    key={sig.label}
+                    initial={reduceMotion ? undefined : { opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.3, delay: 0.15 + sIdx * 0.05 }}
+                    className="rounded-lg border border-slate-800 bg-[#07111f] px-3 py-2"
                   >
-                    {sig.stance}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-xs font-semibold text-white">
-                  {sig.reading}
-                </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                        {sig.label}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          sig.stance === "Bullish"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : sig.stance === "Bearish"
+                              ? "bg-rose-500/15 text-rose-300"
+                              : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {sig.stance}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-xs font-semibold text-white">
+                      {sig.reading}
+                    </p>
+                  </motion.div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            <p className="mt-4 border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
+              Plain-English Guide: Above 60 leans{" "}
+              <span className="text-emerald-300">Bullish (positive trend)</span>{" "}
+              · 40–60 is <span className="text-amber-300">Neutral (wait &amp; watch)</span>{" "}
+              · Below 40 leans <span className="text-rose-300">Bearish (higher downside risk)</span>.
+            </p>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* 2. SECOND: PREDICTION OF THE DAY & 3. THIRD: BUY & SELL BY BIG GIANTS */}
       {(activeTab === "all" || activeTab === "outlook") && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
+        <motion.div
+          {...cardMotion(0.16)}
+          className="grid gap-5 lg:grid-cols-[1fr_1.15fr]"
+        >
           {/* PREDICTION OF THE DAY */}
           <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#07111f] p-5">
             <div>
@@ -392,9 +616,11 @@ export default function AnalystQuantSuite({
 
                 <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                   <div className="h-full w-full bg-gradient-to-r from-rose-500/70 via-cyan-400/80 to-emerald-400/80" />
-                  <div
+                  <motion.div
+                    initial={reduceMotion ? { left: `${spotInDayRangePct}%` } : { left: "0%" }}
+                    animate={{ left: `${spotInDayRangePct}%` }}
+                    transition={{ duration: 0.85, delay: 0.25, ease: "easeOut" }}
                     className="absolute top-0 h-full w-1.5 -translate-x-1/2 rounded bg-white shadow-[0_0_8px_#fff]"
-                    style={{ left: `${spotInDayRangePct}%` }}
                   />
                 </div>
 
@@ -529,21 +755,27 @@ export default function AnalystQuantSuite({
             <div className="mt-4 rounded-lg border border-slate-800 bg-[#0b1628] p-3">
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                 {buySharePct > 0 && (
-                  <div
+                  <motion.div
+                    initial={reduceMotion ? { width: `${buySharePct}%` } : { width: "0%" }}
+                    animate={{ width: `${buySharePct}%` }}
+                    transition={{ duration: 0.7, delay: 0.28, ease: "easeOut" }}
                     className="h-full bg-emerald-400"
-                    style={{ width: `${buySharePct}%` }}
                   />
                 )}
                 {holdSharePct > 0 && (
-                  <div
+                  <motion.div
+                    initial={reduceMotion ? { width: `${holdSharePct}%` } : { width: "0%" }}
+                    animate={{ width: `${holdSharePct}%` }}
+                    transition={{ duration: 0.7, delay: 0.38, ease: "easeOut" }}
                     className="h-full bg-amber-400"
-                    style={{ width: `${holdSharePct}%` }}
                   />
                 )}
                 {sellSharePct > 0 && (
-                  <div
+                  <motion.div
+                    initial={reduceMotion ? { width: `${sellSharePct}%` } : { width: "0%" }}
+                    animate={{ width: `${sellSharePct}%` }}
+                    transition={{ duration: 0.7, delay: 0.48, ease: "easeOut" }}
                     className="h-full bg-rose-500"
-                    style={{ width: `${sellSharePct}%` }}
                   />
                 )}
               </div>
@@ -648,12 +880,15 @@ export default function AnalystQuantSuite({
 
             <p className="mt-2.5 text-[11px] text-slate-500">{giants.note}</p>
           </div>
-        </div>
+        </motion.div>
       )}
 
-      {/* 1. CREDIT & GRADIENT-BOOSTED RISK GAUGE */}
+      {/* 4. CREDIT & GRADIENT-BOOSTED RISK GAUGE */}
       {(activeTab === "all" || activeTab === "risk") && (
-        <div className="grid gap-5 rounded-xl border border-slate-800 bg-[#07111f] p-5 lg:grid-cols-[1.05fr_1fr]">
+        <motion.div
+          {...cardMotion(0.24)}
+          className="grid gap-5 rounded-xl border border-slate-800 bg-[#07111f] p-5 lg:grid-cols-[1.05fr_1fr]"
+        >
           <div className="flex flex-col items-center justify-between">
             <div className="flex w-full items-center justify-between">
               <div className="flex items-center gap-2">
@@ -670,72 +905,13 @@ export default function AnalystQuantSuite({
             </div>
 
             <div className="relative mt-2 w-full max-w-[390px]">
-              <svg
-                viewBox="0 0 360 228"
-                className="h-auto w-full overflow-visible"
-                aria-label={`Credit and quantitative risk score ${quant.riskModel.score} out of 850 (${quant.riskModel.band})`}
-              >
-                {GAUGE_SEGMENTS.map((seg) => {
-                  const midAngle = (seg.startAngle + seg.endAngle) / 2;
-                  const pos = polarToCartesian(180, 172, 112, midAngle);
-
-                  return (
-                    <g key={seg.label}>
-                      <path
-                        d={describeArcWedge(
-                          180,
-                          172,
-                          74,
-                          150,
-                          seg.startAngle,
-                          seg.endAngle
-                        )}
-                        fill={seg.color}
-                        opacity={0.92}
-                      />
-                      <text
-                        x={pos.x}
-                        y={pos.y - 8}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fill="#ffffff"
-                        fontSize="10"
-                        fontWeight="600"
-                      >
-                        {seg.label}
-                      </text>
-                      <text
-                        x={pos.x}
-                        y={pos.y + 10}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fill="#ffffff"
-                        fontSize="14"
-                        fontWeight="800"
-                      >
-                        {seg.minLabel}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* Needle */}
-                <motion.g
-                  initial={
-                    reduceMotion ? { rotate: needleAngle } : { rotate: -108 }
-                  }
-                  animate={{ rotate: needleAngle }}
-                  transition={{ duration: 0.9, ease: "easeOut" }}
-                  style={{ transformOrigin: "180px 172px" }}
-                >
-                  <polygon
-                    points="174,172 180,108 186,172"
-                    fill="#e2e8f0"
-                  />
-                  <circle cx="180" cy="172" r="10" fill="#e2e8f0" />
-                  <circle cx="180" cy="172" r="4.5" fill="#07111f" />
-                </motion.g>
-              </svg>
+              <SemicircularGauge
+                segments={GAUGE_SEGMENTS}
+                needleAngle={needleAngle}
+                reduceMotion={reduceMotion}
+                transitionDelay={0.3}
+                ariaLabel={`Credit and quantitative risk score ${quant.riskModel.score} out of 850 (${quant.riskModel.band})`}
+              />
 
               <div className="-mt-4 w-full text-center">
                 <p className="text-3xl font-extrabold text-white">
@@ -835,12 +1011,15 @@ export default function AnalystQuantSuite({
               credit agency rating.
             </p>
           </div>
-        </div>
+        </motion.div>
       )}
 
-      {/* 2. THREE-STATEMENT + DCF CORE VALUATION */}
+      {/* 5. THREE-STATEMENT + DCF CORE VALUATION */}
       {(activeTab === "all" || activeTab === "dcf") && (
-        <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+        <motion.div
+          {...cardMotion(0.32)}
+          className="rounded-xl border border-slate-800 bg-[#07111f] p-5"
+        >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
@@ -1198,12 +1377,15 @@ export default function AnalystQuantSuite({
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
-      {/* 3. FAT-TAILED MONTE CARLO SIMULATION */}
+      {/* 6. FAT-TAILED MONTE CARLO SIMULATION */}
       {(activeTab === "all" || activeTab === "montecarlo") && (
-        <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+        <motion.div
+          {...cardMotion(0.4)}
+          className="rounded-xl border border-slate-800 bg-[#07111f] p-5"
+        >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-purple-300">
@@ -1281,13 +1463,21 @@ export default function AnalystQuantSuite({
                     <span className="text-[10px] text-slate-400 opacity-0 transition group-hover:opacity-100">
                       {bucket.pct.toFixed(0)}%
                     </span>
-                    <div
-                      className={`w-full rounded-t transition-all ${
+                    <motion.div
+                      initial={
+                        reduceMotion ? { height: `${heightPct}%` } : { height: "0%" }
+                      }
+                      animate={{ height: `${heightPct}%` }}
+                      transition={{
+                        duration: 0.65,
+                        delay: 0.42 + idx * 0.035,
+                        ease: "easeOut",
+                      }}
+                      className={`w-full rounded-t transition-colors ${
                         bucket.isAboveSpot
                           ? "bg-gradient-to-t from-cyan-500/70 to-emerald-400"
                           : "bg-gradient-to-t from-rose-600/70 to-amber-400"
                       }`}
-                      style={{ height: `${heightPct}%` }}
                     />
                     <span className="text-[10px] text-slate-400">
                       {bucket.label}
@@ -1301,7 +1491,7 @@ export default function AnalystQuantSuite({
               bars below spot · Cyan/Emerald bars above spot
             </p>
           </div>
-        </div>
+        </motion.div>
       )}
     </div>
   );

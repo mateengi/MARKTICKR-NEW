@@ -22,6 +22,8 @@ export type SignalVerdictItem = {
 
 export type MarketVerdict = {
   stance: "BULLISH" | "BEARISH" | "NEUTRAL";
+  sentimentScore: number; // 0 (Strong Bearish) - 100 (Strong Bullish)
+  sentimentBand: "Strong Bear" | "Bearish" | "Neutral" | "Bullish" | "Strong Bull";
   convictionPct: number;
   headline: string;
   signals: SignalVerdictItem[];
@@ -131,6 +133,7 @@ export type QuantAnalysis = {
   verdict: MarketVerdict;
   dailyPrediction: DailyPrediction;
   giantsConsensus: WallStreetConsensus;
+  generatedAt: number;
 };
 
 const TIER1_WALL_STREET_GIANTS = [
@@ -1263,8 +1266,24 @@ export async function buildQuantAnalysis(
         acc + (s.stance === "Bullish" ? 1 : s.stance === "Bearish" ? -1 : 0),
       0
     );
+    const fineOddsAdj = clamp((probPositivePct - 50) * 0.25, -5, 5);
+    const fineCreditAdj = clamp((score - 670) / 36, -5, 5);
+    const sentimentScore = Math.round(
+      clamp(50 + scoreSum * 8 + fineOddsAdj + fineCreditAdj, 4, 96)
+    );
+    const sentimentBand: MarketVerdict["sentimentBand"] =
+      sentimentScore < 20
+        ? "Strong Bear"
+        : sentimentScore < 40
+          ? "Bearish"
+          : sentimentScore < 60
+            ? "Neutral"
+            : sentimentScore < 80
+              ? "Bullish"
+              : "Strong Bull";
+
     const verdictStance: MarketVerdict["stance"] =
-      scoreSum >= 2 ? "BULLISH" : scoreSum <= -2 ? "BEARISH" : "NEUTRAL";
+      sentimentScore >= 60 ? "BULLISH" : sentimentScore < 40 ? "BEARISH" : "NEUTRAL";
     const alignedCount = signals.filter(
       (s) =>
         (verdictStance === "BULLISH" && s.stance === "Bullish") ||
@@ -1278,10 +1297,10 @@ export async function buildQuantAnalysis(
 
     const headline =
       verdictStance === "BULLISH"
-        ? `Bullish quantitative & institutional alignment across ${alignedCount}/5 pillars, backed by ${probPositivePct.toFixed(0)}% 12M Monte Carlo gain probability.`
+        ? `More green lights than red (${alignedCount}/5 signals positive) with a ${probPositivePct.toFixed(0)}% simulated chance of ending higher in 1 year.`
         : verdictStance === "BEARISH"
-          ? `Bearish tilt across ${alignedCount}/5 risk and trend indicators (${annualizedVolPct.toFixed(1)}% vol, -${maxDrawdownPct.toFixed(1)}% 1Y max drawdown).`
-          : `Balanced/neutral risk-reward profile: trend, momentum, and institutional signals are currently mixed around spot.`;
+          ? `Caution flags active (${alignedCount}/5 signals negative): recent volatility (${annualizedVolPct.toFixed(1)}%) and downside pull (-${maxDrawdownPct.toFixed(1)}% max drop) weigh on upside.`
+          : `Mixed signals around the current price: some upside potential, but trend and risk indicators are split—wait for a clearer breakout.`;
 
     return {
       symbol: yahooSymbol,
@@ -1322,12 +1341,15 @@ export async function buildQuantAnalysis(
       dcfDrivers,
       verdict: {
         stance: verdictStance,
+        sentimentScore,
+        sentimentBand,
         convictionPct,
         headline,
         signals,
       },
       dailyPrediction,
       giantsConsensus,
+      generatedAt: Date.now(),
     };
   } catch {
     return null;
