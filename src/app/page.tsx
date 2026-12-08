@@ -327,6 +327,7 @@ export default function Home() {
   const [fxAmount, setFxAmount] = useState("100");
   const [fxFrom, setFxFrom] = useState("USD");
   const [fxTo, setFxTo] = useState("INR");
+  const [displayCurrency, setDisplayCurrency] = useState("USD");
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -402,6 +403,28 @@ export default function Home() {
   const availableCurrencies = Object.keys(CURRENCY_LABELS).filter(
     (code) => usdRates[code] !== undefined
   );
+  const currencyOptions =
+    availableCurrencies.length > 0
+      ? availableCurrencies
+      : Object.keys(CURRENCY_LABELS);
+
+  const displayRate = usdRates[displayCurrency] ?? 1;
+  const displaySymbol = CURRENCY_SYMBOLS[displayCurrency] || "$";
+  const displayPrefix =
+    displaySymbol.length > 2 ? `${displaySymbol} ` : displaySymbol;
+
+  function convertUsd(amount: number): number {
+    return amount * displayRate;
+  }
+
+  function getConvertedDecimals(convertedValue: number, baseDecimals = 2): number {
+    const abs = Math.abs(convertedValue);
+    if (abs === 0) return baseDecimals;
+    if (abs < 1) return 4;
+    if (abs < 20) return Math.max(baseDecimals, 3);
+    if (displayCurrency === "JPY" && abs >= 100) return 0;
+    return baseDecimals;
+  }
 
   const parsedFxAmount = Number(fxAmount);
   const fromRate = usdRates[fxFrom];
@@ -958,6 +981,25 @@ export default function Home() {
               News
             </a>
           </nav>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="global-currency-header" className="sr-only">
+              Display currency
+            </label>
+            <select
+              id="global-currency-header"
+              value={displayCurrency}
+              onChange={(e) => setDisplayCurrency(e.target.value)}
+              aria-label="Global display currency"
+              className="rounded-lg border border-emerald-500/50 bg-[#0d1d2b] px-3 py-1.5 text-xs font-semibold text-emerald-300 outline-none transition hover:border-emerald-400 focus:border-emerald-400"
+            >
+              {currencyOptions.map((code) => (
+                <option key={code} value={code}>
+                  {CURRENCY_SYMBOLS[code] || ""} {code}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </header>
 
@@ -1019,6 +1061,55 @@ export default function Home() {
               <GeminiSparkle className="h-3.5 w-3.5" />
               <span>Ask Gemini AI</span>
             </a>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-[#0c1a28] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                View Currency
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {["USD", "EUR", "GBP", "INR", "JPY", "AED"].map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setDisplayCurrency(code)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      displayCurrency === code
+                        ? "bg-emerald-400 text-slate-950"
+                        : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-emerald-400/60"
+                    }`}
+                  >
+                    {CURRENCY_SYMBOLS[code]} {code}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {displayCurrency !== "USD" && (
+                <span className="text-xs text-slate-400">
+                  1 USD = {displayPrefix}
+                  {displayRate.toFixed(displayCurrency === "JPY" ? 2 : 4)}{" "}
+                  {displayCurrency}
+                </span>
+              )}
+              <label htmlFor="global-currency-select" className="sr-only">
+                Select currency to view entire dashboard
+              </label>
+              <select
+                id="global-currency-select"
+                value={displayCurrency}
+                onChange={(e) => setDisplayCurrency(e.target.value)}
+                className="rounded-lg border border-emerald-500/50 bg-[#07111f] px-3 py-2 text-sm font-medium text-white outline-none focus:border-emerald-400"
+              >
+                {currencyOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {CURRENCY_LABELS[code] || code}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </section>
 
@@ -1110,9 +1201,12 @@ export default function Home() {
 
                           <p className="mt-3 text-2xl font-bold">
                             <AnimatedNumber
-                              value={Number(stock.price)}
-                              prefix="$"
-                              decimals={2}
+                              value={convertUsd(Number(stock.price))}
+                              prefix={displayPrefix}
+                              decimals={getConvertedDecimals(
+                                convertUsd(Number(stock.price)),
+                                2
+                              )}
                             />
                           </p>
 
@@ -1124,7 +1218,14 @@ export default function Home() {
                             }`}
                           >
                             {stock.change
-                              ? `${Number(stock.change) >= 0 ? "+" : ""}${Number(stock.change).toFixed(2)}`
+                              ? `${Number(stock.change) >= 0 ? "+" : ""}${convertUsd(
+                                  Number(stock.change)
+                                ).toFixed(
+                                  getConvertedDecimals(
+                                    convertUsd(Number(stock.price)),
+                                    2
+                                  )
+                                )}`
                               : "—"}
                             {" ("}
                             {stock.percent_change
@@ -1238,7 +1339,7 @@ export default function Home() {
 
               <p className="text-sm text-slate-400">
                 Cryptocurrency prices and 24-hour market movements.
-                Prices shown in USDT.
+                Prices shown in {displayCurrency}.
               </p>
             </div>
 
@@ -1321,9 +1422,12 @@ export default function Home() {
 
                         <p className="mt-3 text-2xl font-bold">
                           <AnimatedNumber
-                            value={Number(coin.price)}
-                            prefix="$"
-                            decimals={getCryptoDecimals(Number(coin.price))}
+                            value={convertUsd(Number(coin.price))}
+                            prefix={displayPrefix}
+                            decimals={getConvertedDecimals(
+                              convertUsd(Number(coin.price)),
+                              getCryptoDecimals(Number(coin.price))
+                            )}
                           />
                         </p>
 
@@ -1335,8 +1439,11 @@ export default function Home() {
                           }`}
                         >
                           {Number(coin.change) >= 0 ? "+" : ""}
-                          {Number(coin.change).toFixed(
-                            getCryptoDecimals(Number(coin.change))
+                          {convertUsd(Number(coin.change)).toFixed(
+                            getConvertedDecimals(
+                              convertUsd(Number(coin.change)),
+                              getCryptoDecimals(Number(coin.change))
+                            )
                           )}
                           {" ("}
                           {Number(coin.percent_change) >= 0 ? "+" : ""}
@@ -1345,10 +1452,13 @@ export default function Home() {
                         </p>
 
                         <p className="mt-3 text-xs text-slate-500">
-                          24h volume: $
-                          {Number(coin.volume).toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
+                          24h volume: {displayPrefix}
+                          {convertUsd(Number(coin.volume)).toLocaleString(
+                            "en-US",
+                            {
+                              maximumFractionDigits: 0,
+                            }
+                          )}
                         </p>
                       </button>
 
@@ -1461,7 +1571,8 @@ export default function Home() {
               </h2>
 
               <p className="mt-2 text-sm text-slate-400">
-                Gold, Silver, Copper, Platinum, and more metal benchmarks in USD.
+                Gold, Silver, Copper, Platinum, and more metal benchmarks in{" "}
+                {displayCurrency}.
               </p>
             </div>
 
@@ -1505,8 +1616,11 @@ export default function Home() {
                       commodity.symbol,
                       "commodity"
                     );
-                    const decimals =
-                      Number(commodity.price) < 20 ? 3 : 2;
+                    const convertedPrice = convertUsd(Number(commodity.price));
+                    const decimals = getConvertedDecimals(
+                      convertedPrice,
+                      Number(commodity.price) < 20 ? 3 : 2
+                    );
 
                     return (
                       <RgbCard
@@ -1538,8 +1652,8 @@ export default function Home() {
 
                           <p className="mt-3 flex items-baseline gap-1.5 text-2xl font-bold">
                             <AnimatedNumber
-                              value={Number(commodity.price)}
-                              prefix="$"
+                              value={convertedPrice}
+                              prefix={displayPrefix}
                               decimals={decimals}
                             />
                             <span className="text-xs font-normal text-slate-400">
@@ -1555,7 +1669,9 @@ export default function Home() {
                             }`}
                           >
                             {Number(commodity.change) >= 0 ? "+" : ""}
-                            {Number(commodity.change).toFixed(decimals)}
+                            {convertUsd(Number(commodity.change)).toFixed(
+                              decimals
+                            )}
                             {" ("}
                             {Number(commodity.percent_change) >= 0
                               ? "+"
@@ -1692,7 +1808,11 @@ export default function Home() {
                   const added = isInWatchlist(commodity.symbol, "commodity");
                   const isSelected =
                     selectedEnergySymbol === commodity.chartSymbol;
-                  const decimals = Number(commodity.price) < 20 ? 3 : 2;
+                  const convertedPrice = convertUsd(Number(commodity.price));
+                  const decimals = getConvertedDecimals(
+                    convertedPrice,
+                    Number(commodity.price) < 20 ? 3 : 2
+                  );
                   const surfaceTheme =
                     commodity.theme === "gas" ? "gas" : "oil";
 
@@ -1730,8 +1850,8 @@ export default function Home() {
 
                           <p className="mt-3 flex items-baseline gap-1.5 text-2xl font-bold">
                             <AnimatedNumber
-                              value={Number(commodity.price)}
-                              prefix="$"
+                              value={convertedPrice}
+                              prefix={displayPrefix}
                               decimals={decimals}
                             />
                             <span className="text-xs font-normal text-slate-300">
@@ -1747,7 +1867,9 @@ export default function Home() {
                             }`}
                           >
                             {Number(commodity.change) >= 0 ? "+" : ""}
-                            {Number(commodity.change).toFixed(decimals)}
+                            {convertUsd(Number(commodity.change)).toFixed(
+                              decimals
+                            )}
                             {" ("}
                             {Number(commodity.percent_change) >= 0
                               ? "+"
@@ -2395,12 +2517,12 @@ export default function Home() {
                       ? fx.name
                       : cryptoNames[item.symbol] || item.symbol;
 
-                const price =
+                const rawPrice =
                   stock?.price ??
                   coin?.price ??
                   commodity?.price ??
                   fx?.price;
-                const change =
+                const rawChange =
                   stock?.change ??
                   coin?.change ??
                   commodity?.change ??
@@ -2410,6 +2532,18 @@ export default function Home() {
                   coin?.percent_change ??
                   commodity?.percent_change ??
                   fx?.percent_change;
+                const displayValue =
+                  rawPrice !== undefined
+                    ? isForex
+                      ? Number(rawPrice)
+                      : convertUsd(Number(rawPrice))
+                    : undefined;
+                const displayChange =
+                  rawChange !== undefined
+                    ? isForex
+                      ? Number(rawChange)
+                      : convertUsd(Number(rawChange))
+                    : undefined;
                 const itemLoading = isStock
                   ? marketLoading
                   : isCommodity
@@ -2418,26 +2552,28 @@ export default function Home() {
                       ? forexLoading
                       : cryptoLoading;
                 const changeDecimals = isStock
-                  ? 2
+                  ? getConvertedDecimals(displayValue ?? 100, 2)
                   : isForex
                     ? fx?.decimals ?? 4
                     : isCommodity
-                      ? Number(price) < 20
-                        ? 3
-                        : 2
-                      : change !== undefined
-                        ? getCryptoDecimals(Number(change))
+                      ? getConvertedDecimals(
+                          displayValue ?? 100,
+                          Number(rawPrice) < 20 ? 3 : 2
+                        )
+                      : displayChange !== undefined
+                        ? getCryptoDecimals(displayChange)
                         : 2;
                 const priceDecimals = isStock
-                  ? 2
+                  ? getConvertedDecimals(displayValue ?? 100, 2)
                   : isForex
                     ? fx?.decimals ?? 4
                     : isCommodity
-                      ? Number(price) < 20
-                        ? 3
-                        : 2
-                      : price !== undefined
-                        ? getCryptoDecimals(Number(price))
+                      ? getConvertedDecimals(
+                          displayValue ?? 100,
+                          Number(rawPrice) < 20 ? 3 : 2
+                        )
+                      : displayValue !== undefined
+                        ? getCryptoDecimals(displayValue)
                         : 2;
 
                 return (
@@ -2483,7 +2619,7 @@ export default function Home() {
                     </div>
 
                     <p className="mt-4 text-2xl font-bold">
-                      {price !== undefined
+                      {displayValue !== undefined
                         ? `${
                             isForex
                               ? CURRENCY_SYMBOLS[fx?.quote || ""]
@@ -2494,29 +2630,26 @@ export default function Home() {
                                       : ""
                                   }`
                                 : ""
-                              : "$"
-                          }${Number(price).toLocaleString(
-                            "en-US",
-                            {
-                              minimumFractionDigits: priceDecimals,
-                              maximumFractionDigits: priceDecimals,
-                            }
-                          )}`
+                              : displayPrefix
+                          }${displayValue.toLocaleString("en-US", {
+                            minimumFractionDigits: priceDecimals,
+                            maximumFractionDigits: priceDecimals,
+                          })}`
                         : itemLoading
                           ? "Loading..."
                           : "Price unavailable"}
                     </p>
 
-                    {change !== undefined && (
+                    {displayChange !== undefined && (
                       <p
                         className={`mt-2 text-sm ${
-                          Number(change) >= 0
+                          displayChange >= 0
                             ? "text-green-400"
                             : "text-red-400"
                         }`}
                       >
-                        {Number(change) >= 0 ? "+" : ""}
-                        {Number(change).toFixed(changeDecimals)}
+                        {displayChange >= 0 ? "+" : ""}
+                        {displayChange.toFixed(changeDecimals)}
                         {percentChange !== undefined &&
                           ` (${Number(percentChange) >= 0 ? "+" : ""}${Number(percentChange).toFixed(2)}%)`}
                       </p>

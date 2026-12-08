@@ -38,14 +38,10 @@ export default function AnimatedNumber({
 
   const displayValue = useTransform(springValue, (latest) => {
     const digits = Math.max(0, Math.min(8, decimalsRef.current));
-    return (
-      prefix +
-      latest.toLocaleString("en-US", {
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits,
-      }) +
-      suffix
-    );
+    return latest.toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
   });
 
   useEffect(() => {
@@ -55,8 +51,10 @@ export default function AnimatedNumber({
   }, [value, motionValue]);
 
   return (
-    <motion.span className={className}>
-      {displayValue}
-    </motion.span>
+    <span className={className}>
+      {prefix}
+      <motion.span>{displayValue}</motion.span>
+      {suffix}
+    </span>
   );
 }
