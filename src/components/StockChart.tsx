@@ -29,13 +29,26 @@ const RANGES = [
 function formatConvertedPrice(
   value: number,
   currencySymbol: string,
-  displayCurrency: string
+  displayCurrency: string,
+  convertible: boolean
 ): string {
   const abs = Math.abs(value);
   const decimals =
-    abs === 0 ? 2 : abs < 1 ? 4 : displayCurrency === "JPY" && abs >= 100 ? 0 : 2;
+    abs === 0
+      ? 2
+      : !convertible && abs < 20
+        ? 4
+        : abs < 1
+          ? 4
+          : displayCurrency === "JPY" && abs >= 100
+            ? 0
+            : 2;
   const prefix =
-    currencySymbol.length > 2 ? `${currencySymbol} ` : currencySymbol;
+    !currencySymbol
+      ? ""
+      : currencySymbol.length > 2
+        ? `${currencySymbol} `
+        : currencySymbol;
 
   return `${prefix}${value.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
@@ -63,11 +76,10 @@ export default function StockChart({
   const [chartError, setChartError] = useState("");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
 
-  const activeMode: "tradingview" | "converted" = !convertible
-    ? "tradingview"
-    : userMode && userMode.currency === displayCurrency
+  const activeMode: "tradingview" | "converted" =
+    userMode && userMode.currency === displayCurrency
       ? userMode.mode
-      : displayCurrency !== "USD"
+      : convertible && displayCurrency !== "USD"
         ? "converted"
         : "tradingview";
 
@@ -89,6 +101,11 @@ export default function StockChart({
     iframe.height = "500";
     iframe.frameBorder = "0";
     iframe.allowFullscreen = true;
+    iframe.referrerPolicy = "no-referrer-when-downgrade";
+    iframe.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+    );
 
     container.appendChild(iframe);
 
@@ -179,7 +196,12 @@ export default function StockChart({
       },
       localization: {
         priceFormatter: (price: number) =>
-          formatConvertedPrice(price, currencySymbol, displayCurrency),
+          formatConvertedPrice(
+            price,
+            currencySymbol,
+            displayCurrency,
+            convertible
+          ),
       },
     });
 
@@ -222,7 +244,14 @@ export default function StockChart({
     return () => {
       chart.remove();
     };
-  }, [activeMode, candles, currencyRate, currencySymbol, displayCurrency]);
+  }, [
+    activeMode,
+    candles,
+    convertible,
+    currencyRate,
+    currencySymbol,
+    displayCurrency,
+  ]);
 
   const latestRaw = candles.length > 0 ? candles[candles.length - 1] : null;
   const activeCandle =
@@ -239,102 +268,107 @@ export default function StockChart({
 
   return (
     <div className="w-full overflow-hidden rounded-xl border border-slate-700 bg-[#07111f]">
-      {convertible && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#0c1a28] px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setUserMode({ currency: displayCurrency, mode: "tradingview" })
-              }
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                activeMode === "tradingview"
-                  ? "bg-cyan-400 text-slate-950"
-                  : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-cyan-400/60"
-              }`}
-            >
-              TradingView
-            </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#0c1a28] px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setUserMode({ currency: displayCurrency, mode: "tradingview" })
+            }
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              activeMode === "tradingview"
+                ? "bg-cyan-400 text-slate-950"
+                : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-cyan-400/60"
+            }`}
+          >
+            TradingView
+          </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                setUserMode({ currency: displayCurrency, mode: "converted" })
-              }
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                activeMode === "converted"
-                  ? "bg-emerald-400 text-slate-950"
-                  : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-emerald-400/60"
-              }`}
-            >
-              Converted ({currencySymbol} {displayCurrency})
-            </button>
-          </div>
-
-          {activeMode === "converted" ? (
-            <div className="flex flex-wrap items-center gap-3">
-              {activeCandle && (
-                <div className="hidden flex-wrap items-center gap-2.5 text-xs text-slate-300 lg:flex">
-                  <span className="text-slate-400">{activeCandle.time}</span>
-                  <span>
-                    O:{" "}
-                    {formatConvertedPrice(
-                      activeCandle.open,
-                      currencySymbol,
-                      displayCurrency
-                    )}
-                  </span>
-                  <span>
-                    H:{" "}
-                    {formatConvertedPrice(
-                      activeCandle.high,
-                      currencySymbol,
-                      displayCurrency
-                    )}
-                  </span>
-                  <span>
-                    L:{" "}
-                    {formatConvertedPrice(
-                      activeCandle.low,
-                      currencySymbol,
-                      displayCurrency
-                    )}
-                  </span>
-                  <span className="font-semibold text-emerald-300">
-                    C:{" "}
-                    {formatConvertedPrice(
-                      activeCandle.close,
-                      currencySymbol,
-                      displayCurrency
-                    )}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex gap-1">
-                {RANGES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setRange(item.id)}
-                    className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
-                      range === item.id
-                        ? "bg-emerald-400/20 text-emerald-300"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <span className="text-xs text-slate-400">
-              TradingView charts render in native exchange currency
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              setUserMode({ currency: displayCurrency, mode: "converted" })
+            }
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              activeMode === "converted"
+                ? "bg-emerald-400 text-slate-950"
+                : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-emerald-400/60"
+            }`}
+          >
+            {convertible
+              ? `Converted (${currencySymbol} ${displayCurrency})`
+              : "Candles"}
+          </button>
         </div>
-      )}
+
+        {activeMode === "converted" ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {activeCandle && (
+              <div className="hidden flex-wrap items-center gap-2.5 text-xs text-slate-300 lg:flex">
+                <span className="text-slate-400">{activeCandle.time}</span>
+                <span>
+                  O:{" "}
+                  {formatConvertedPrice(
+                    activeCandle.open,
+                    currencySymbol,
+                    displayCurrency,
+                    convertible
+                  )}
+                </span>
+                <span>
+                  H:{" "}
+                  {formatConvertedPrice(
+                    activeCandle.high,
+                    currencySymbol,
+                    displayCurrency,
+                    convertible
+                  )}
+                </span>
+                <span>
+                  L:{" "}
+                  {formatConvertedPrice(
+                    activeCandle.low,
+                    currencySymbol,
+                    displayCurrency,
+                    convertible
+                  )}
+                </span>
+                <span className="font-semibold text-emerald-300">
+                  C:{" "}
+                  {formatConvertedPrice(
+                    activeCandle.close,
+                    currencySymbol,
+                    displayCurrency,
+                    convertible
+                  )}
+                </span>
+              </div>
+            )}
+
+            <div className="flex gap-1">
+              {RANGES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setRange(item.id)}
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
+                    range === item.id
+                      ? "bg-emerald-400/20 text-emerald-300"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">
+            TradingView chart (switch to{" "}
+            {convertible ? "Converted" : "Candles"} anytime)
+          </span>
+        )}
+      </div>
 
       {activeMode === "tradingview" ? (
         <div ref={tvContainerRef} className="w-full" />

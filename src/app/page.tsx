@@ -2294,6 +2294,7 @@ export default function Home() {
             <StockChart
               key={selectedForexSymbol}
               symbol={selectedForexSymbol}
+              currencySymbol=""
               convertible={false}
             />
           </div>
