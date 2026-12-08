@@ -518,12 +518,16 @@ export default function Home() {
           </RgbCard>
 
           {analysis && (
-            <div className="mt-4 rounded-lg border border-cyan-800 bg-[#07111f] p-4 text-sm text-slate-200">
+            <RgbCard
+              hoverable={false}
+              outerClassName="mt-4"
+              className="bg-[#07111f] p-4 text-sm text-slate-200"
+            >
               <p className="mb-2 font-semibold text-cyan-400">
                 GEMINI AI ANALYSIS
               </p>
               <MarkdownRenderer content={analysis} />
-            </div>
+            </RgbCard>
           )}
 
           {analysisError && (
@@ -919,9 +923,13 @@ export default function Home() {
             )}
 
             {answer && (
-              <div className="mt-6 rounded-lg border border-slate-700 bg-[#07111f] p-5 text-slate-200">
+              <RgbCard
+                hoverable={false}
+                outerClassName="mt-6"
+                className="bg-[#07111f] p-5 text-slate-200"
+              >
                 <MarkdownRenderer content={answer} />
-              </div>
+              </RgbCard>
             )}
           </section>
         </RgbCard>
