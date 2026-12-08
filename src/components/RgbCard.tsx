@@ -71,15 +71,15 @@ const VARIANT_STYLES: Record<
   },
   oil: {
     gradient:
-      "linear-gradient(90deg, #d97706, #fbbf24, #06b6d4, #0284c7, #f59e0b, #d97706)",
-    glow: "shadow-[0_0_22px_rgba(245,158,11,0.26),0_0_40px_rgba(6,182,212,0.2)]",
-    duration: 9,
+      "linear-gradient(90deg, #0b0d13, #334155, #92400e, #f59e0b, #1e293b, #0b0d13)",
+    glow: "shadow-[0_0_24px_rgba(15,23,42,0.9),0_0_36px_rgba(217,119,6,0.22)]",
+    duration: 10,
   },
   gas: {
     gradient:
-      "linear-gradient(90deg, #1d4ed8, #38bdf8, #a5f3fc, #3b82f6, #0ea5e9, #1d4ed8)",
-    glow: "shadow-[0_0_22px_rgba(56,189,248,0.35),0_0_44px_rgba(59,130,246,0.2)]",
-    duration: 8,
+      "linear-gradient(90deg, #38bdf8, #e0f2fe, #7dd3fc, #f8fafc, #0ea5e9, #38bdf8)",
+    glow: "shadow-[0_0_26px_rgba(125,211,252,0.42),0_0_52px_rgba(224,242,254,0.22)]",
+    duration: 9,
   },
 };
 

@@ -10,6 +10,7 @@ import RgbCard, { type RgbCardVariant } from "@/components/RgbCard";
 import RgbButton from "@/components/RgbButton";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import GeminiSparkle from "@/components/GeminiSparkle";
+import EnergyCardSurface from "@/components/EnergyCardSurface";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Stock = {
@@ -260,8 +261,10 @@ export default function Home() {
   const [selectedSymbol, setSelectedSymbol] = useState("NASDAQ:AAPL");
   const [selectedCryptoSymbol, setSelectedCryptoSymbol] =
     useState("BINANCE:BTCUSDT");
-  const [selectedCommoditySymbol, setSelectedCommoditySymbol] =
+  const [selectedMetalSymbol, setSelectedMetalSymbol] =
     useState("TVC:GOLD");
+  const [selectedEnergySymbol, setSelectedEnergySymbol] =
+    useState("TVC:USOIL");
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -307,6 +310,14 @@ export default function Home() {
       item.price !== undefined &&
       item.price !== "" &&
       Number.isFinite(Number(item.price))
+  );
+
+  const workingMetals = workingCommodities.filter(
+    (item) => item.category !== "Energy"
+  );
+
+  const workingEnergy = workingCommodities.filter(
+    (item) => item.category === "Energy"
   );
 
   const baseChartStocks =
@@ -463,12 +474,17 @@ export default function Home() {
       const matchedCommodity = workingCommodities.find(
         (entry) => entry.symbol === symbol
       );
-      setSelectedCommoditySymbol(
-        matchedCommodity?.chartSymbol || "TVC:GOLD"
-      );
-      document.getElementById("commodity-chart")?.scrollIntoView({
-        behavior: "smooth",
-      });
+      if (matchedCommodity?.category === "Energy") {
+        setSelectedEnergySymbol(matchedCommodity.chartSymbol || "TVC:USOIL");
+        document.getElementById("energy-chart")?.scrollIntoView({
+          behavior: "smooth",
+        });
+      } else {
+        setSelectedMetalSymbol(matchedCommodity?.chartSymbol || "TVC:GOLD");
+        document.getElementById("metal-chart")?.scrollIntoView({
+          behavior: "smooth",
+        });
+      }
     } else {
       const matchedStock = workingStocks.find(
         (entry) => entry.symbol === symbol
@@ -681,7 +697,8 @@ export default function Home() {
           <nav className="flex flex-wrap gap-5 text-sm text-slate-300">
             <a href="#markets">Stocks</a>
             <a href="#crypto">Crypto</a>
-            <a href="#commodities">Commodities</a>
+            <a href="#metals">Metals</a>
+            <a href="#energy">Energy</a>
             <a href="#charts">Charts</a>
             <a href="#analyst">AI Analyst</a>
             <a href="#watchlist">Watchlist</a>
@@ -1008,19 +1025,19 @@ export default function Home() {
           </div>
         </section>
 
-        {/* COMMODITIES */}
-        <section id="commodities" className="mb-12">
+        {/* METALS COMMODITIES */}
+        <section id="metals" className="mb-12">
           <div className="mb-5">
-            <p className="mb-1 text-sm font-semibold tracking-widest bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
-              PRECIOUS METALS &amp; ENERGY
+            <p className="mb-1 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
+              PRECIOUS &amp; INDUSTRIAL METALS
             </p>
 
             <h2 className="text-2xl font-semibold">
-              Global Commodities
+              Metals Market
             </h2>
 
             <p className="mt-2 text-sm text-slate-400">
-              Gold, silver, platinum, industrial metals, and energy benchmarks in USD.
+              Gold, Silver, Copper, Platinum, and more metal benchmarks in USD.
             </p>
           </div>
 
@@ -1034,21 +1051,18 @@ export default function Home() {
 
           {!commoditiesLoading &&
             !commoditiesError &&
-            workingCommodities.length === 0 && (
+            workingMetals.length === 0 && (
               <p className="text-slate-400">
-                No working commodity data available right now.
+                No working metal data available right now.
               </p>
             )}
 
           {!commoditiesLoading &&
             !commoditiesError &&
-            workingCommodities.length > 0 && (
+            workingMetals.length > 0 && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {workingCommodities
-                  .slice(
-                    0,
-                    showAllCommodities ? workingCommodities.length : 4
-                  )
+                {workingMetals
+                  .slice(0, showAllCommodities ? workingMetals.length : 4)
                   .map((commodity) => {
                     const accent =
                       COMMODITY_THEME_ACCENTS[commodity.theme] ||
@@ -1066,7 +1080,7 @@ export default function Home() {
                         variant={commodity.theme}
                         outerClassName="h-full"
                         className={`relative h-full p-5 ${
-                          selectedCommoditySymbol === commodity.chartSymbol
+                          selectedMetalSymbol === commodity.chartSymbol
                             ? accent.cardSelected
                             : "bg-[#101926]"
                         }`}
@@ -1074,9 +1088,7 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() =>
-                            setSelectedCommoditySymbol(
-                              commodity.chartSymbol
-                            )
+                            setSelectedMetalSymbol(commodity.chartSymbol)
                           }
                           className="w-full pr-9 text-left"
                         >
@@ -1152,7 +1164,7 @@ export default function Home() {
               </div>
             )}
 
-          {workingCommodities.length > 4 && (
+          {workingMetals.length > 4 && (
             <div className="mt-6 text-center">
               <button
                 type="button"
@@ -1163,23 +1175,182 @@ export default function Home() {
               >
                 {showAllCommodities
                   ? "Show Less ↑"
-                  : "View More Commodities ↓"}
+                  : "View More Metals ↓"}
               </button>
             </div>
           )}
 
-          <div id="commodity-chart" className="mt-8">
+          <div id="metal-chart" className="mt-8">
             <h3 className="mb-2 text-xl font-semibold">
-              {selectedCommoditySymbol.split(":").pop()} Commodity Chart
+              {selectedMetalSymbol.split(":").pop()} Metal Chart
             </h3>
 
             <p className="mb-4 text-sm text-slate-400">
-              Click a commodity card (Gold, Silver, Platinum, etc.) to change the chart.
+              Click Gold, Silver, Copper, Platinum, or other metals to change the chart.
             </p>
 
             <StockChart
-              key={selectedCommoditySymbol}
-              symbol={selectedCommoditySymbol}
+              key={selectedMetalSymbol}
+              symbol={selectedMetalSymbol}
+            />
+          </div>
+        </section>
+
+        {/* ENERGY: CRUDE OIL & NATURAL GAS */}
+        <section id="energy" className="mb-12">
+          <div className="mb-5">
+            <p className="mb-1 bg-gradient-to-r from-amber-300 via-slate-200 to-sky-300 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(56,189,248,0.45)]">
+              CRUDE OIL &amp; NATURAL GAS
+            </p>
+
+            <h2 className="text-2xl font-semibold">
+              Energy Commodities
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-400">
+              Interactive black-oil crude benchmarks and cloud-glow natural gas futures.
+            </p>
+          </div>
+
+          {commoditiesLoading && (
+            <LoadingSkeleton type="market" count={3} />
+          )}
+
+          {commoditiesError && (
+            <p className="text-red-400">{commoditiesError}</p>
+          )}
+
+          {!commoditiesLoading &&
+            !commoditiesError &&
+            workingEnergy.length === 0 && (
+              <p className="text-slate-400">
+                No working energy data available right now.
+              </p>
+            )}
+
+          {!commoditiesLoading &&
+            !commoditiesError &&
+            workingEnergy.length > 0 && (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {workingEnergy.map((commodity) => {
+                  const accent =
+                    COMMODITY_THEME_ACCENTS[commodity.theme] ||
+                    COMMODITY_THEME_ACCENTS.oil;
+                  const added = isInWatchlist(commodity.symbol, "commodity");
+                  const isSelected =
+                    selectedEnergySymbol === commodity.chartSymbol;
+                  const decimals = Number(commodity.price) < 20 ? 3 : 2;
+                  const surfaceTheme =
+                    commodity.theme === "gas" ? "gas" : "oil";
+
+                  return (
+                    <RgbCard
+                      key={commodity.symbol}
+                      variant={commodity.theme}
+                      outerClassName="h-full"
+                      className="relative h-full bg-transparent"
+                    >
+                      <EnergyCardSurface
+                        theme={surfaceTheme}
+                        selected={isSelected}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedEnergySymbol(commodity.chartSymbol)
+                          }
+                          className="w-full pr-9 text-left"
+                        >
+                          <p
+                            className={`text-xs font-semibold uppercase tracking-wider ${accent.badge}`}
+                          >
+                            {surfaceTheme === "gas"
+                              ? "Vapor · Natural Gas"
+                              : "Crude · Black Oil"}{" "}
+                            · {commodity.symbol}
+                          </p>
+
+                          <h3 className="mt-2 text-lg font-semibold">
+                            {commodity.name}
+                          </h3>
+
+                          <p className="mt-3 flex items-baseline gap-1.5 text-2xl font-bold">
+                            <AnimatedNumber
+                              value={Number(commodity.price)}
+                              prefix="$"
+                              decimals={decimals}
+                            />
+                            <span className="text-xs font-normal text-slate-300">
+                              / {commodity.unit}
+                            </span>
+                          </p>
+
+                          <p
+                            className={`mt-2 text-sm ${
+                              Number(commodity.change) >= 0
+                                ? "text-green-400"
+                                : "text-red-400"
+                            }`}
+                          >
+                            {Number(commodity.change) >= 0 ? "+" : ""}
+                            {Number(commodity.change).toFixed(decimals)}
+                            {" ("}
+                            {Number(commodity.percent_change) >= 0
+                              ? "+"
+                              : ""}
+                            {Number(commodity.percent_change).toFixed(2)}%
+                            {")"}
+                          </p>
+                        </button>
+
+                        <div className="absolute right-4 top-4 z-20">
+                          <RgbButton
+                            title={
+                              added
+                                ? "Remove from Watchlist"
+                                : "Add to Watchlist"
+                            }
+                            className={`h-8 w-8 rounded-full text-xl font-semibold ${
+                              added
+                                ? "bg-green-950 text-green-400"
+                                : surfaceTheme === "gas"
+                                  ? "bg-[#0d223c] text-sky-200"
+                                  : "bg-[#090b10] text-amber-300"
+                            }`}
+                            onClick={() =>
+                              added
+                                ? removeFromWatchlist(
+                                    commodity.symbol,
+                                    "commodity"
+                                  )
+                                : addToWatchlist(
+                                    commodity.symbol,
+                                    "commodity"
+                                  )
+                            }
+                          >
+                            {added ? "✓" : "+"}
+                          </RgbButton>
+                        </div>
+                      </EnergyCardSurface>
+                    </RgbCard>
+                  );
+                })}
+              </div>
+            )}
+
+          <div id="energy-chart" className="mt-8">
+            <h3 className="mb-2 text-xl font-semibold">
+              {selectedEnergySymbol.split(":").pop()} Energy Chart
+            </h3>
+
+            <p className="mb-4 text-sm text-slate-400">
+              Hover and click Crude Oil or Natural Gas cards to interact and switch the chart.
+            </p>
+
+            <StockChart
+              key={selectedEnergySymbol}
+              symbol={selectedEnergySymbol}
             />
           </div>
         </section>
