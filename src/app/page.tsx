@@ -242,6 +242,13 @@ export default function Home() {
   const [showAllCommodities, setShowAllCommodities] = useState(false);
   const [showAllNews, setShowAllNews] = useState(false);
 
+  const [stockSearch, setStockSearch] = useState("");
+  const [cryptoSearch, setCryptoSearch] = useState("");
+  const [newsSearch, setNewsSearch] = useState("");
+  const [watchlistFilter, setWatchlistFilter] = useState<
+    "all" | "stock" | "crypto" | "commodity"
+  >("all");
+
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState("");
   const [newsAnalyses, setNewsAnalyses] = useState<Record<string, string>>({});
@@ -320,6 +327,39 @@ export default function Home() {
     (item) => item.category === "Energy"
   );
 
+  const filteredStocks = workingStocks.filter((stock) => {
+    const q = stockSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      stock.symbol.toLowerCase().includes(q) ||
+      (stock.name || "").toLowerCase().includes(q)
+    );
+  });
+
+  const filteredCrypto = workingCrypto.filter((coin) => {
+    const q = cryptoSearch.trim().toLowerCase();
+    if (!q) return true;
+    const coinName = cryptoNames[coin.symbol] || "";
+    return (
+      coin.symbol.toLowerCase().includes(q) ||
+      coinName.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredNews = news.filter((article) => {
+    const q = newsSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      article.title.toLowerCase().includes(q) ||
+      (article.description || "").toLowerCase().includes(q) ||
+      (article.source?.name || "").toLowerCase().includes(q)
+    );
+  });
+
+  const filteredWatchlist = watchlist.filter((item) =>
+    watchlistFilter === "all" ? true : item.type === watchlistFilter
+  );
+
   const baseChartStocks =
     workingStocks.length > 0
       ? workingStocks.map((stock) => ({
@@ -339,6 +379,92 @@ export default function Home() {
           symbol: selectedSymbol,
         },
       ];
+
+  const baseChartCrypto =
+    workingCrypto.length > 0
+      ? workingCrypto.map((coin) => ({
+          label: `${cryptoNames[coin.symbol] || coin.symbol} (${coin.symbol})`,
+          symbol: `BINANCE:${coin.symbol}USDT`,
+        }))
+      : [{ label: "Bitcoin (BTC)", symbol: "BINANCE:BTCUSDT" }];
+
+  const chartCrypto = baseChartCrypto.some(
+    (coin) => coin.symbol === selectedCryptoSymbol
+  )
+    ? baseChartCrypto
+    : [
+        ...baseChartCrypto,
+        {
+          label: selectedCryptoSymbol.split(":").pop() || selectedCryptoSymbol,
+          symbol: selectedCryptoSymbol,
+        },
+      ];
+
+  const loadMarkets = useCallback(async () => {
+    setMarketLoading(true);
+    setMarketError("");
+
+    try {
+      const response = await fetch("/api/markets");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Market data unavailable");
+      }
+
+      setStocks(data.markets || []);
+    } catch (err) {
+      setMarketError(
+        err instanceof Error ? err.message : "Unable to load markets"
+      );
+    } finally {
+      setMarketLoading(false);
+    }
+  }, []);
+
+  const loadCrypto = useCallback(async () => {
+    setCryptoLoading(true);
+    setCryptoError("");
+
+    try {
+      const response = await fetch("/api/crypto");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Crypto data unavailable");
+      }
+
+      setCrypto(data.crypto || []);
+    } catch (err) {
+      setCryptoError(
+        err instanceof Error ? err.message : "Unable to load crypto"
+      );
+    } finally {
+      setCryptoLoading(false);
+    }
+  }, []);
+
+  const loadCommodities = useCallback(async () => {
+    setCommoditiesLoading(true);
+    setCommoditiesError("");
+
+    try {
+      const response = await fetch("/api/commodities");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Commodity data unavailable");
+      }
+
+      setCommodities(data.commodities || []);
+    } catch (err) {
+      setCommoditiesError(
+        err instanceof Error ? err.message : "Unable to load commodities"
+      );
+    } finally {
+      setCommoditiesLoading(false);
+    }
+  }, []);
 
   const loadNews = useCallback(async (forceRefresh = false) => {
     setNewsLoading(true);
@@ -365,68 +491,11 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    async function loadMarkets() {
-      try {
-        const response = await fetch("/api/markets");
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "Market data unavailable");
-        }
-
-        setStocks(data.markets || []);
-      } catch (err) {
-        setMarketError(
-          err instanceof Error ? err.message : "Unable to load markets"
-        );
-      } finally {
-        setMarketLoading(false);
-      }
-    }
-
-    async function loadCrypto() {
-      try {
-        const response = await fetch("/api/crypto");
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "Crypto data unavailable");
-        }
-
-        setCrypto(data.crypto || []);
-      } catch (err) {
-        setCryptoError(
-          err instanceof Error ? err.message : "Unable to load crypto"
-        );
-      } finally {
-        setCryptoLoading(false);
-      }
-    }
-
-    async function loadCommodities() {
-      try {
-        const response = await fetch("/api/commodities");
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "Commodity data unavailable");
-        }
-
-        setCommodities(data.commodities || []);
-      } catch (err) {
-        setCommoditiesError(
-          err instanceof Error ? err.message : "Unable to load commodities"
-        );
-      } finally {
-        setCommoditiesLoading(false);
-      }
-    }
-
     loadMarkets();
     loadCrypto();
     loadCommodities();
     loadNews();
-  }, [loadNews]);
+  }, [loadMarkets, loadCrypto, loadCommodities, loadNews]);
 
   function addToWatchlist(
     symbol: string,
@@ -501,8 +570,13 @@ export default function Home() {
     }
   }
 
-  async function askAnalyst() {
-    if (!question.trim() || loading) return;
+  async function askAnalyst(overrideQuestion?: string) {
+    const promptText = (overrideQuestion ?? question).trim();
+    if (!promptText || loading) return;
+
+    if (overrideQuestion !== undefined) {
+      setQuestion(overrideQuestion);
+    }
 
     setLoading(true);
     setAnswer("");
@@ -512,7 +586,7 @@ export default function Home() {
       const response = await fetch("/api/analyst", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question: promptText }),
       });
 
       const data = await response.json();
@@ -529,6 +603,13 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function askAboutAsset(promptText: string) {
+    document.getElementById("analyst")?.scrollIntoView({
+      behavior: "smooth",
+    });
+    void askAnalyst(promptText);
   }
 
   async function analyzeNews(article: NewsArticle) {
@@ -640,6 +721,7 @@ export default function Home() {
 
           <RgbCard
             hoverable={false}
+            interactiveSpotlight={false}
             variant="gemini"
             outerClassName="mt-4"
             className="bg-[#07111f] p-[1px]"
@@ -688,21 +770,64 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[#07111f] text-white">
-      <header className="border-b border-slate-800 px-6 py-5">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#07111f]/85 px-6 py-4 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold tracking-wider text-cyan-400">
+          <a
+            href="#"
+            className="text-2xl font-bold tracking-wider text-cyan-400 transition hover:text-cyan-300"
+          >
             MARKTICKR
-          </h1>
+          </a>
 
-          <nav className="flex flex-wrap gap-5 text-sm text-slate-300">
-            <a href="#markets">Stocks</a>
-            <a href="#crypto">Crypto</a>
-            <a href="#metals">Metals</a>
-            <a href="#energy">Energy</a>
-            <a href="#charts">Charts</a>
-            <a href="#analyst">AI Analyst</a>
-            <a href="#watchlist">Watchlist</a>
-            <a href="#news">News</a>
+          <nav className="flex flex-wrap gap-2 text-sm text-slate-300">
+            <a
+              href="#markets"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            >
+              Stocks
+            </a>
+            <a
+              href="#crypto"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-purple-300"
+            >
+              Crypto
+            </a>
+            <a
+              href="#metals"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-amber-300"
+            >
+              Metals
+            </a>
+            <a
+              href="#energy"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-sky-300"
+            >
+              Energy
+            </a>
+            <a
+              href="#charts"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            >
+              Charts
+            </a>
+            <a
+              href="#analyst"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-sky-300"
+            >
+              AI Analyst
+            </a>
+            <a
+              href="#watchlist"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            >
+              Watchlist
+            </a>
+            <a
+              href="#news"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            >
+              News
+            </a>
           </nav>
         </div>
       </header>
@@ -721,13 +846,71 @@ export default function Home() {
           <p className="mt-3 text-slate-400">
             Market data and AI-powered financial research in one place.
           </p>
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href="#markets"
+              className="rounded-full border border-cyan-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:-translate-y-0.5 hover:border-cyan-400 hover:shadow-[0_0_14px_rgba(34,211,238,0.25)]"
+            >
+              Stocks ({workingStocks.length})
+            </a>
+            <a
+              href="#crypto"
+              className="rounded-full border border-purple-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-purple-300 transition hover:-translate-y-0.5 hover:border-purple-400 hover:shadow-[0_0_14px_rgba(192,132,252,0.25)]"
+            >
+              Crypto ({workingCrypto.length})
+            </a>
+            <a
+              href="#metals"
+              className="rounded-full border border-amber-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-[0_0_14px_rgba(245,158,11,0.25)]"
+            >
+              Metals ({workingMetals.length})
+            </a>
+            <a
+              href="#energy"
+              className="rounded-full border border-sky-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)]"
+            >
+              Energy ({workingEnergy.length})
+            </a>
+            <a
+              href="#analyst"
+              className="flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+            >
+              <GeminiSparkle className="h-3.5 w-3.5" />
+              <span>Ask Gemini AI</span>
+            </a>
+          </div>
         </section>
 
         <Reveal delay={0.1}>
           <section id="markets" className="mb-12">
-            <h2 className="mb-5 text-2xl font-semibold">
-              US Market Watch
-            </h2>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl font-semibold">
+                US Market Watch
+              </h2>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="stock-search" className="sr-only">
+                  Search US stocks
+                </label>
+                <input
+                  id="stock-search"
+                  type="search"
+                  value={stockSearch}
+                  onChange={(e) => setStockSearch(e.target.value)}
+                  placeholder="Search stocks..."
+                  className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => void loadMarkets()}
+                  disabled={marketLoading}
+                  className="rounded-lg border border-cyan-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-cyan-300 transition hover:bg-cyan-400 hover:text-slate-950 disabled:opacity-50"
+                >
+                  {marketLoading ? "Refreshing..." : "Refresh"}
+                </button>
+              </div>
+            </div>
 
             {marketLoading && (
               <LoadingSkeleton type="market" count={4} />
@@ -737,16 +920,23 @@ export default function Home() {
               <p className="text-red-400">{marketError}</p>
             )}
 
-            {!marketLoading && !marketError && workingStocks.length === 0 && (
+            {!marketLoading && !marketError && filteredStocks.length === 0 && (
               <p className="text-slate-400">
-                No working stock data available right now.
+                {stockSearch.trim()
+                  ? `No stocks matching "${stockSearch.trim()}".`
+                  : "No working stock data available right now."}
               </p>
             )}
 
-            {!marketLoading && !marketError && workingStocks.length > 0 && (
+            {!marketLoading && !marketError && filteredStocks.length > 0 && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {workingStocks
-                  .slice(0, showAllStocks ? workingStocks.length : 4)
+                {filteredStocks
+                  .slice(
+                    0,
+                    showAllStocks || stockSearch.trim()
+                      ? filteredStocks.length
+                      : 4
+                  )
                   .map((stock) => {
                     const stockChartSymbol = getStockChartSymbol(
                       stock.symbol,
@@ -831,9 +1021,10 @@ export default function Home() {
               </div>
             )}
 
-            {workingStocks.length > 4 && (
+            {filteredStocks.length > 4 && !stockSearch.trim() && (
               <div className="mt-6 text-center">
                 <button
+                  type="button"
                   onClick={() => setShowAllStocks(!showAllStocks)}
                   className="rounded-lg border border-cyan-500 px-6 py-3 font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-950"
                 >
@@ -843,13 +1034,30 @@ export default function Home() {
             )}
 
             <div id="charts" className="mt-8">
-              <h3 className="mb-2 text-xl font-semibold">
-                {selectedSymbol.split(":").pop()} Stock Chart
-              </h3>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="mb-1 text-xl font-semibold">
+                    {selectedSymbol.split(":").pop()} Stock Chart
+                  </h3>
 
-              <p className="mb-4 text-sm text-slate-400">
-                Click a stock card or use the selector to change the chart.
-              </p>
+                  <p className="text-sm text-slate-400">
+                    Click a stock card or use the selector to change the chart.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    askAboutAsset(
+                      `Analyze ${selectedSymbol.split(":").pop()} stock outlook, fundamentals, and key risks.`
+                    )
+                  }
+                  className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                >
+                  <GeminiSparkle className="h-3.5 w-3.5" />
+                  <span>Ask AI about {selectedSymbol.split(":").pop()}</span>
+                </button>
+              </div>
 
               <div className="mb-4">
                 <label
@@ -882,14 +1090,40 @@ export default function Home() {
         </Reveal>
 
         <section id="crypto" className="mb-12">
-          <h2 className="mb-2 text-2xl font-semibold">
-            Crypto Market
-          </h2>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="mb-1 text-2xl font-semibold">
+                Crypto Market
+              </h2>
 
-          <p className="mb-5 text-sm text-slate-400">
-            Cryptocurrency prices and 24-hour market movements.
-            Prices shown in USDT.
-          </p>
+              <p className="text-sm text-slate-400">
+                Cryptocurrency prices and 24-hour market movements.
+                Prices shown in USDT.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="crypto-search" className="sr-only">
+                Search cryptocurrencies
+              </label>
+              <input
+                id="crypto-search"
+                type="search"
+                value={cryptoSearch}
+                onChange={(e) => setCryptoSearch(e.target.value)}
+                placeholder="Search crypto..."
+                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-purple-400"
+              />
+              <button
+                type="button"
+                onClick={() => void loadCrypto()}
+                disabled={cryptoLoading}
+                className="rounded-lg border border-purple-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-purple-300 transition hover:bg-purple-400 hover:text-slate-950 disabled:opacity-50"
+              >
+                {cryptoLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+          </div>
 
           {cryptoLoading && (
             <LoadingSkeleton type="market" count={4} />
@@ -899,16 +1133,23 @@ export default function Home() {
             <p className="text-red-400">{cryptoError}</p>
           )}
 
-          {!cryptoLoading && !cryptoError && workingCrypto.length === 0 && (
+          {!cryptoLoading && !cryptoError && filteredCrypto.length === 0 && (
             <p className="text-slate-400">
-              No working cryptocurrency data available right now.
+              {cryptoSearch.trim()
+                ? `No cryptocurrencies matching "${cryptoSearch.trim()}".`
+                : "No working cryptocurrency data available right now."}
             </p>
           )}
 
-          {!cryptoLoading && !cryptoError && workingCrypto.length > 0 && (
+          {!cryptoLoading && !cryptoError && filteredCrypto.length > 0 && (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {workingCrypto
-                .slice(0, showAllCrypto ? workingCrypto.length : 4)
+              {filteredCrypto
+                .slice(
+                  0,
+                  showAllCrypto || cryptoSearch.trim()
+                    ? filteredCrypto.length
+                    : 4
+                )
                 .map((coin) => {
                   const tradingSymbol = `BINANCE:${coin.symbol}USDT`;
                   const added = isInWatchlist(coin.symbol, "crypto");
@@ -998,9 +1239,10 @@ export default function Home() {
             </div>
           )}
 
-          {workingCrypto.length > 4 && (
+          {filteredCrypto.length > 4 && !cryptoSearch.trim() && (
             <div className="mt-6 text-center">
               <button
+                type="button"
                 onClick={() => setShowAllCrypto(!showAllCrypto)}
                 className="rounded-lg border border-purple-500 px-6 py-3 font-semibold text-purple-400 transition hover:bg-purple-400 hover:text-slate-950"
               >
@@ -1010,13 +1252,54 @@ export default function Home() {
           )}
 
           <div id="crypto-chart" className="mt-8">
-            <h3 className="mb-2 text-xl font-semibold">
-              {selectedCryptoSymbol.split(":").pop()} Crypto Chart
-            </h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="mb-1 text-xl font-semibold">
+                  {selectedCryptoSymbol.split(":").pop()} Crypto Chart
+                </h3>
 
-            <p className="mb-4 text-sm text-slate-400">
-              Click a cryptocurrency card to change the TradingView chart.
-            </p>
+                <p className="text-sm text-slate-400">
+                  Click a cryptocurrency card or use the selector to change the chart.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  askAboutAsset(
+                    `Analyze ${selectedCryptoSymbol.split(":").pop()} cryptocurrency trend, adoption catalysts, and key risks.`
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              >
+                <GeminiSparkle className="h-3.5 w-3.5" />
+                <span>
+                  Ask AI about {selectedCryptoSymbol.split(":").pop()}
+                </span>
+              </button>
+            </div>
+
+            <div className="mb-4">
+              <label
+                htmlFor="crypto-chart-select"
+                className="mb-2 block text-sm text-slate-400"
+              >
+                Select a cryptocurrency
+              </label>
+
+              <select
+                id="crypto-chart-select"
+                value={selectedCryptoSymbol}
+                onChange={(e) => setSelectedCryptoSymbol(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-purple-400"
+              >
+                {chartCrypto.map((coin) => (
+                  <option key={coin.symbol} value={coin.symbol}>
+                    {coin.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <StockChart
               key={selectedCryptoSymbol}
@@ -1027,18 +1310,29 @@ export default function Home() {
 
         {/* METALS COMMODITIES */}
         <section id="metals" className="mb-12">
-          <div className="mb-5">
-            <p className="mb-1 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
-              PRECIOUS &amp; INDUSTRIAL METALS
-            </p>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="mb-1 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
+                PRECIOUS &amp; INDUSTRIAL METALS
+              </p>
 
-            <h2 className="text-2xl font-semibold">
-              Metals Market
-            </h2>
+              <h2 className="text-2xl font-semibold">
+                Metals Market
+              </h2>
 
-            <p className="mt-2 text-sm text-slate-400">
-              Gold, Silver, Copper, Platinum, and more metal benchmarks in USD.
-            </p>
+              <p className="mt-2 text-sm text-slate-400">
+                Gold, Silver, Copper, Platinum, and more metal benchmarks in USD.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadCommodities()}
+              disabled={commoditiesLoading}
+              className="rounded-lg border border-amber-400/50 bg-[#101926] px-3 py-2 text-sm font-medium text-amber-300 transition hover:bg-amber-400 hover:text-slate-950 disabled:opacity-50"
+            >
+              {commoditiesLoading ? "Refreshing..." : "Refresh Metals"}
+            </button>
           </div>
 
           {commoditiesLoading && (
@@ -1181,13 +1475,32 @@ export default function Home() {
           )}
 
           <div id="metal-chart" className="mt-8">
-            <h3 className="mb-2 text-xl font-semibold">
-              {selectedMetalSymbol.split(":").pop()} Metal Chart
-            </h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="mb-1 text-xl font-semibold">
+                  {selectedMetalSymbol.split(":").pop()} Metal Chart
+                </h3>
 
-            <p className="mb-4 text-sm text-slate-400">
-              Click Gold, Silver, Copper, Platinum, or other metals to change the chart.
-            </p>
+                <p className="text-sm text-slate-400">
+                  Click Gold, Silver, Copper, Platinum, or other metals to change the chart.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  askAboutAsset(
+                    `Analyze ${selectedMetalSymbol.split(":").pop()} commodity price drivers, macro outlook, and risks.`
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              >
+                <GeminiSparkle className="h-3.5 w-3.5" />
+                <span>
+                  Ask AI about {selectedMetalSymbol.split(":").pop()}
+                </span>
+              </button>
+            </div>
 
             <StockChart
               key={selectedMetalSymbol}
@@ -1247,6 +1560,7 @@ export default function Home() {
                     <RgbCard
                       key={commodity.symbol}
                       variant={commodity.theme}
+                      interactiveSpotlight={false}
                       outerClassName="h-full"
                       className="relative h-full bg-transparent"
                     >
@@ -1340,13 +1654,32 @@ export default function Home() {
             )}
 
           <div id="energy-chart" className="mt-8">
-            <h3 className="mb-2 text-xl font-semibold">
-              {selectedEnergySymbol.split(":").pop()} Energy Chart
-            </h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="mb-1 text-xl font-semibold">
+                  {selectedEnergySymbol.split(":").pop()} Energy Chart
+                </h3>
 
-            <p className="mb-4 text-sm text-slate-400">
-              Hover and click Crude Oil or Natural Gas cards to interact and switch the chart.
-            </p>
+                <p className="text-sm text-slate-400">
+                  Hover and click Crude Oil or Natural Gas cards to interact and switch the chart.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  askAboutAsset(
+                    `Analyze ${selectedEnergySymbol.split(":").pop()} energy market supply, demand, and key catalysts.`
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              >
+                <GeminiSparkle className="h-3.5 w-3.5" />
+                <span>
+                  Ask AI about {selectedEnergySymbol.split(":").pop()}
+                </span>
+              </button>
+            </div>
 
             <StockChart
               key={selectedEnergySymbol}
@@ -1374,33 +1707,80 @@ export default function Home() {
               MARKTICKR AI Analyst
             </h2>
 
+            <div className="mb-4 flex flex-wrap gap-2">
+              {[
+                "Compare NVDA vs AMD",
+                "Gold vs Silver outlook",
+                "Bitcoin market catalysts",
+                "Crude Oil & Natural Gas drivers",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => void askAnalyst(preset)}
+                  disabled={loading}
+                  className="rounded-full border border-blue-500/40 bg-[#07111f] px-3.5 py-1.5 text-xs font-medium text-sky-200 transition hover:border-blue-400 hover:bg-[#11233b] disabled:opacity-50"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
             <label htmlFor="ai-analyst-question" className="sr-only">
               Ask MARKTICKR AI Analyst a question
             </label>
             <textarea
               id="ai-analyst-question"
               value={question}
+              maxLength={4000}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about a company, stock, market or financial concept..."
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void askAnalyst();
+                }
+              }}
+              placeholder="Ask about a company, stock, market or financial concept... (Ctrl+Enter to submit)"
               className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#07111f] p-4 text-white outline-none focus:border-blue-400 focus:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
             />
 
-            <RgbCard
-              hoverable={false}
-              variant="gemini"
-              outerClassName="mt-4 w-fit"
-              className="bg-[#07111f] p-[1px]"
-            >
-              <button
-                type="button"
-                onClick={askAnalyst}
-                disabled={loading || !question.trim()}
-                className="flex items-center gap-2 rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-sky-200 transition hover:bg-[#14283d] disabled:opacity-50"
+            <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
+              <span>Tip: Press Ctrl+Enter to ask</span>
+              <span>{question.length} / 4000</span>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <RgbCard
+                hoverable={false}
+                interactiveSpotlight={false}
+                variant="gemini"
+                className="bg-[#07111f] p-[1px]"
               >
-                <GeminiSparkle className="h-4 w-4" />
-                <span>{loading ? "Analysing..." : "Ask MARKTICKR AI"}</span>
-              </button>
-            </RgbCard>
+                <button
+                  type="button"
+                  onClick={() => void askAnalyst()}
+                  disabled={loading || !question.trim()}
+                  className="flex items-center gap-2 rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-sky-200 transition hover:bg-[#14283d] disabled:opacity-50"
+                >
+                  <GeminiSparkle className="h-4 w-4" />
+                  <span>{loading ? "Analysing..." : "Ask MARKTICKR AI"}</span>
+                </button>
+              </RgbCard>
+
+              {(question || answer || error) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuestion("");
+                    setAnswer("");
+                    setError("");
+                  }}
+                  className="rounded-lg border border-slate-700 px-4 py-3 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
 
             {error && (
               <p className="mt-4 text-red-400">{error}</p>
@@ -1432,14 +1812,53 @@ export default function Home() {
               </h2>
             </div>
 
-            <RgbCard
-              hoverable={false}
-              outerClassName="rounded-full"
-              className="rounded-full bg-[#07111f] px-4 py-2 text-sm text-slate-300"
-            >
-              {watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}
-            </RgbCard>
+            <div className="flex flex-wrap items-center gap-3">
+              <RgbCard
+                hoverable={false}
+                interactiveSpotlight={false}
+                outerClassName="rounded-full"
+                className="rounded-full bg-[#07111f] px-4 py-2 text-sm text-slate-300"
+              >
+                {watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}
+              </RgbCard>
+
+              {watchlist.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => saveWatchlist([])}
+                  className="rounded-full border border-red-500/40 px-4 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-500/15"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
           </div>
+
+          {watchlist.length > 0 && (
+            <div className="mb-5 flex flex-wrap gap-2">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "stock", label: "Stocks" },
+                  { id: "crypto", label: "Crypto" },
+                  { id: "commodity", label: "Commodities" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setWatchlistFilter(tab.id)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                    watchlistFilter === tab.id
+                      ? "bg-cyan-400 text-slate-950"
+                      : "border border-slate-700 bg-[#101e30] text-slate-300 hover:border-cyan-500/60"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {watchlist.length === 0 ? (
             <RgbCard hoverable={false} className="bg-[#101e30] p-8 text-center">
@@ -1455,9 +1874,13 @@ export default function Home() {
                 </p>
               </div>
             </RgbCard>
+          ) : filteredWatchlist.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              No saved assets in this category.
+            </p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {watchlist.map((item) => {
+              {filteredWatchlist.map((item) => {
                 const isStock = item.type === "stock";
                 const isCommodity = item.type === "commodity";
 
@@ -1581,15 +2004,29 @@ export default function Home() {
                       </p>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openWatchlistChart(item.symbol, item.type)
-                      }
-                      className="mt-4 w-full rounded-lg border border-cyan-500/50 px-4 py-2 text-sm font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-950"
-                    >
-                      View Chart →
-                    </button>
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWatchlistChart(item.symbol, item.type)
+                        }
+                        className="flex-1 rounded-lg border border-cyan-500/50 px-3 py-2 text-sm font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-950"
+                      >
+                        View Chart →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          askAboutAsset(
+                            `Analyze ${name} (${item.symbol}) market outlook, key drivers, and risks.`
+                          )
+                        }
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-500/50 px-3 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:bg-blue-500/15"
+                      >
+                        <GeminiSparkle className="h-3.5 w-3.5" />
+                        <span>AI</span>
+                      </button>
+                    </div>
                   </RgbCard>
                 );
               })}
@@ -1610,16 +2047,33 @@ export default function Home() {
               </h2>
             </div>
 
-            <RgbCard hoverable={false} className="bg-[#07111f] p-[1px]">
-              <button
-                type="button"
-                onClick={() => loadNews(true)}
-                disabled={newsLoading}
-                className="rounded-[10px] bg-[#07111f] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="news-search" className="sr-only">
+                Filter financial news
+              </label>
+              <input
+                id="news-search"
+                type="search"
+                value={newsSearch}
+                onChange={(e) => setNewsSearch(e.target.value)}
+                placeholder="Filter news..."
+                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
+              />
+              <RgbCard
+                hoverable={false}
+                interactiveSpotlight={false}
+                className="bg-[#07111f] p-[1px]"
               >
-                {newsLoading ? "Refreshing..." : "Refresh News"}
-              </button>
-            </RgbCard>
+                <button
+                  type="button"
+                  onClick={() => loadNews(true)}
+                  disabled={newsLoading}
+                  className="rounded-[10px] bg-[#07111f] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
+                >
+                  {newsLoading ? "Refreshing..." : "Refresh News"}
+                </button>
+              </RgbCard>
+            </div>
           </div>
 
           {newsLoading && (
@@ -1630,23 +2084,28 @@ export default function Home() {
             <p className="text-red-400">{newsError}</p>
           )}
 
-          {!newsLoading && !newsError && news.length === 0 && (
+          {!newsLoading && !newsError && filteredNews.length === 0 && (
             <p className="text-slate-400">
-              No news articles available right now.
+              {newsSearch.trim()
+                ? `No news matching "${newsSearch.trim()}".`
+                : "No news articles available right now."}
             </p>
           )}
 
-          {!newsLoading && news.length > 0 && (
+          {!newsLoading && filteredNews.length > 0 && (
             <div className="mx-auto grid w-full max-w-4xl grid-cols-1 justify-center gap-5 sm:grid-cols-2">
-              {news.slice(0, 4).map((article, index) =>
-                renderNewsArticle(article, index)
-              )}
+              {filteredNews
+                .slice(0, newsSearch.trim() ? filteredNews.length : 4)
+                .map((article, index) =>
+                  renderNewsArticle(article, index)
+                )}
             </div>
           )}
 
-          {!newsLoading && news.length > 4 && (
+          {!newsLoading && filteredNews.length > 4 && !newsSearch.trim() && (
             <div className="mt-7 text-center">
               <button
+                type="button"
                 onClick={() => setShowAllNews(!showAllNews)}
                 className="rounded-lg border border-cyan-500 px-8 py-3 font-semibold text-cyan-400 transition-all duration-200 hover:bg-cyan-400 hover:text-slate-950"
               >
@@ -1655,7 +2114,7 @@ export default function Home() {
             </div>
           )}
 
-          {showAllNews && news.length > 4 && (
+          {showAllNews && filteredNews.length > 4 && !newsSearch.trim() && (
             <div className="mt-10 border-t border-slate-800 pt-8">
               <div className="mb-6 text-center">
                 <p className="mb-1 text-sm font-semibold tracking-widest text-cyan-400">
@@ -1672,7 +2131,7 @@ export default function Home() {
               </div>
 
               <div className="mx-auto grid w-full max-w-4xl grid-cols-1 justify-center gap-5 sm:grid-cols-2">
-                {news.slice(4).map((article, index) =>
+                {filteredNews.slice(4).map((article, index) =>
                   renderNewsArticle(article, index + 4)
                 )}
               </div>
