@@ -962,18 +962,23 @@ export default function Home() {
       </header>
 
       <div className="mx-auto max-w-7xl px-6 py-10">
-        <section className="mb-10">
-          <p className="mb-2 text-sm uppercase tracking-widest text-cyan-400">
-            Financial Intelligence Platform
-          </p>
+        <section className="mb-12">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#0d1c30] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+            <span>Multi-Asset Financial Intelligence Terminal</span>
+          </div>
 
-          <h2 className="text-4xl font-bold">
-            Understand Markets.
-            <span className="block text-cyan-400">Think Ahead.</span>
-          </h2>
+          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
+            Real-Time Market Intelligence.
+            <span className="mt-1 block bg-gradient-to-r from-cyan-300 via-sky-400 to-blue-400 bg-clip-text text-transparent">
+              Built for Decisive Research.
+            </span>
+          </h1>
 
-          <p className="mt-3 text-slate-400">
-            Market data and AI-powered financial research in one place.
+          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
+            Track live pricing across US equities, digital assets, precious metals,
+            energy benchmarks, and global forex—paired with interactive TradingView
+            charts, curated market news, and Gemini-powered financial analysis.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
