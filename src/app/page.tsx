@@ -9,6 +9,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton";
 import RgbCard from "@/components/RgbCard";
 import RgbButton from "@/components/RgbButton";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
+import GeminiSparkle from "@/components/GeminiSparkle";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Stock = {
@@ -502,6 +503,7 @@ export default function Home() {
 
           <RgbCard
             hoverable={false}
+            variant="gemini"
             outerClassName="mt-4"
             className="bg-[#07111f] p-[1px]"
           >
@@ -509,22 +511,29 @@ export default function Home() {
               type="button"
               onClick={() => analyzeNews(article)}
               disabled={analyzingNews !== ""}
-              className="w-full rounded-[10px] bg-[#07111f] px-4 py-3 font-semibold text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#07111f] px-4 py-3 font-semibold text-cyan-200 transition hover:bg-[#14283d] disabled:opacity-50"
             >
-              {analyzingNews === article.url
-                ? "Analysing with Gemini..."
-                : "✦ Analyze with AI"}
+              <GeminiSparkle className="h-4 w-4" />
+              <span>
+                {analyzingNews === article.url
+                  ? "Analysing with Gemini..."
+                  : "Analyze with AI"}
+              </span>
             </button>
           </RgbCard>
 
           {analysis && (
             <RgbCard
               hoverable={false}
+              variant="gemini"
               outerClassName="mt-4"
               className="bg-[#07111f] p-4 text-sm text-slate-200"
             >
-              <p className="mb-2 font-semibold text-cyan-400">
-                GEMINI AI ANALYSIS
+              <p className="mb-2 flex items-center gap-2 font-semibold">
+                <GeminiSparkle className="h-4 w-4" />
+                <span className="bg-gradient-to-r from-sky-400 via-blue-400 to-purple-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(66,133,244,0.6)]">
+                  GEMINI AI ANALYSIS
+                </span>
               </p>
               <MarkdownRenderer content={analysis} />
             </RgbCard>
@@ -880,12 +889,16 @@ export default function Home() {
         {/* AI ANALYST */}
         <RgbCard
           hoverable={false}
+          variant="gemini"
           outerClassName="mb-12"
           className="bg-[#101e30] p-6"
         >
           <section id="analyst">
-            <p className="mb-2 text-sm font-semibold text-cyan-400">
-              POWERED BY GEMINI AI
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <GeminiSparkle className="h-4 w-4" />
+              <span className="bg-gradient-to-r from-sky-400 via-indigo-400 to-rose-400 bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(66,133,244,0.75)]">
+                POWERED BY GEMINI AI
+              </span>
             </p>
 
             <h2 className="mb-4 text-2xl font-bold">
@@ -900,11 +913,12 @@ export default function Home() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask about a company, stock, market or financial concept..."
-              className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#07111f] p-4 text-white outline-none focus:border-cyan-400"
+              className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#07111f] p-4 text-white outline-none focus:border-blue-400 focus:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
             />
 
             <RgbCard
               hoverable={false}
+              variant="gemini"
               outerClassName="mt-4 w-fit"
               className="bg-[#07111f] p-[1px]"
             >
@@ -912,9 +926,10 @@ export default function Home() {
                 type="button"
                 onClick={askAnalyst}
                 disabled={loading || !question.trim()}
-                className="rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
+                className="flex items-center gap-2 rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-sky-200 transition hover:bg-[#14283d] disabled:opacity-50"
               >
-                {loading ? "Analysing..." : "Ask MARKTICKR AI"}
+                <GeminiSparkle className="h-4 w-4" />
+                <span>{loading ? "Analysing..." : "Ask MARKTICKR AI"}</span>
               </button>
             </RgbCard>
 
@@ -925,6 +940,7 @@ export default function Home() {
             {answer && (
               <RgbCard
                 hoverable={false}
+                variant="gemini"
                 outerClassName="mt-6"
                 className="bg-[#07111f] p-5 text-slate-200"
               >
