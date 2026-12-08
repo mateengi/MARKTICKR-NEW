@@ -13,7 +13,8 @@ export type RgbCardVariant =
   | "palladium"
   | "copper"
   | "oil"
-  | "gas";
+  | "gas"
+  | "forex";
 
 type RgbCardProps = {
   children: ReactNode;
@@ -89,6 +90,13 @@ const VARIANT_STYLES: Record<
       "linear-gradient(90deg, #38bdf8, #e0f2fe, #7dd3fc, #f8fafc, #0ea5e9, #38bdf8)",
     glow: "shadow-[0_0_26px_rgba(125,211,252,0.42),0_0_52px_rgba(224,242,254,0.22)]",
     spotlight: "rgba(186, 230, 253, 0.18)",
+    duration: 9,
+  },
+  forex: {
+    gradient:
+      "linear-gradient(90deg, #059669, #10b981, #22d3ee, #34d399, #06b6d4, #059669)",
+    glow: "shadow-[0_0_22px_rgba(16,185,129,0.32),0_0_44px_rgba(34,211,238,0.16)]",
+    spotlight: "rgba(16, 185, 129, 0.18)",
     duration: 9,
   },
 };

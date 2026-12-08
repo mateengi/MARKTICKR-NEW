@@ -50,6 +50,19 @@ type Commodity = {
   error?: string;
 };
 
+type ForexPair = {
+  symbol: string;
+  chartSymbol: string;
+  name: string;
+  base: string;
+  quote: string;
+  decimals: number;
+  price?: string;
+  change?: string;
+  percent_change?: string;
+  error?: string;
+};
+
 type NewsArticle = {
   title: string;
   description: string | null;
@@ -61,7 +74,7 @@ type NewsArticle = {
 
 type WatchlistItem = {
   symbol: string;
-  type: "stock" | "crypto" | "commodity";
+  type: "stock" | "crypto" | "commodity" | "forex";
 };
 
 const WATCHLIST_STORAGE_KEY = "marktickr-watchlist";
@@ -78,7 +91,8 @@ function isValidWatchlistItem(item: unknown): item is WatchlistItem {
     typeof candidate.symbol === "string" &&
     (candidate.type === "stock" ||
       candidate.type === "crypto" ||
-      candidate.type === "commodity")
+      candidate.type === "commodity" ||
+      candidate.type === "forex")
   );
 }
 
@@ -227,10 +241,26 @@ const COMMODITY_THEME_ACCENTS: Record<
   },
 };
 
+const CURRENCY_LABELS: Record<string, string> = {
+  USD: "US Dollar (USD)",
+  EUR: "Euro (EUR)",
+  GBP: "British Pound (GBP)",
+  INR: "Indian Rupee (INR)",
+  JPY: "Japanese Yen (JPY)",
+  CAD: "Canadian Dollar (CAD)",
+  AUD: "Australian Dollar (AUD)",
+  CHF: "Swiss Franc (CHF)",
+  CNY: "Chinese Yuan (CNY)",
+  AED: "UAE Dirham (AED)",
+  SGD: "Singapore Dollar (SGD)",
+};
+
 export default function Home() {
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
+  const [forexPairs, setForexPairs] = useState<ForexPair[]>([]);
+  const [usdRates, setUsdRates] = useState<Record<string, number>>({ USD: 1 });
   const [news, setNews] = useState<NewsArticle[]>([]);
   const watchlist = useSyncExternalStore(
     subscribeWatchlist,
@@ -241,13 +271,15 @@ export default function Home() {
   const [showAllStocks, setShowAllStocks] = useState(false);
   const [showAllCrypto, setShowAllCrypto] = useState(false);
   const [showAllCommodities, setShowAllCommodities] = useState(false);
+  const [showAllForex, setShowAllForex] = useState(false);
   const [showAllNews, setShowAllNews] = useState(false);
 
   const [stockSearch, setStockSearch] = useState("");
   const [cryptoSearch, setCryptoSearch] = useState("");
+  const [forexSearch, setForexSearch] = useState("");
   const [newsSearch, setNewsSearch] = useState("");
   const [watchlistFilter, setWatchlistFilter] = useState<
-    "all" | "stock" | "crypto" | "commodity"
+    "all" | "stock" | "crypto" | "commodity" | "forex"
   >("all");
 
   const [newsLoading, setNewsLoading] = useState(true);
@@ -262,9 +294,11 @@ export default function Home() {
   const [marketLoading, setMarketLoading] = useState(true);
   const [cryptoLoading, setCryptoLoading] = useState(true);
   const [commoditiesLoading, setCommoditiesLoading] = useState(true);
+  const [forexLoading, setForexLoading] = useState(true);
   const [marketError, setMarketError] = useState("");
   const [cryptoError, setCryptoError] = useState("");
   const [commoditiesError, setCommoditiesError] = useState("");
+  const [forexError, setForexError] = useState("");
 
   const [selectedSymbol, setSelectedSymbol] = useState("NASDAQ:AAPL");
   const [selectedCryptoSymbol, setSelectedCryptoSymbol] =
@@ -273,6 +307,12 @@ export default function Home() {
     useState("TVC:GOLD");
   const [selectedEnergySymbol, setSelectedEnergySymbol] =
     useState("TVC:USOIL");
+  const [selectedForexSymbol, setSelectedForexSymbol] =
+    useState("FX:EURUSD");
+
+  const [fxAmount, setFxAmount] = useState("100");
+  const [fxFrom, setFxFrom] = useState("USD");
+  const [fxTo, setFxTo] = useState("INR");
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -327,6 +367,39 @@ export default function Home() {
   const workingEnergy = workingCommodities.filter(
     (item) => item.category === "Energy"
   );
+
+  const workingForex = forexPairs.filter(
+    (pair) =>
+      !pair.error &&
+      pair.price !== undefined &&
+      pair.price !== "" &&
+      Number.isFinite(Number(pair.price))
+  );
+
+  const filteredForex = workingForex.filter((pair) => {
+    const q = forexSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      pair.symbol.toLowerCase().includes(q) ||
+      pair.name.toLowerCase().includes(q)
+    );
+  });
+
+  const availableCurrencies = Object.keys(CURRENCY_LABELS).filter(
+    (code) => usdRates[code] !== undefined
+  );
+
+  const parsedFxAmount = Number(fxAmount);
+  const fromRate = usdRates[fxFrom];
+  const toRate = usdRates[fxTo];
+  const convertedAmount =
+    Number.isFinite(parsedFxAmount) &&
+    parsedFxAmount >= 0 &&
+    fromRate &&
+    toRate
+      ? parsedFxAmount * (toRate / fromRate)
+      : null;
+  const unitExchangeRate = fromRate && toRate ? toRate / fromRate : null;
 
   const filteredStocks = workingStocks.filter((stock) => {
     const q = stockSearch.trim().toLowerCase();
@@ -467,6 +540,31 @@ export default function Home() {
     }
   }, []);
 
+  const loadForex = useCallback(async () => {
+    setForexLoading(true);
+    setForexError("");
+
+    try {
+      const response = await fetch("/api/forex");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Currency exchange rates unavailable");
+      }
+
+      setForexPairs(data.pairs || []);
+      if (data.usdRates && typeof data.usdRates === "object") {
+        setUsdRates(data.usdRates);
+      }
+    } catch (err) {
+      setForexError(
+        err instanceof Error ? err.message : "Unable to load currency exchange"
+      );
+    } finally {
+      setForexLoading(false);
+    }
+  }, []);
+
   const loadNews = useCallback(async (forceRefresh = false) => {
     setNewsLoading(true);
     setNewsError("");
@@ -495,12 +593,13 @@ export default function Home() {
     loadMarkets();
     loadCrypto();
     loadCommodities();
+    loadForex();
     loadNews();
-  }, [loadMarkets, loadCrypto, loadCommodities, loadNews]);
+  }, [loadMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
 
   function addToWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity"
+    type: "stock" | "crypto" | "commodity" | "forex"
   ) {
     const alreadyAdded = watchlist.some(
       (item) => item.symbol === symbol && item.type === type
@@ -513,7 +612,7 @@ export default function Home() {
 
   function removeFromWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity"
+    type: "stock" | "crypto" | "commodity" | "forex"
   ) {
     saveWatchlist(
       watchlist.filter(
@@ -524,7 +623,7 @@ export default function Home() {
 
   function isInWatchlist(
     symbol: string,
-    type: "stock" | "crypto" | "commodity"
+    type: "stock" | "crypto" | "commodity" | "forex"
   ) {
     return watchlist.some(
       (item) => item.symbol === symbol && item.type === type
@@ -533,11 +632,19 @@ export default function Home() {
 
   function openWatchlistChart(
     symbol: string,
-    type: "stock" | "crypto" | "commodity"
+    type: "stock" | "crypto" | "commodity" | "forex"
   ) {
     if (type === "crypto") {
       setSelectedCryptoSymbol(`BINANCE:${symbol}USDT`);
       document.getElementById("crypto-chart")?.scrollIntoView({
+        behavior: "smooth",
+      });
+    } else if (type === "forex") {
+      const matchedPair = workingForex.find(
+        (entry) => entry.symbol === symbol
+      );
+      setSelectedForexSymbol(matchedPair?.chartSymbol || "FX:EURUSD");
+      document.getElementById("forex-chart")?.scrollIntoView({
         behavior: "smooth",
       });
     } else if (type === "commodity") {
@@ -807,6 +914,12 @@ export default function Home() {
               Energy
             </a>
             <a
+              href="#forex"
+              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-emerald-300"
+            >
+              Forex
+            </a>
+            <a
               href="#charts"
               className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
@@ -873,6 +986,12 @@ export default function Home() {
               className="rounded-full border border-sky-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)]"
             >
               Energy ({workingEnergy.length})
+            </a>
+            <a
+              href="#forex"
+              className="rounded-full border border-emerald-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-[0_0_14px_rgba(16,185,129,0.25)]"
+            >
+              Forex ({workingForex.length})
             </a>
             <a
               href="#analyst"
@@ -1690,6 +1809,323 @@ export default function Home() {
           </div>
         </section>
 
+        {/* CURRENCY EXCHANGE / FOREX */}
+        <section id="forex" className="mb-12">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="mb-1 bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]">
+                GLOBAL CURRENCY EXCHANGE
+              </p>
+
+              <h2 className="text-2xl font-semibold">
+                Forex &amp; Currency Converter
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-400">
+                Live foreign exchange rates and instant multi-currency conversion.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="forex-search" className="sr-only">
+                Search currency pairs
+              </label>
+              <input
+                id="forex-search"
+                type="search"
+                value={forexSearch}
+                onChange={(e) => setForexSearch(e.target.value)}
+                placeholder="Search pairs (e.g. INR)..."
+                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-emerald-400"
+              />
+              <button
+                type="button"
+                onClick={() => void loadForex()}
+                disabled={forexLoading}
+                className="rounded-lg border border-emerald-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950 disabled:opacity-50"
+              >
+                {forexLoading ? "Refreshing..." : "Refresh Rates"}
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Currency Converter */}
+          <RgbCard
+            hoverable={false}
+            variant="forex"
+            outerClassName="mb-6"
+            className="bg-[#0c1d24] p-5"
+          >
+            <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto_1fr] md:items-end">
+              <div>
+                <label
+                  htmlFor="fx-amount"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-300"
+                >
+                  Amount
+                </label>
+                <input
+                  id="fx-amount"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={fxAmount}
+                  onChange={(e) => setFxAmount(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="fx-from"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-300"
+                >
+                  From
+                </label>
+                <select
+                  id="fx-from"
+                  value={fxFrom}
+                  onChange={(e) => setFxFrom(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                >
+                  {(availableCurrencies.length > 0
+                    ? availableCurrencies
+                    : Object.keys(CURRENCY_LABELS)
+                  ).map((code) => (
+                    <option key={code} value={code}>
+                      {CURRENCY_LABELS[code] || code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                title="Swap currencies"
+                aria-label="Swap source and target currencies"
+                onClick={() => {
+                  setFxFrom(fxTo);
+                  setFxTo(fxFrom);
+                }}
+                className="flex h-[46px] items-center justify-center rounded-lg border border-emerald-500/50 bg-[#07111f] px-4 text-lg font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
+              >
+                ⇄
+              </button>
+
+              <div>
+                <label
+                  htmlFor="fx-to"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-300"
+                >
+                  To
+                </label>
+                <select
+                  id="fx-to"
+                  value={fxTo}
+                  onChange={(e) => setFxTo(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                >
+                  {(availableCurrencies.length > 0
+                    ? availableCurrencies
+                    : Object.keys(CURRENCY_LABELS)
+                  ).map((code) => (
+                    <option key={code} value={code}>
+                      {CURRENCY_LABELS[code] || code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+              <div>
+                <p className="text-2xl font-bold text-white">
+                  {convertedAmount !== null
+                    ? `${Number(fxAmount || 0).toLocaleString("en-US", {
+                        maximumFractionDigits: 4,
+                      })} ${fxFrom} = ${convertedAmount.toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 4,
+                      })} ${fxTo}`
+                    : forexLoading
+                      ? "Loading live exchange rates..."
+                      : "Conversion unavailable"}
+                </p>
+                {unitExchangeRate !== null && (
+                  <p className="mt-1 text-xs text-slate-400">
+                    1 {fxFrom} = {unitExchangeRate.toFixed(4)} {fxTo}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  askAboutAsset(
+                    `Analyze the ${fxFrom}/${fxTo} currency exchange rate outlook, central bank interest rate drivers, and key risks.`
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#07111f] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              >
+                <GeminiSparkle className="h-3.5 w-3.5" />
+                <span>
+                  Ask AI about {fxFrom}/{fxTo}
+                </span>
+              </button>
+            </div>
+          </RgbCard>
+
+          {forexLoading && (
+            <LoadingSkeleton type="market" count={4} />
+          )}
+
+          {forexError && (
+            <p className="text-red-400">{forexError}</p>
+          )}
+
+          {!forexLoading && !forexError && filteredForex.length === 0 && (
+            <p className="text-slate-400">
+              {forexSearch.trim()
+                ? `No currency pairs matching "${forexSearch.trim()}".`
+                : "No working currency exchange data available right now."}
+            </p>
+          )}
+
+          {!forexLoading && !forexError && filteredForex.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {filteredForex
+                .slice(
+                  0,
+                  showAllForex || forexSearch.trim()
+                    ? filteredForex.length
+                    : 4
+                )
+                .map((pair) => {
+                  const added = isInWatchlist(pair.symbol, "forex");
+
+                  return (
+                    <RgbCard
+                      key={pair.symbol}
+                      variant="forex"
+                      outerClassName="h-full"
+                      className={`relative h-full p-5 ${
+                        selectedForexSymbol === pair.chartSymbol
+                          ? "bg-[#112a2e]"
+                          : "bg-[#0d1d24]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedForexSymbol(pair.chartSymbol)
+                        }
+                        className="w-full pr-9 text-left"
+                      >
+                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                          {pair.symbol}
+                        </p>
+
+                        <h3 className="mt-2 font-semibold">
+                          {pair.name}
+                        </h3>
+
+                        <p className="mt-3 text-2xl font-bold">
+                          <AnimatedNumber
+                            value={Number(pair.price)}
+                            decimals={pair.decimals}
+                          />
+                        </p>
+
+                        <p
+                          className={`mt-2 text-sm ${
+                            Number(pair.change) >= 0
+                              ? "text-green-400"
+                              : "text-red-400"
+                          }`}
+                        >
+                          {Number(pair.change) >= 0 ? "+" : ""}
+                          {Number(pair.change).toFixed(pair.decimals)}
+                          {" ("}
+                          {Number(pair.percent_change) >= 0 ? "+" : ""}
+                          {Number(pair.percent_change).toFixed(2)}%
+                          {")"}
+                        </p>
+                      </button>
+
+                      <div className="absolute right-4 top-4">
+                        <RgbButton
+                          title={
+                            added
+                              ? "Remove from Watchlist"
+                              : "Add to Watchlist"
+                          }
+                          className={`h-8 w-8 rounded-full text-xl font-semibold ${
+                            added
+                              ? "bg-green-950 text-green-400"
+                              : "bg-[#0d1d24] text-emerald-300"
+                          }`}
+                          onClick={() =>
+                            added
+                              ? removeFromWatchlist(pair.symbol, "forex")
+                              : addToWatchlist(pair.symbol, "forex")
+                          }
+                        >
+                          {added ? "✓" : "+"}
+                        </RgbButton>
+                      </div>
+                    </RgbCard>
+                  );
+                })}
+            </div>
+          )}
+
+          {filteredForex.length > 4 && !forexSearch.trim() && (
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                onClick={() => setShowAllForex(!showAllForex)}
+                className="rounded-lg border border-emerald-500 px-6 py-3 font-semibold text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)] transition hover:bg-emerald-400 hover:text-slate-950"
+              >
+                {showAllForex ? "Show Less ↑" : "View More Currencies ↓"}
+              </button>
+            </div>
+          )}
+
+          <div id="forex-chart" className="mt-8">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="mb-1 text-xl font-semibold">
+                  {selectedForexSymbol.split(":").pop()} Forex Chart
+                </h3>
+
+                <p className="text-sm text-slate-400">
+                  Click any currency pair card to switch the TradingView chart.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  askAboutAsset(
+                    `Analyze ${selectedForexSymbol.split(":").pop()} forex trend, interest rate differentials, and macro catalysts.`
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              >
+                <GeminiSparkle className="h-3.5 w-3.5" />
+                <span>
+                  Ask AI about {selectedForexSymbol.split(":").pop()}
+                </span>
+              </button>
+            </div>
+
+            <StockChart
+              key={selectedForexSymbol}
+              symbol={selectedForexSymbol}
+            />
+          </div>
+        </section>
+
         {/* AI ANALYST */}
         <RgbCard
           hoverable={false}
@@ -1844,6 +2280,7 @@ export default function Home() {
                   { id: "stock", label: "Stocks" },
                   { id: "crypto", label: "Crypto" },
                   { id: "commodity", label: "Commodities" },
+                  { id: "forex", label: "Forex" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -1885,6 +2322,7 @@ export default function Home() {
               {filteredWatchlist.map((item) => {
                 const isStock = item.type === "stock";
                 const isCommodity = item.type === "commodity";
+                const isForex = item.type === "forex";
 
                 const stock = isStock
                   ? workingStocks.find(
@@ -1905,47 +2343,71 @@ export default function Home() {
                     )
                   : undefined;
 
+                const fx = isForex
+                  ? workingForex.find(
+                      (entry) => entry.symbol === item.symbol
+                    )
+                  : undefined;
+
                 const name = stock
                   ? stock.name || stock.symbol
                   : commodity
                     ? commodity.name
-                    : cryptoNames[item.symbol] || item.symbol;
+                    : fx
+                      ? fx.name
+                      : cryptoNames[item.symbol] || item.symbol;
 
-                const price = stock?.price ?? coin?.price ?? commodity?.price;
+                const price =
+                  stock?.price ??
+                  coin?.price ??
+                  commodity?.price ??
+                  fx?.price;
                 const change =
-                  stock?.change ?? coin?.change ?? commodity?.change;
+                  stock?.change ??
+                  coin?.change ??
+                  commodity?.change ??
+                  fx?.change;
                 const percentChange =
                   stock?.percent_change ??
                   coin?.percent_change ??
-                  commodity?.percent_change;
+                  commodity?.percent_change ??
+                  fx?.percent_change;
                 const itemLoading = isStock
                   ? marketLoading
                   : isCommodity
                     ? commoditiesLoading
-                    : cryptoLoading;
+                    : isForex
+                      ? forexLoading
+                      : cryptoLoading;
                 const changeDecimals = isStock
                   ? 2
-                  : isCommodity
-                    ? Number(price) < 20
-                      ? 3
-                      : 2
-                    : change !== undefined
-                      ? getCryptoDecimals(Number(change))
-                      : 2;
+                  : isForex
+                    ? fx?.decimals ?? 4
+                    : isCommodity
+                      ? Number(price) < 20
+                        ? 3
+                        : 2
+                      : change !== undefined
+                        ? getCryptoDecimals(Number(change))
+                        : 2;
                 const priceDecimals = isStock
                   ? 2
-                  : isCommodity
-                    ? Number(price) < 20
-                      ? 3
-                      : 2
-                    : price !== undefined
-                      ? getCryptoDecimals(Number(price))
-                      : 2;
+                  : isForex
+                    ? fx?.decimals ?? 4
+                    : isCommodity
+                      ? Number(price) < 20
+                        ? 3
+                        : 2
+                      : price !== undefined
+                        ? getCryptoDecimals(Number(price))
+                        : 2;
 
                 return (
                   <RgbCard
                     key={`${item.type}-${item.symbol}`}
-                    variant={commodity?.theme || "rgb"}
+                    variant={
+                      isForex ? "forex" : commodity?.theme || "rgb"
+                    }
                     className="bg-[#101e30] p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -1955,7 +2417,9 @@ export default function Home() {
                             ? "Stock"
                             : isCommodity
                               ? "Commodity"
-                              : "Cryptocurrency"}
+                              : isForex
+                                ? "Currency Pair"
+                                : "Cryptocurrency"}
                         </p>
 
                         <h3 className="mt-1 font-semibold">
@@ -1982,10 +2446,13 @@ export default function Home() {
 
                     <p className="mt-4 text-2xl font-bold">
                       {price !== undefined
-                        ? `$${Number(price).toLocaleString("en-US", {
-                            minimumFractionDigits: priceDecimals,
-                            maximumFractionDigits: priceDecimals,
-                          })}`
+                        ? `${isForex ? "" : "$"}${Number(price).toLocaleString(
+                            "en-US",
+                            {
+                              minimumFractionDigits: priceDecimals,
+                              maximumFractionDigits: priceDecimals,
+                            }
+                          )}`
                         : itemLoading
                           ? "Loading..."
                           : "Price unavailable"}
