@@ -239,25 +239,24 @@ export default function AnalystQuantSuite({
               </span>
             </div>
 
-            <div className="relative mt-2 w-full max-w-[380px]">
+            <div className="relative mt-2 w-full max-w-[390px]">
               <svg
-                viewBox="0 0 360 225"
+                viewBox="0 0 360 228"
                 className="h-auto w-full overflow-visible"
                 aria-label={`Credit and quantitative risk score ${quant.riskModel.score} out of 850 (${quant.riskModel.band})`}
               >
                 {GAUGE_SEGMENTS.map((seg) => {
                   const midAngle = (seg.startAngle + seg.endAngle) / 2;
-                  const labelPos = polarToCartesian(180, 175, 118, midAngle);
-                  const numPos = polarToCartesian(180, 175, 97, midAngle);
+                  const pos = polarToCartesian(180, 172, 112, midAngle);
 
                   return (
                     <g key={seg.label}>
                       <path
                         d={describeArcWedge(
                           180,
-                          175,
-                          78,
-                          144,
+                          172,
+                          74,
+                          150,
                           seg.startAngle,
                           seg.endAngle
                         )}
@@ -265,8 +264,8 @@ export default function AnalystQuantSuite({
                         opacity={0.92}
                       />
                       <text
-                        x={labelPos.x}
-                        y={labelPos.y}
+                        x={pos.x}
+                        y={pos.y - 8}
                         textAnchor="middle"
                         dominantBaseline="middle"
                         fill="#ffffff"
@@ -276,12 +275,12 @@ export default function AnalystQuantSuite({
                         {seg.label}
                       </text>
                       <text
-                        x={numPos.x}
-                        y={numPos.y}
+                        x={pos.x}
+                        y={pos.y + 10}
                         textAnchor="middle"
                         dominantBaseline="middle"
                         fill="#ffffff"
-                        fontSize="13"
+                        fontSize="14"
                         fontWeight="800"
                       >
                         {seg.minLabel}
@@ -297,38 +296,50 @@ export default function AnalystQuantSuite({
                   }
                   animate={{ rotate: needleAngle }}
                   transition={{ duration: 0.9, ease: "easeOut" }}
-                  style={{ transformOrigin: "180px 175px" }}
+                  style={{ transformOrigin: "180px 172px" }}
                 >
                   <polygon
-                    points="174,175 180,112 186,175"
+                    points="174,172 180,108 186,172"
                     fill="#e2e8f0"
                   />
-                  <circle cx="180" cy="175" r="10" fill="#e2e8f0" />
-                  <circle cx="180" cy="175" r="4.5" fill="#07111f" />
+                  <circle cx="180" cy="172" r="10" fill="#e2e8f0" />
+                  <circle cx="180" cy="172" r="4.5" fill="#07111f" />
                 </motion.g>
               </svg>
 
-              <div className="-mt-3 text-center">
+              <div className="-mt-4 w-full text-center">
                 <p className="text-3xl font-extrabold text-white">
                   {quant.riskModel.score}{" "}
                   <span className="text-base font-semibold text-sky-300">
                     · {quant.riskModel.band}
                   </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  1Y Implied Stress / Default Proxy:{" "}
-                  <span className="font-semibold text-amber-300">
-                    {quant.riskModel.pd1YrPct.toFixed(2)}%
-                  </span>{" "}
-                  · 95% Daily VaR:{" "}
-                  <span className="font-semibold text-rose-300">
-                    -{quant.var95Pct.toFixed(2)}%
-                  </span>{" "}
-                  · CVaR:{" "}
-                  <span className="font-semibold text-rose-400">
-                    -{quant.cvar95Pct.toFixed(2)}%
-                  </span>
-                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-left">
+                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      1Y Stress Proxy
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-amber-300">
+                      {quant.riskModel.pd1YrPct.toFixed(2)}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      95% Daily VaR
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-rose-300">
+                      -{quant.var95Pct.toFixed(2)}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      95% CVaR
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-rose-400">
+                      -{quant.cvar95Pct.toFixed(2)}%
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
