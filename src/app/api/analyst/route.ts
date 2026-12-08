@@ -31,21 +31,31 @@ IMPORTANT RULES:
 
 3. Investment analysis is educational and is not personalized financial advice. Never guarantee returns.
 
-4. For stock and asset analysis, structure the report cleanly with Markdown headings and comparison tables:
-   A. CRITICAL DISCLAIMER
-   B. EXECUTIVE SUMMARY
-   C. THREE-STATEMENT & DCF VALUATION CORE (Revenue, EBIT/EBITDA, FCF drivers, WACC, Terminal Growth, Fair Value Range)
-   D. FAT-TAILED MONTE CARLO OUTLOOK (P5/P50/P95 range, Excess Kurtosis, VaR/CVaR, upside vs drawdown probabilities)
-   E. GRADIENT-BOOSTED / CREDIT RISK ASSESSMENT (Score 300-850, key risk drivers, balance-sheet & liquidity factors)
-   F. BULLISH / BASE / BEARISH SCENARIOS & CONCLUSION
+4. For stock and asset analysis, ALWAYS follow this EXACT section order cleanly with Markdown headings and comparison tables:
+   1. BULLISH OR BEARISH VERDICT (Lead immediately with clear BULLISH / NEUTRAL / BEARISH stance, conviction %, and the primary quantitative/fundamental reasons)
+   2. PREDICTION OF THE DAY (Today's intraday bias, expected 1-sigma daily price range, key support & resistance levels, 20D/50D SMA & RSI-14 setup)
+   3. BUY & SELL RECOMMENDATIONS BY WALL STREET GIANTS (Summarize institutional consensus tally—Strong Buy/Buy/Hold/Sell, 12M target low/mean/high, and specific calls from major Wall Street banks/firms; for crypto/commodities without sell-side coverage, explain and report the Quantitative Multi-Desk Buy/Hold/Sell stances)
+   4. THREE-STATEMENT & DCF VALUATION CORE (Revenue, EBIT/EBITDA, FCF drivers, WACC, Terminal Growth, Fair Value Range)
+   5. FAT-TAILED MONTE CARLO OUTLOOK (P5/P50/P95 range, Excess Kurtosis, VaR/CVaR, upside vs drawdown probabilities)
+   6. GRADIENT-BOOSTED / CREDIT RISK ASSESSMENT & SCENARIOS (Score 300-850, factor attribution, Bull/Base/Bear summary, and brief educational disclaimer)
 
 5. Adapt gracefully if the user asks a pure educational/conceptual finance question without a ticker.
 `;
 
 function formatQuantContext(quant: QuantAnalysis): string {
   const dcf = computeDcfModel(quant.dcfDrivers);
+  const g = quant.giantsConsensus;
+  const firmSummary = g.firmCalls
+    .map((f) => `${f.firm}: ${f.ratingBucket} (${f.rawGrade}, ${f.action}, ${f.dateLabel})`)
+    .join(" | ");
+
   return `
 VERIFIED QUANT MODEL CONTEXT (computed from live 1Y daily market data for ${quant.displayName} [${quant.symbol}]):
+- MARKET VERDICT: ${quant.verdict.stance} (${quant.verdict.convictionPct}% conviction) — ${quant.verdict.headline}
+  Signals: ${quant.verdict.signals.map((s) => `${s.label}=${s.reading} [${s.stance}]`).join("; ")}
+- PREDICTION OF THE DAY: ${quant.dailyPrediction.dailyBias} | Today Chg: ${quant.dailyPrediction.dayChangePct.toFixed(2)}% | Daily Expected 1-Sigma Range: $${quant.dailyPrediction.projectedLow.toFixed(2)} - $${quant.dailyPrediction.projectedHigh.toFixed(2)} (±${quant.dailyPrediction.expectedMovePct}%) | 20D Support: $${quant.dailyPrediction.support20D.toFixed(2)} | 20D Resistance: $${quant.dailyPrediction.resistance20D.toFixed(2)} | SMA20=$${quant.dailyPrediction.sma20.toFixed(2)}, SMA50=$${quant.dailyPrediction.sma50.toFixed(2)}, RSI14=${quant.dailyPrediction.rsi14}
+- WALL STREET GIANTS / INSTITUTIONAL CONSENSUS (${g.hasLiveCoverage ? "Live Sell-Side Consensus" : "MARKTICKR Multi-Desk Model"}): ${g.consensusLabel} across ${g.totalAnalysts} opinions (StrongBuy=${g.strongBuy}, Buy=${g.buy}, Hold=${g.hold}, Sell=${g.sell}, StrongSell=${g.strongSell})${g.targetMean ? ` | Price Targets Low=$${g.targetLow?.toFixed(2) ?? "N/A"}, Mean=$${g.targetMean.toFixed(2)}, High=$${g.targetHigh?.toFixed(2) ?? "N/A"}` : ""}
+  Notable Firm / Desk Calls: ${firmSummary}
 - Spot Price: $${quant.spotPrice.toFixed(2)} ${quant.currency}
 - 1-Year Return: ${quant.oneYearReturnPct.toFixed(2)}%
 - Annualized Volatility: ${quant.annualizedVolPct.toFixed(2)}%

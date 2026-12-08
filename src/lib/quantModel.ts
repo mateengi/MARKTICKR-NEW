@@ -14,6 +14,58 @@ export type RiskFeatureContribution = {
   status: "positive" | "neutral" | "negative";
 };
 
+export type SignalVerdictItem = {
+  label: string;
+  reading: string;
+  stance: "Bullish" | "Neutral" | "Bearish";
+};
+
+export type MarketVerdict = {
+  stance: "BULLISH" | "BEARISH" | "NEUTRAL";
+  convictionPct: number;
+  headline: string;
+  signals: SignalVerdictItem[];
+};
+
+export type DailyPrediction = {
+  dayChangePct: number;
+  prevClose: number;
+  expectedMovePct: number;
+  projectedLow: number;
+  projectedHigh: number;
+  support20D: number;
+  resistance20D: number;
+  sma20: number;
+  sma50: number;
+  rsi14: number;
+  dailyBias: "Bullish Intraday" | "Consolidation / Range" | "Bearish Pressure";
+  summary: string;
+};
+
+export type GiantFirmCall = {
+  firm: string;
+  ratingBucket: "BUY" | "HOLD" | "SELL";
+  rawGrade: string;
+  action: string;
+  dateLabel: string;
+};
+
+export type WallStreetConsensus = {
+  hasLiveCoverage: boolean;
+  consensusLabel: string;
+  totalAnalysts: number;
+  strongBuy: number;
+  buy: number;
+  hold: number;
+  sell: number;
+  strongSell: number;
+  targetLow: number | null;
+  targetMean: number | null;
+  targetHigh: number | null;
+  firmCalls: GiantFirmCall[];
+  note: string;
+};
+
 export type DcfYearRow = {
   year: number;
   revenue: number;
@@ -76,7 +128,266 @@ export type QuantAnalysis = {
     features: RiskFeatureContribution[];
   };
   dcfDrivers: DcfDrivers;
+  verdict: MarketVerdict;
+  dailyPrediction: DailyPrediction;
+  giantsConsensus: WallStreetConsensus;
 };
+
+const TIER1_WALL_STREET_GIANTS = [
+  "Goldman Sachs",
+  "Morgan Stanley",
+  "JPMorgan",
+  "JP Morgan",
+  "Citigroup",
+  "Citi",
+  "Bank of America",
+  "BofA Securities",
+  "UBS",
+  "Barclays",
+  "Wells Fargo",
+  "Deutsche Bank",
+  "Jefferies",
+  "Bernstein",
+  "RBC Capital",
+  "HSBC",
+  "Mizuho",
+  "Needham",
+  "Wedbush",
+  "Piper Sandler",
+  "Raymond James",
+  "Argus Research",
+];
+
+let cachedYahooAuth: { cookie: string; crumb: string; expiresAt: number } | null =
+  null;
+
+async function getYahooAuth(forceRefresh = false) {
+  if (!forceRefresh && cachedYahooAuth && Date.now() < cachedYahooAuth.expiresAt) {
+    return cachedYahooAuth;
+  }
+
+  try {
+    const cookieRes = await fetch("https://fc.yahoo.com", {
+      redirect: "manual",
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(5000),
+    });
+    const rawCookie = cookieRes.headers.get("set-cookie") ?? "";
+    const cookie = rawCookie.split(";")[0] ?? "";
+
+    const crumbRes = await fetch(
+      "https://query2.finance.yahoo.com/v1/test/getcrumb",
+      {
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+
+    if (!crumbRes.ok) return null;
+    const crumb = (await crumbRes.text()).trim();
+    if (!crumb || crumb.length > 64) return null;
+
+    cachedYahooAuth = {
+      cookie,
+      crumb,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    };
+    return cachedYahooAuth;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeGrade(rawGrade: string): "BUY" | "HOLD" | "SELL" {
+  const g = rawGrade.toLowerCase();
+  if (
+    g.includes("buy") ||
+    g.includes("outperform") ||
+    g.includes("overweight") ||
+    g.includes("positive") ||
+    g.includes("accumulate") ||
+    g.includes("top pick")
+  ) {
+    return "BUY";
+  }
+  if (
+    g.includes("sell") ||
+    g.includes("underperform") ||
+    g.includes("underweight") ||
+    g.includes("reduce") ||
+    g.includes("negative")
+  ) {
+    return "SELL";
+  }
+  return "HOLD";
+}
+
+function formatGradeAction(action: string): string {
+  const a = action.toLowerCase();
+  if (a === "up") return "Upgraded";
+  if (a === "down") return "Downgraded";
+  if (a === "init") return "Initiated";
+  if (a === "reit") return "Reiterated";
+  if (a === "main") return "Maintained";
+  return action || "Rated";
+}
+
+function formatConsensusKey(key: string): string {
+  const k = key.toLowerCase();
+  if (k === "strong_buy") return "STRONG BUY";
+  if (k === "buy") return "BUY";
+  if (k === "hold") return "HOLD";
+  if (k === "underperform" || k === "sell") return "SELL";
+  if (k === "strong_sell") return "STRONG SELL";
+  return k ? k.toUpperCase() : "CONSENSUS";
+}
+
+async function fetchLiveWallStreetConsensus(
+  yahooSymbol: string
+): Promise<WallStreetConsensus | null> {
+  try {
+    let auth = await getYahooAuth(false);
+    if (!auth) return null;
+
+    const fetchSummary = async (cookie: string, crumb: string) => {
+      const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(
+        yahooSymbol
+      )}?modules=recommendationTrend,upgradeDowngradeHistory,financialData&crumb=${encodeURIComponent(
+        crumb
+      )}`;
+      return fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+    };
+
+    let res = await fetchSummary(auth.cookie, auth.crumb);
+    if (res.status === 401) {
+      auth = await getYahooAuth(true);
+      if (!auth) return null;
+      res = await fetchSummary(auth.cookie, auth.crumb);
+    }
+
+    if (!res.ok) return null;
+    const data = await res.json();
+    const result = data?.quoteSummary?.result?.[0];
+    if (!result) return null;
+
+    const trend = result?.recommendationTrend?.trend?.[0] ?? {};
+    const strongBuy = Number(trend.strongBuy) || 0;
+    const buy = Number(trend.buy) || 0;
+    const hold = Number(trend.hold) || 0;
+    const sell = Number(trend.sell) || 0;
+    const strongSell = Number(trend.strongSell) || 0;
+    const totalTrend = strongBuy + buy + hold + sell + strongSell;
+
+    const fin = result?.financialData ?? {};
+    const targetLow =
+      typeof fin?.targetLowPrice?.raw === "number" ? fin.targetLowPrice.raw : null;
+    const targetMean =
+      typeof fin?.targetMeanPrice?.raw === "number" ? fin.targetMeanPrice.raw : null;
+    const targetHigh =
+      typeof fin?.targetHighPrice?.raw === "number" ? fin.targetHighPrice.raw : null;
+    const numOpinions = Number(fin?.numberOfAnalystOpinions?.raw) || totalTrend;
+    const recKey =
+      typeof fin?.recommendationKey === "string" ? fin.recommendationKey : "";
+
+    const rawHistory: Array<{
+      firm?: string;
+      toGrade?: string;
+      action?: string;
+      epochGradeDate?: number;
+    }> = Array.isArray(result?.upgradeDowngradeHistory?.history)
+      ? result.upgradeDowngradeHistory.history
+      : [];
+
+    if (totalTrend === 0 && rawHistory.length === 0) {
+      return null;
+    }
+
+    const seenFirms = new Set<string>();
+    const giantCalls: GiantFirmCall[] = [];
+    const otherCalls: GiantFirmCall[] = [];
+
+    for (const item of rawHistory) {
+      const firmName = typeof item.firm === "string" ? item.firm.trim() : "";
+      const rawGrade =
+        typeof item.toGrade === "string" && item.toGrade.trim()
+          ? item.toGrade.trim()
+          : "";
+      if (!firmName || !rawGrade) continue;
+
+      const normalizedFirmKey = firmName.toLowerCase();
+      if (seenFirms.has(normalizedFirmKey)) continue;
+      seenFirms.add(normalizedFirmKey);
+
+      const epochMs =
+        typeof item.epochGradeDate === "number" && item.epochGradeDate > 0
+          ? item.epochGradeDate * 1000
+          : 0;
+      const dateLabel = epochMs
+        ? new Date(epochMs).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "Recent";
+
+      const entry: GiantFirmCall = {
+        firm: firmName,
+        ratingBucket: normalizeGrade(rawGrade),
+        rawGrade,
+        action: formatGradeAction(item.action ?? ""),
+        dateLabel,
+      };
+
+      const isTier1 = TIER1_WALL_STREET_GIANTS.some((g) =>
+        normalizedFirmKey.includes(g.toLowerCase())
+      );
+      if (isTier1) {
+        giantCalls.push(entry);
+      } else {
+        otherCalls.push(entry);
+      }
+
+      if (giantCalls.length >= 8 && otherCalls.length >= 4) break;
+    }
+
+    const firmCalls = [...giantCalls, ...otherCalls].slice(0, 8);
+    const consensusLabel = recKey
+      ? formatConsensusKey(recKey)
+      : strongBuy + buy >= hold + sell + strongSell
+        ? "BUY"
+        : sell + strongSell > buy + strongBuy
+          ? "SELL"
+          : "HOLD";
+
+    return {
+      hasLiveCoverage: true,
+      consensusLabel,
+      totalAnalysts: numOpinions || totalTrend,
+      strongBuy,
+      buy,
+      hold,
+      sell,
+      strongSell,
+      targetLow,
+      targetMean,
+      targetHigh,
+      firmCalls,
+      note: "Live Wall Street sell-side analyst recommendations & recent major bank rating actions via Yahoo Finance.",
+    };
+  } catch {
+    return null;
+  }
+}
 
 const KNOWN_SYMBOL_ALIASES: Array<[RegExp, string]> = [
   [/\b(APPLE|AAPL)\b/i, "AAPL"],
@@ -405,17 +716,25 @@ export async function buildQuantAnalysis(
   yahooSymbol: string
 ): Promise<QuantAnalysis | null> {
   try {
+    const isCrypto = yahooSymbol.endsWith("-USD");
+    const isCommodity = yahooSymbol.endsWith("=F");
+    const isForex = yahooSymbol.endsWith("=X");
+    const isEquity = !isCrypto && !isCommodity && !isForex;
+
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
       yahooSymbol
     )}?interval=1d&range=1y`;
 
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(12000),
-    });
+    const [response, liveConsensus] = await Promise.all([
+      fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      }),
+      isEquity ? fetchLiveWallStreetConsensus(yahooSymbol) : Promise.resolve(null),
+    ]);
 
     if (!response.ok) return null;
 
@@ -572,9 +891,6 @@ export async function buildQuantAnalysis(
     }
 
     const baseline = BASELINE_FUNDAMENTALS[yahooSymbol];
-    const isCrypto = yahooSymbol.endsWith("-USD");
-    const isCommodity = yahooSymbol.endsWith("=F");
-    const isEquity = !isCrypto && !isCommodity && !yahooSymbol.endsWith("=X");
 
     // Gradient-Boosted-style Additive Risk Scorecard (300 - 850 scale)
     // Base score 680 + additive tree adjustments across 6 empirical & credit features
@@ -732,6 +1048,241 @@ export async function buildQuantAnalysis(
             : "Scenario cash-flow proxy calibrated to spot price & volatility — customize sliders to stress-test.",
         };
 
+    // Technicals for Prediction of the Day
+    const recent20 = closes.slice(-20);
+    const recent50 = closes.slice(-50);
+    const sma20 =
+      recent20.reduce((sum, v) => sum + v, 0) / Math.max(1, recent20.length);
+    const sma50 =
+      recent50.reduce((sum, v) => sum + v, 0) / Math.max(1, recent50.length);
+    const support20D = Math.min(...recent20);
+    const resistance20D = Math.max(...recent20);
+
+    const rsiWindow = closes.slice(-15);
+    let gains = 0;
+    let losses = 0;
+    for (let i = 1; i < rsiWindow.length; i++) {
+      const diff = rsiWindow[i] - rsiWindow[i - 1];
+      if (diff >= 0) gains += diff;
+      else losses += Math.abs(diff);
+    }
+    const rsiSteps = Math.max(1, rsiWindow.length - 1);
+    const avgGain = gains / rsiSteps;
+    const avgLoss = losses / rsiSteps;
+    const rsi14 =
+      avgLoss === 0 ? 75 : Number((100 - 100 / (1 + avgGain / avgLoss)).toFixed(1));
+
+    const prevClose =
+      Number(meta?.chartPreviousClose) ||
+      closes[closes.length - 2] ||
+      spotPrice;
+    const dayChangePct =
+      prevClose > 0 ? ((spotPrice - prevClose) / prevClose) * 100 : 0;
+    const expectedMovePct = Number((dailyVol * 100).toFixed(2));
+    const projectedLow = spotPrice * Math.max(0.5, 1 - dailyVol);
+    const projectedHigh = spotPrice * (1 + dailyVol);
+
+    const dailyBias: DailyPrediction["dailyBias"] =
+      spotPrice >= sma20 && (dayChangePct >= -0.35 || rsi14 >= 52)
+        ? "Bullish Intraday"
+        : spotPrice < sma20 && (dayChangePct <= 0.35 || rsi14 <= 46)
+          ? "Bearish Pressure"
+          : "Consolidation / Range";
+
+    const dailySummary =
+      dailyBias === "Bullish Intraday"
+        ? `Trading above 20D SMA (${sma20.toFixed(2)}) with RSI at ${rsi14}. Expected 1σ intraday band spans ±${expectedMovePct}% around spot.`
+        : dailyBias === "Bearish Pressure"
+          ? `Below 20D SMA (${sma20.toFixed(2)}) with RSI at ${rsi14}. Watch 20D support near ${support20D.toFixed(2)} for stabilization.`
+          : `Range-bound near 20D SMA (${sma20.toFixed(2)}) and RSI ${rsi14}. Key breakout trigger sits at ${resistance20D.toFixed(2)}.`;
+
+    const dailyPrediction: DailyPrediction = {
+      dayChangePct,
+      prevClose,
+      expectedMovePct,
+      projectedLow,
+      projectedHigh,
+      support20D,
+      resistance20D,
+      sma20,
+      sma50,
+      rsi14,
+      dailyBias,
+      summary: dailySummary,
+    };
+
+    const probPositivePct = (positiveCount / paths) * 100;
+
+    // Wall Street Giants consensus (live for equities, multi-desk model signals otherwise)
+    const trendSignal: "BUY" | "HOLD" | "SELL" =
+      spotPrice > sma20 && sma20 >= sma50
+        ? "BUY"
+        : spotPrice < sma20 && sma20 <= sma50
+          ? "SELL"
+          : "HOLD";
+    const mcSignal: "BUY" | "HOLD" | "SELL" =
+      probPositivePct >= 56 ? "BUY" : probPositivePct <= 45 ? "SELL" : "HOLD";
+    const rsiSignal: "BUY" | "HOLD" | "SELL" =
+      rsi14 >= 52 && rsi14 <= 72 ? "BUY" : rsi14 < 40 || rsi14 > 78 ? "SELL" : "HOLD";
+    const creditSignal: "BUY" | "HOLD" | "SELL" =
+      score >= 700 ? "BUY" : score < 580 ? "SELL" : "HOLD";
+
+    const deskCalls: GiantFirmCall[] = [
+      {
+        firm: "MARKTICKR Trend Desk",
+        ratingBucket: trendSignal,
+        rawGrade: trendSignal === "BUY" ? "Overweight" : trendSignal === "SELL" ? "Underweight" : "Neutral",
+        action: "Quant Signal",
+        dateLabel: "Today",
+      },
+      {
+        firm: "Monte Carlo Desk",
+        ratingBucket: mcSignal,
+        rawGrade: `${probPositivePct.toFixed(0)}% 1Y Gain`,
+        action: "Student-t Sim",
+        dateLabel: "Today",
+      },
+      {
+        firm: "RSI Momentum Desk",
+        ratingBucket: rsiSignal,
+        rawGrade: `RSI ${rsi14}`,
+        action: "Daily Check",
+        dateLabel: "Today",
+      },
+      {
+        firm: "Credit & Tail Risk Desk",
+        ratingBucket: creditSignal,
+        rawGrade: `Score ${score}/850`,
+        action: "Risk Model",
+        dateLabel: "Today",
+      },
+    ];
+
+    const deskBuy = deskCalls.filter((c) => c.ratingBucket === "BUY").length;
+    const deskHold = deskCalls.filter((c) => c.ratingBucket === "HOLD").length;
+    const deskSell = deskCalls.filter((c) => c.ratingBucket === "SELL").length;
+
+    const giantsConsensus: WallStreetConsensus = liveConsensus ?? {
+      hasLiveCoverage: false,
+      consensusLabel:
+        deskBuy > deskHold + deskSell
+          ? "BUY (QUANT DESK)"
+          : deskSell > deskBuy
+            ? "SELL (QUANT DESK)"
+            : "HOLD (QUANT DESK)",
+      totalAnalysts: deskCalls.length,
+      strongBuy: 0,
+      buy: deskBuy,
+      hold: deskHold,
+      sell: deskSell,
+      strongSell: 0,
+      targetLow: p25,
+      targetMean: p50,
+      targetHigh: p75,
+      firmCalls: deskCalls,
+      note: isEquity
+        ? "Live Wall Street ratings temporarily unavailable for this ticker; showing MARKTICKR quantitative multi-desk signals."
+        : "Wall Street sell-side bank ratings apply to listed equities; showing MARKTICKR quantitative multi-desk Buy/Hold/Sell stances.",
+    };
+
+    // Overall Bullish / Bearish Verdict combining empirical + institutional consensus
+    const dcfSummary = computeDcfModel(dcfDrivers);
+    const streetBullish = giantsConsensus.strongBuy + giantsConsensus.buy;
+    const streetBearish = giantsConsensus.sell + giantsConsensus.strongSell;
+
+    const signals: SignalVerdictItem[] = [
+      {
+        label: "MA Trend (20D/50D)",
+        reading:
+          spotPrice >= sma20 && sma20 >= sma50
+            ? "Above 20D & 50D"
+            : spotPrice < sma20 && sma20 < sma50
+              ? "Below 20D & 50D"
+              : "Mixed Cross",
+        stance:
+          spotPrice >= sma20 && sma20 >= sma50
+            ? "Bullish"
+            : spotPrice < sma20 && sma20 < sma50
+              ? "Bearish"
+              : "Neutral",
+      },
+      {
+        label: "RSI (14D Momentum)",
+        reading: `RSI ${rsi14}`,
+        stance:
+          rsi14 >= 53 && rsi14 <= 74
+            ? "Bullish"
+            : rsi14 < 42 || rsi14 > 78
+              ? "Bearish"
+              : "Neutral",
+      },
+      {
+        label: "Monte Carlo 1Y Odds",
+        reading: `${probPositivePct.toFixed(1)}% Up`,
+        stance:
+          probPositivePct >= 56
+            ? "Bullish"
+            : probPositivePct <= 45
+              ? "Bearish"
+              : "Neutral",
+      },
+      {
+        label: "Credit Risk Gauge",
+        reading: `${score}/850 (${scoreToBand(score)})`,
+        stance: score >= 700 ? "Bullish" : score < 580 ? "Bearish" : "Neutral",
+      },
+      {
+        label: giantsConsensus.hasLiveCoverage
+          ? "Wall Street Giants"
+          : "Valuation / Model",
+        reading: giantsConsensus.hasLiveCoverage
+          ? `${streetBullish} Buy / ${giantsConsensus.hold} Hold / ${streetBearish} Sell`
+          : isEquity && dcfSummary.impliedSharePrice > 0
+            ? `DCF $${dcfSummary.impliedSharePrice.toFixed(0)} vs $${spotPrice.toFixed(0)}`
+            : `Sharpe ${sharpeProxy.toFixed(2)}`,
+        stance: giantsConsensus.hasLiveCoverage
+          ? streetBullish > giantsConsensus.hold + streetBearish
+            ? "Bullish"
+            : streetBearish > streetBullish
+              ? "Bearish"
+              : "Neutral"
+          : isEquity && dcfSummary.impliedSharePrice > spotPrice * 1.05
+            ? "Bullish"
+            : isEquity && dcfSummary.impliedSharePrice < spotPrice * 0.9
+              ? "Bearish"
+              : sharpeProxy >= 0.4
+                ? "Bullish"
+                : sharpeProxy <= -0.3
+                  ? "Bearish"
+                  : "Neutral",
+      },
+    ];
+
+    const scoreSum = signals.reduce(
+      (acc, s) =>
+        acc + (s.stance === "Bullish" ? 1 : s.stance === "Bearish" ? -1 : 0),
+      0
+    );
+    const verdictStance: MarketVerdict["stance"] =
+      scoreSum >= 2 ? "BULLISH" : scoreSum <= -2 ? "BEARISH" : "NEUTRAL";
+    const alignedCount = signals.filter(
+      (s) =>
+        (verdictStance === "BULLISH" && s.stance === "Bullish") ||
+        (verdictStance === "BEARISH" && s.stance === "Bearish") ||
+        (verdictStance === "NEUTRAL" && s.stance === "Neutral")
+    ).length;
+    const convictionPct =
+      verdictStance === "NEUTRAL"
+        ? 52 + alignedCount * 4
+        : Math.min(94, 58 + Math.abs(scoreSum) * 7 + alignedCount * 2);
+
+    const headline =
+      verdictStance === "BULLISH"
+        ? `Bullish quantitative & institutional alignment across ${alignedCount}/5 pillars, backed by ${probPositivePct.toFixed(0)}% 12M Monte Carlo gain probability.`
+        : verdictStance === "BEARISH"
+          ? `Bearish tilt across ${alignedCount}/5 risk and trend indicators (${annualizedVolPct.toFixed(1)}% vol, -${maxDrawdownPct.toFixed(1)}% 1Y max drawdown).`
+          : `Balanced/neutral risk-reward profile: trend, momentum, and institutional signals are currently mixed around spot.`;
+
     return {
       symbol: yahooSymbol,
       displayName:
@@ -757,7 +1308,7 @@ export async function buildQuantAnalysis(
         p50,
         p75,
         p95,
-        probPositivePct: (positiveCount / paths) * 100,
+        probPositivePct,
         probDrawdown20Pct: (drawdown20Count / paths) * 100,
         buckets,
       },
@@ -769,6 +1320,14 @@ export async function buildQuantAnalysis(
         features,
       },
       dcfDrivers,
+      verdict: {
+        stance: verdictStance,
+        convictionPct,
+        headline,
+        signals,
+      },
+      dailyPrediction,
+      giantsConsensus,
     };
   } catch {
     return null;

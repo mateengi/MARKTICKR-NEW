@@ -143,9 +143,9 @@ export default function AnalystQuantSuite({
 }: AnalystQuantSuiteProps) {
   const reduceMotion = useReducedMotion();
   const [drivers, setDrivers] = useState<DcfDrivers>(quant.dcfDrivers);
-  const [activeTab, setActiveTab] = useState<"all" | "dcf" | "montecarlo" | "risk">(
-    "all"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "all" | "outlook" | "risk" | "dcf" | "montecarlo"
+  >("all");
 
   const dcf = useMemo(() => computeDcfModel(drivers), [drivers]);
   const needleAngle = scoreToAngle(quant.riskModel.score);
@@ -158,6 +158,37 @@ export default function AnalystQuantSuite({
     quant.spotPrice > 0 && dcf.impliedSharePrice > 0
       ? ((dcf.impliedSharePrice - quant.spotPrice) / quant.spotPrice) * 100
       : 0;
+
+  const verdict = quant.verdict;
+  const dayPred = quant.dailyPrediction;
+  const giants = quant.giantsConsensus;
+
+  const totalStreetBuy = giants.strongBuy + giants.buy;
+  const totalStreetSell = giants.sell + giants.strongSell;
+  const totalStreetCount = Math.max(
+    1,
+    totalStreetBuy + giants.hold + totalStreetSell
+  );
+  const buySharePct = (totalStreetBuy / totalStreetCount) * 100;
+  const holdSharePct = (giants.hold / totalStreetCount) * 100;
+  const sellSharePct = (totalStreetSell / totalStreetCount) * 100;
+
+  const dayRangeSpan = Math.max(
+    1e-6,
+    dayPred.projectedHigh - dayPred.projectedLow
+  );
+  const spotInDayRangePct = Math.max(
+    5,
+    Math.min(
+      95,
+      ((quant.spotPrice - dayPred.projectedLow) / dayRangeSpan) * 100
+    )
+  );
+
+  const targetUpsidePct =
+    giants.targetMean && quant.spotPrice > 0
+      ? ((giants.targetMean - quant.spotPrice) / quant.spotPrice) * 100
+      : null;
 
   return (
     <div className="mt-6 space-y-5">
@@ -200,6 +231,7 @@ export default function AnalystQuantSuite({
           {(
             [
               { id: "all", label: "Full Suite" },
+              { id: "outlook", label: "Verdict, Day & Giants" },
               { id: "risk", label: "Credit & Risk Gauge" },
               { id: "dcf", label: "3-Statement + DCF" },
               { id: "montecarlo", label: "Fat-Tail Monte Carlo" },
@@ -220,6 +252,404 @@ export default function AnalystQuantSuite({
           ))}
         </div>
       </div>
+
+      {/* 1. FIRST: BULLISH OR BEARISH VERDICT */}
+      {(activeTab === "all" || activeTab === "outlook") && (
+        <div
+          className={`rounded-xl border p-5 ${
+            verdict.stance === "BULLISH"
+              ? "border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-[#07111f] to-[#07111f]"
+              : verdict.stance === "BEARISH"
+                ? "border-rose-500/40 bg-gradient-to-br from-rose-950/35 via-[#07111f] to-[#07111f]"
+                : "border-amber-500/40 bg-gradient-to-br from-amber-950/25 via-[#07111f] to-[#07111f]"
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                  01 · Market Stance
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold tracking-wider ${
+                    verdict.stance === "BULLISH"
+                      ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50"
+                      : verdict.stance === "BEARISH"
+                        ? "bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/50"
+                        : "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/50"
+                  }`}
+                >
+                  {verdict.stance === "BULLISH"
+                    ? "▲ BULLISH"
+                    : verdict.stance === "BEARISH"
+                      ? "▼ BEARISH"
+                      : "◆ NEUTRAL / MIXED"}
+                </span>
+              </div>
+              <p className="max-w-3xl text-sm text-slate-200">
+                {verdict.headline}
+              </p>
+            </div>
+
+            <div className="min-w-[160px] rounded-lg border border-slate-800 bg-[#0b1628] px-3.5 py-2.5 text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Model Conviction
+              </p>
+              <p
+                className={`text-2xl font-extrabold ${
+                  verdict.stance === "BULLISH"
+                    ? "text-emerald-400"
+                    : verdict.stance === "BEARISH"
+                      ? "text-rose-400"
+                      : "text-amber-300"
+                }`}
+              >
+                {verdict.convictionPct}%
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {verdict.signals.map((sig) => (
+              <div
+                key={sig.label}
+                className="rounded-lg border border-slate-800/90 bg-[#0b1628] px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                    {sig.label}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      sig.stance === "Bullish"
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : sig.stance === "Bearish"
+                          ? "bg-rose-500/15 text-rose-300"
+                          : "bg-amber-500/15 text-amber-300"
+                    }`}
+                  >
+                    {sig.stance}
+                  </span>
+                </div>
+                <p className="mt-1 truncate text-xs font-semibold text-white">
+                  {sig.reading}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2. SECOND: PREDICTION OF THE DAY & 3. THIRD: BUY & SELL BY BIG GIANTS */}
+      {(activeTab === "all" || activeTab === "outlook") && (
+        <div className="grid gap-5 lg:grid-cols-[1fr_1.15fr]">
+          {/* PREDICTION OF THE DAY */}
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#07111f] p-5">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-cyan-400">
+                    02 · Intraday Quantitative Outlook
+                  </p>
+                  <h3 className="mt-0.5 text-sm font-semibold uppercase tracking-wider text-white">
+                    Prediction of the Day
+                  </h3>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    dayPred.dailyBias === "Bullish Intraday"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : dayPred.dailyBias === "Bearish Pressure"
+                        ? "bg-rose-500/20 text-rose-300"
+                        : "bg-amber-500/20 text-amber-300"
+                  }`}
+                >
+                  {dayPred.dailyBias}
+                </span>
+              </div>
+
+              <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                {dayPred.summary}
+              </p>
+
+              {/* Daily 1-Sigma Expected Range Bar */}
+              <div className="mt-4 rounded-lg border border-slate-800 bg-[#0b1628] p-3.5">
+                <div className="mb-2 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400">
+                    Projected 1σ Intraday Range (±{dayPred.expectedMovePct}%)
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      dayPred.dayChangePct >= 0
+                        ? "text-emerald-400"
+                        : "text-rose-400"
+                    }`}
+                  >
+                    Today: {dayPred.dayChangePct >= 0 ? "+" : ""}
+                    {dayPred.dayChangePct.toFixed(2)}%
+                  </span>
+                </div>
+
+                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-full w-full bg-gradient-to-r from-rose-500/70 via-cyan-400/80 to-emerald-400/80" />
+                  <div
+                    className="absolute top-0 h-full w-1.5 -translate-x-1/2 rounded bg-white shadow-[0_0_8px_#fff]"
+                    style={{ left: `${spotInDayRangePct}%` }}
+                  />
+                </div>
+
+                <div className="mt-2 flex items-center justify-between text-xs font-semibold">
+                  <span className="text-rose-300">
+                    Low:{" "}
+                    {formatMoney(
+                      dayPred.projectedLow,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )}
+                  </span>
+                  <span className="text-white">
+                    Spot:{" "}
+                    {formatMoney(
+                      quant.spotPrice,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )}
+                  </span>
+                  <span className="text-emerald-300">
+                    High:{" "}
+                    {formatMoney(
+                      dayPred.projectedHigh,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Key Daily Technical Levels */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">
+                  RSI (14D)
+                </p>
+                <p
+                  className={`mt-1 text-sm font-bold ${
+                    dayPred.rsi14 >= 70
+                      ? "text-amber-300"
+                      : dayPred.rsi14 <= 35
+                        ? "text-rose-300"
+                        : "text-cyan-300"
+                  }`}
+                >
+                  {dayPred.rsi14}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">
+                  20D Support
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-200">
+                  {formatMoney(
+                    dayPred.support20D,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency
+                  )}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">
+                  20D Resistance
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-200">
+                  {formatMoney(
+                    dayPred.resistance20D,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency
+                  )}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">
+                  20D / 50D SMA
+                </p>
+                <p className="mt-1 text-xs font-bold text-slate-200">
+                  {formatMoney(
+                    dayPred.sma20,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency,
+                    0
+                  )}{" "}
+                  /{" "}
+                  {formatMoney(
+                    dayPred.sma50,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency,
+                    0
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* BUY & SELL RECOMMENDATIONS BY BIG GIANTS */}
+          <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-sky-400">
+                  03 · Institutional &amp; Wall Street Consensus
+                </p>
+                <h3 className="mt-0.5 text-sm font-semibold uppercase tracking-wider text-white">
+                  Buy &amp; Sell Recommendations by Big Giants
+                </h3>
+              </div>
+
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                  giants.consensusLabel.includes("BUY")
+                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40"
+                    : giants.consensusLabel.includes("SELL")
+                      ? "bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/40"
+                      : "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40"
+                }`}
+              >
+                {giants.consensusLabel} · {giants.totalAnalysts}{" "}
+                {giants.hasLiveCoverage ? "Analysts" : "Desks"}
+              </span>
+            </div>
+
+            {/* Buy / Hold / Sell Distribution Bar */}
+            <div className="mt-4 rounded-lg border border-slate-800 bg-[#0b1628] p-3">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                {buySharePct > 0 && (
+                  <div
+                    className="h-full bg-emerald-400"
+                    style={{ width: `${buySharePct}%` }}
+                  />
+                )}
+                {holdSharePct > 0 && (
+                  <div
+                    className="h-full bg-amber-400"
+                    style={{ width: `${holdSharePct}%` }}
+                  />
+                )}
+                {sellSharePct > 0 && (
+                  <div
+                    className="h-full bg-rose-500"
+                    style={{ width: `${sellSharePct}%` }}
+                  />
+                )}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-emerald-300">
+                  Buy / Strong Buy: {totalStreetBuy} (
+                  {buySharePct.toFixed(0)}%)
+                </span>
+                <span className="font-semibold text-amber-300">
+                  Hold: {giants.hold} ({holdSharePct.toFixed(0)}%)
+                </span>
+                <span className="font-semibold text-rose-400">
+                  Sell / Strong Sell: {totalStreetSell} (
+                  {sellSharePct.toFixed(0)}%)
+                </span>
+              </div>
+
+              {giants.targetMean !== null && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2 text-[11px] text-slate-300">
+                  <span>
+                    {giants.hasLiveCoverage
+                      ? "Wall Street 12M Targets:"
+                      : "Monte Carlo IQR Range:"}{" "}
+                    Low{" "}
+                    <strong className="text-slate-100">
+                      {giants.targetLow !== null
+                        ? formatMoney(
+                            giants.targetLow,
+                            currencyRate,
+                            currencySymbol,
+                            displayCurrency
+                          )
+                        : "N/A"}
+                    </strong>{" "}
+                    · Mean{" "}
+                    <strong className="text-cyan-300">
+                      {formatMoney(
+                        giants.targetMean,
+                        currencyRate,
+                        currencySymbol,
+                        displayCurrency
+                      )}
+                    </strong>{" "}
+                    · High{" "}
+                    <strong className="text-emerald-300">
+                      {giants.targetHigh !== null
+                        ? formatMoney(
+                            giants.targetHigh,
+                            currencyRate,
+                            currencySymbol,
+                            displayCurrency
+                          )
+                        : "N/A"}
+                    </strong>
+                  </span>
+                  {targetUpsidePct !== null && (
+                    <span
+                      className={`font-bold ${
+                        targetUpsidePct >= 0
+                          ? "text-emerald-400"
+                          : "text-rose-400"
+                      }`}
+                    >
+                      {targetUpsidePct >= 0 ? "+" : ""}
+                      {targetUpsidePct.toFixed(1)}% vs Spot
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Individual Firm / Giant Cards */}
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {giants.firmCalls.map((call) => (
+                <div
+                  key={call.firm}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-white">
+                      {call.firm}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-400">
+                      {call.rawGrade} · {call.action} · {call.dateLabel}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-extrabold ${
+                      call.ratingBucket === "BUY"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : call.ratingBucket === "SELL"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-amber-500/20 text-amber-300"
+                    }`}
+                  >
+                    {call.ratingBucket}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-2.5 text-[11px] text-slate-500">{giants.note}</p>
+          </div>
+        </div>
+      )}
 
       {/* 1. CREDIT & GRADIENT-BOOSTED RISK GAUGE */}
       {(activeTab === "all" || activeTab === "risk") && (

@@ -2330,7 +2330,7 @@ export default function Home() {
                   MARKTICKR AI Quantitative &amp; Research Analyst
                 </h2>
                 <p className="mt-1 text-xs text-slate-400">
-                  Three-Statement + DCF Core · Fat-Tailed Student-t Monte Carlo · Gradient-Boosted Credit &amp; Risk Gauge
+                  Bullish / Bearish Verdict · Prediction of the Day · Wall Street Giants Buy/Sell Consensus · 3-Statement DCF · Fat-Tail Monte Carlo &amp; Credit Risk
                 </p>
               </div>
 
