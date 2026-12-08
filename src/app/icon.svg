@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="prism-rim" x1="6" y1="8" x2="58" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <linearGradient id="bar-glow" x1="36" y1="22" x2="48" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M32 4L56 17.8V46.2L32 60L8 46.2V17.8L32 4Z"
+    fill="#091322"
+    stroke="url(#prism-rim)"
+    stroke-width="3.2"
+    stroke-linejoin="round"
+  />
+  <!-- Geometric M -->
+  <path
+    d="M16 41V23H21.2L27.5 32.8L33.8 23H39V41H34.2V30.4L27.5 40.2L20.8 30.4V41H16Z"
+    fill="#FFFFFF"
+  />
+  <!-- Interlocking rising T / market tick -->
+  <path
+    d="M36 23H49V27.4H44.6V41H39.8V27.4H36V23Z"
+    fill="url(#bar-glow)"
+  />
+</svg>

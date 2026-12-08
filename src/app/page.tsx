@@ -11,6 +11,7 @@ import RgbButton from "@/components/RgbButton";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import GeminiSparkle from "@/components/GeminiSparkle";
 import EnergyCardSurface from "@/components/EnergyCardSurface";
+import MarktickrLogo from "@/components/MarktickrLogo";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Stock = {
@@ -774,9 +775,10 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <a
             href="#"
-            className="text-2xl font-bold tracking-wider text-cyan-400 transition hover:text-cyan-300"
+            aria-label="MARKTICKR Home"
+            className="transition hover:opacity-95"
           >
-            MARKTICKR
+            <MarktickrLogo />
           </a>
 
           <nav className="flex flex-wrap gap-2 text-sm text-slate-300">
