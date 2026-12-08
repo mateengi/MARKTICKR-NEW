@@ -4,19 +4,84 @@
 import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 
+export type RgbCardVariant =
+  | "rgb"
+  | "gemini"
+  | "gold"
+  | "silver"
+  | "platinum"
+  | "palladium"
+  | "copper"
+  | "oil"
+  | "gas";
+
 type RgbCardProps = {
   children: ReactNode;
   className?: string;
   outerClassName?: string;
   hoverable?: boolean;
-  variant?: "rgb" | "gemini";
+  variant?: RgbCardVariant;
 };
 
-const rgbGradient =
-  "linear-gradient(90deg, #ff004c, #ff8a00, #ffee00, #00ff85, #00d5ff, #7a00ff, #ff00c8, #ff004c)";
-
-const geminiGradient =
-  "linear-gradient(90deg, #4285f4, #00d5ff, #9b72cb, #d96570, #a855f7, #4285f4)";
+const VARIANT_STYLES: Record<
+  RgbCardVariant,
+  { gradient: string; glow: string; duration: number }
+> = {
+  rgb: {
+    gradient:
+      "linear-gradient(90deg, #ff004c, #ff8a00, #ffee00, #00ff85, #00d5ff, #7a00ff, #ff00c8, #ff004c)",
+    glow: "",
+    duration: 12,
+  },
+  gemini: {
+    gradient:
+      "linear-gradient(90deg, #4285f4, #00d5ff, #9b72cb, #d96570, #a855f7, #4285f4)",
+    glow: "shadow-[0_0_24px_rgba(66,133,244,0.32),0_0_48px_rgba(155,114,203,0.2)]",
+    duration: 8,
+  },
+  gold: {
+    gradient:
+      "linear-gradient(90deg, #b45309, #f59e0b, #fef08a, #fbbf24, #d97706, #b45309)",
+    glow: "shadow-[0_0_22px_rgba(245,158,11,0.36),0_0_44px_rgba(253,224,71,0.16)]",
+    duration: 9,
+  },
+  silver: {
+    gradient:
+      "linear-gradient(90deg, #64748b, #cbd5e1, #f8fafc, #94a3b8, #e2e8f0, #64748b)",
+    glow: "shadow-[0_0_20px_rgba(203,213,225,0.28),0_0_40px_rgba(148,163,184,0.14)]",
+    duration: 10,
+  },
+  platinum: {
+    gradient:
+      "linear-gradient(90deg, #64748b, #bae6fd, #f0f9ff, #67e8f9, #cbd5e1, #64748b)",
+    glow: "shadow-[0_0_22px_rgba(125,211,252,0.3),0_0_44px_rgba(224,242,254,0.16)]",
+    duration: 9,
+  },
+  palladium: {
+    gradient:
+      "linear-gradient(90deg, #6366f1, #cbd5e1, #e0e7ff, #a78bfa, #94a3b8, #6366f1)",
+    glow: "shadow-[0_0_20px_rgba(167,139,250,0.28),0_0_40px_rgba(203,213,225,0.14)]",
+    duration: 10,
+  },
+  copper: {
+    gradient:
+      "linear-gradient(90deg, #9a3412, #ea580c, #fed7aa, #fb923c, #c2410c, #9a3412)",
+    glow: "shadow-[0_0_22px_rgba(234,88,12,0.34),0_0_44px_rgba(251,146,60,0.16)]",
+    duration: 9,
+  },
+  oil: {
+    gradient:
+      "linear-gradient(90deg, #d97706, #fbbf24, #06b6d4, #0284c7, #f59e0b, #d97706)",
+    glow: "shadow-[0_0_22px_rgba(245,158,11,0.26),0_0_40px_rgba(6,182,212,0.2)]",
+    duration: 9,
+  },
+  gas: {
+    gradient:
+      "linear-gradient(90deg, #1d4ed8, #38bdf8, #a5f3fc, #3b82f6, #0ea5e9, #1d4ed8)",
+    glow: "shadow-[0_0_22px_rgba(56,189,248,0.35),0_0_44px_rgba(59,130,246,0.2)]",
+    duration: 8,
+  },
+};
 
 export default function RgbCard({
   children,
@@ -27,17 +92,13 @@ export default function RgbCard({
 }: RgbCardProps) {
   const reduceMotion = useReducedMotion();
   const shouldHover = hoverable && !reduceMotion;
-  const gradient = variant === "gemini" ? geminiGradient : rgbGradient;
-  const glowShadow =
-    variant === "gemini"
-      ? "shadow-[0_0_24px_rgba(66,133,244,0.32),0_0_48px_rgba(155,114,203,0.2)]"
-      : "";
+  const { gradient, glow, duration } = VARIANT_STYLES[variant];
 
   return (
     <motion.div
       whileHover={shouldHover ? { y: -4, scale: 1.01 } : undefined}
       transition={{ duration: 0.25, ease: "easeOut" }}
-      className={`relative isolate overflow-hidden rounded-xl p-[2px] ${glowShadow} ${outerClassName}`}
+      className={`relative isolate overflow-hidden rounded-xl p-[2px] ${glow} ${outerClassName}`}
     >
       <motion.div
         className="pointer-events-none absolute inset-0"
@@ -53,14 +114,14 @@ export default function RgbCard({
               }
         }
         transition={{
-          duration: variant === "gemini" ? 8 : 12,
+          duration,
           repeat: Infinity,
           ease: "linear",
         }}
       />
 
       <motion.div
-        className="pointer-events-none absolute inset-0 blur-sm opacity-40"
+        className="pointer-events-none absolute inset-0 blur-sm opacity-45"
         style={{
           background: gradient,
           backgroundSize: "300% 100%",
@@ -73,7 +134,7 @@ export default function RgbCard({
               }
         }
         transition={{
-          duration: variant === "gemini" ? 8 : 12,
+          duration,
           repeat: Infinity,
           ease: "linear",
         }}

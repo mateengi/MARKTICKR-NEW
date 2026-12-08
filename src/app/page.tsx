@@ -6,7 +6,7 @@ import StockChart from "@/components/StockChart";
 import Reveal from "@/components/Reveal";
 import AnimatedNumber from "@/components/AnimatedNumber";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
-import RgbCard from "@/components/RgbCard";
+import RgbCard, { type RgbCardVariant } from "@/components/RgbCard";
 import RgbButton from "@/components/RgbButton";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import GeminiSparkle from "@/components/GeminiSparkle";
@@ -30,6 +30,24 @@ type Crypto = {
   volume: string;
 };
 
+type CommodityTheme = Extract<
+  RgbCardVariant,
+  "gold" | "silver" | "platinum" | "palladium" | "copper" | "oil" | "gas"
+>;
+
+type Commodity = {
+  symbol: string;
+  chartSymbol: string;
+  name: string;
+  category: string;
+  unit: string;
+  theme: CommodityTheme;
+  price?: string;
+  change?: string;
+  percent_change?: string;
+  error?: string;
+};
+
 type NewsArticle = {
   title: string;
   description: string | null;
@@ -41,7 +59,7 @@ type NewsArticle = {
 
 type WatchlistItem = {
   symbol: string;
-  type: "stock" | "crypto";
+  type: "stock" | "crypto" | "commodity";
 };
 
 const WATCHLIST_STORAGE_KEY = "marktickr-watchlist";
@@ -56,7 +74,9 @@ function isValidWatchlistItem(item: unknown): item is WatchlistItem {
   const candidate = item as Record<string, unknown>;
   return (
     typeof candidate.symbol === "string" &&
-    (candidate.type === "stock" || candidate.type === "crypto")
+    (candidate.type === "stock" ||
+      candidate.type === "crypto" ||
+      candidate.type === "commodity")
   );
 }
 
@@ -157,9 +177,58 @@ function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+const COMMODITY_THEME_ACCENTS: Record<
+  CommodityTheme,
+  { badge: string; cardSelected: string; button: string; chartFallback: string }
+> = {
+  gold: {
+    badge: "text-amber-300",
+    cardSelected: "bg-[#241c0d]",
+    button: "text-amber-300",
+    chartFallback: "TVC:GOLD",
+  },
+  silver: {
+    badge: "text-slate-200",
+    cardSelected: "bg-[#1a2230]",
+    button: "text-slate-200",
+    chartFallback: "TVC:SILVER",
+  },
+  platinum: {
+    badge: "text-sky-200",
+    cardSelected: "bg-[#142232]",
+    button: "text-sky-200",
+    chartFallback: "TVC:PLATINUM",
+  },
+  palladium: {
+    badge: "text-indigo-300",
+    cardSelected: "bg-[#1b1c36]",
+    button: "text-indigo-300",
+    chartFallback: "TVC:PALLADIUM",
+  },
+  copper: {
+    badge: "text-orange-300",
+    cardSelected: "bg-[#261810]",
+    button: "text-orange-300",
+    chartFallback: "OANDA:XCUUSD",
+  },
+  oil: {
+    badge: "text-amber-300",
+    cardSelected: "bg-[#1e1b12]",
+    button: "text-amber-300",
+    chartFallback: "TVC:USOIL",
+  },
+  gas: {
+    badge: "text-sky-300",
+    cardSelected: "bg-[#102138]",
+    button: "text-sky-300",
+    chartFallback: "OANDA:NATGASUSD",
+  },
+};
+
 export default function Home() {
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [crypto, setCrypto] = useState<Crypto[]>([]);
+  const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [news, setNews] = useState<NewsArticle[]>([]);
   const watchlist = useSyncExternalStore(
     subscribeWatchlist,
@@ -169,6 +238,7 @@ export default function Home() {
 
   const [showAllStocks, setShowAllStocks] = useState(false);
   const [showAllCrypto, setShowAllCrypto] = useState(false);
+  const [showAllCommodities, setShowAllCommodities] = useState(false);
   const [showAllNews, setShowAllNews] = useState(false);
 
   const [newsLoading, setNewsLoading] = useState(true);
@@ -182,12 +252,16 @@ export default function Home() {
 
   const [marketLoading, setMarketLoading] = useState(true);
   const [cryptoLoading, setCryptoLoading] = useState(true);
+  const [commoditiesLoading, setCommoditiesLoading] = useState(true);
   const [marketError, setMarketError] = useState("");
   const [cryptoError, setCryptoError] = useState("");
+  const [commoditiesError, setCommoditiesError] = useState("");
 
   const [selectedSymbol, setSelectedSymbol] = useState("NASDAQ:AAPL");
   const [selectedCryptoSymbol, setSelectedCryptoSymbol] =
     useState("BINANCE:BTCUSDT");
+  const [selectedCommoditySymbol, setSelectedCommoditySymbol] =
+    useState("TVC:GOLD");
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -225,6 +299,14 @@ export default function Home() {
       coin.price !== undefined &&
       coin.price !== "" &&
       Number.isFinite(Number(coin.price))
+  );
+
+  const workingCommodities = commodities.filter(
+    (item) =>
+      !item.error &&
+      item.price !== undefined &&
+      item.price !== "" &&
+      Number.isFinite(Number(item.price))
   );
 
   const baseChartStocks =
@@ -310,12 +392,35 @@ export default function Home() {
       }
     }
 
+    async function loadCommodities() {
+      try {
+        const response = await fetch("/api/commodities");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Commodity data unavailable");
+        }
+
+        setCommodities(data.commodities || []);
+      } catch (err) {
+        setCommoditiesError(
+          err instanceof Error ? err.message : "Unable to load commodities"
+        );
+      } finally {
+        setCommoditiesLoading(false);
+      }
+    }
+
     loadMarkets();
     loadCrypto();
+    loadCommodities();
     loadNews();
   }, [loadNews]);
 
-  function addToWatchlist(symbol: string, type: "stock" | "crypto") {
+  function addToWatchlist(
+    symbol: string,
+    type: "stock" | "crypto" | "commodity"
+  ) {
     const alreadyAdded = watchlist.some(
       (item) => item.symbol === symbol && item.type === type
     );
@@ -327,7 +432,7 @@ export default function Home() {
 
   function removeFromWatchlist(
     symbol: string,
-    type: "stock" | "crypto"
+    type: "stock" | "crypto" | "commodity"
   ) {
     saveWatchlist(
       watchlist.filter(
@@ -336,16 +441,32 @@ export default function Home() {
     );
   }
 
-  function isInWatchlist(symbol: string, type: "stock" | "crypto") {
+  function isInWatchlist(
+    symbol: string,
+    type: "stock" | "crypto" | "commodity"
+  ) {
     return watchlist.some(
       (item) => item.symbol === symbol && item.type === type
     );
   }
 
-  function openWatchlistChart(symbol: string, type: "stock" | "crypto") {
+  function openWatchlistChart(
+    symbol: string,
+    type: "stock" | "crypto" | "commodity"
+  ) {
     if (type === "crypto") {
       setSelectedCryptoSymbol(`BINANCE:${symbol}USDT`);
       document.getElementById("crypto-chart")?.scrollIntoView({
+        behavior: "smooth",
+      });
+    } else if (type === "commodity") {
+      const matchedCommodity = workingCommodities.find(
+        (entry) => entry.symbol === symbol
+      );
+      setSelectedCommoditySymbol(
+        matchedCommodity?.chartSymbol || "TVC:GOLD"
+      );
+      document.getElementById("commodity-chart")?.scrollIntoView({
         behavior: "smooth",
       });
     } else {
@@ -560,6 +681,7 @@ export default function Home() {
           <nav className="flex flex-wrap gap-5 text-sm text-slate-300">
             <a href="#markets">Stocks</a>
             <a href="#crypto">Crypto</a>
+            <a href="#commodities">Commodities</a>
             <a href="#charts">Charts</a>
             <a href="#analyst">AI Analyst</a>
             <a href="#watchlist">Watchlist</a>
@@ -886,6 +1008,182 @@ export default function Home() {
           </div>
         </section>
 
+        {/* COMMODITIES */}
+        <section id="commodities" className="mb-12">
+          <div className="mb-5">
+            <p className="mb-1 text-sm font-semibold tracking-widest bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
+              PRECIOUS METALS &amp; ENERGY
+            </p>
+
+            <h2 className="text-2xl font-semibold">
+              Global Commodities
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-400">
+              Gold, silver, platinum, industrial metals, and energy benchmarks in USD.
+            </p>
+          </div>
+
+          {commoditiesLoading && (
+            <LoadingSkeleton type="market" count={4} />
+          )}
+
+          {commoditiesError && (
+            <p className="text-red-400">{commoditiesError}</p>
+          )}
+
+          {!commoditiesLoading &&
+            !commoditiesError &&
+            workingCommodities.length === 0 && (
+              <p className="text-slate-400">
+                No working commodity data available right now.
+              </p>
+            )}
+
+          {!commoditiesLoading &&
+            !commoditiesError &&
+            workingCommodities.length > 0 && (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {workingCommodities
+                  .slice(
+                    0,
+                    showAllCommodities ? workingCommodities.length : 4
+                  )
+                  .map((commodity) => {
+                    const accent =
+                      COMMODITY_THEME_ACCENTS[commodity.theme] ||
+                      COMMODITY_THEME_ACCENTS.gold;
+                    const added = isInWatchlist(
+                      commodity.symbol,
+                      "commodity"
+                    );
+                    const decimals =
+                      Number(commodity.price) < 20 ? 3 : 2;
+
+                    return (
+                      <RgbCard
+                        key={commodity.symbol}
+                        variant={commodity.theme}
+                        outerClassName="h-full"
+                        className={`relative h-full p-5 ${
+                          selectedCommoditySymbol === commodity.chartSymbol
+                            ? accent.cardSelected
+                            : "bg-[#101926]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedCommoditySymbol(
+                              commodity.chartSymbol
+                            )
+                          }
+                          className="w-full pr-9 text-left"
+                        >
+                          <p
+                            className={`text-xs font-semibold uppercase tracking-wider ${accent.badge}`}
+                          >
+                            {commodity.category} · {commodity.symbol}
+                          </p>
+
+                          <h3 className="mt-2 text-lg font-semibold">
+                            {commodity.name}
+                          </h3>
+
+                          <p className="mt-3 flex items-baseline gap-1.5 text-2xl font-bold">
+                            <AnimatedNumber
+                              value={Number(commodity.price)}
+                              prefix="$"
+                              decimals={decimals}
+                            />
+                            <span className="text-xs font-normal text-slate-400">
+                              / {commodity.unit}
+                            </span>
+                          </p>
+
+                          <p
+                            className={`mt-2 text-sm ${
+                              Number(commodity.change) >= 0
+                                ? "text-green-400"
+                                : "text-red-400"
+                            }`}
+                          >
+                            {Number(commodity.change) >= 0 ? "+" : ""}
+                            {Number(commodity.change).toFixed(decimals)}
+                            {" ("}
+                            {Number(commodity.percent_change) >= 0
+                              ? "+"
+                              : ""}
+                            {Number(commodity.percent_change).toFixed(2)}%
+                            {")"}
+                          </p>
+                        </button>
+
+                        <div className="absolute right-4 top-4">
+                          <RgbButton
+                            title={
+                              added
+                                ? "Remove from Watchlist"
+                                : "Add to Watchlist"
+                            }
+                            className={`h-8 w-8 rounded-full text-xl font-semibold ${
+                              added
+                                ? "bg-green-950 text-green-400"
+                                : `bg-[#101926] ${accent.button}`
+                            }`}
+                            onClick={() =>
+                              added
+                                ? removeFromWatchlist(
+                                    commodity.symbol,
+                                    "commodity"
+                                  )
+                                : addToWatchlist(
+                                    commodity.symbol,
+                                    "commodity"
+                                  )
+                            }
+                          >
+                            {added ? "✓" : "+"}
+                          </RgbButton>
+                        </div>
+                      </RgbCard>
+                    );
+                  })}
+              </div>
+            )}
+
+          {workingCommodities.length > 4 && (
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                onClick={() =>
+                  setShowAllCommodities(!showAllCommodities)
+                }
+                className="rounded-lg border border-amber-400/70 px-6 py-3 font-semibold text-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.2)] transition hover:bg-amber-400 hover:text-slate-950"
+              >
+                {showAllCommodities
+                  ? "Show Less ↑"
+                  : "View More Commodities ↓"}
+              </button>
+            </div>
+          )}
+
+          <div id="commodity-chart" className="mt-8">
+            <h3 className="mb-2 text-xl font-semibold">
+              {selectedCommoditySymbol.split(":").pop()} Commodity Chart
+            </h3>
+
+            <p className="mb-4 text-sm text-slate-400">
+              Click a commodity card (Gold, Silver, Platinum, etc.) to change the chart.
+            </p>
+
+            <StockChart
+              key={selectedCommoditySymbol}
+              symbol={selectedCommoditySymbol}
+            />
+          </div>
+        </section>
+
         {/* AI ANALYST */}
         <RgbCard
           hoverable={false}
@@ -982,7 +1280,7 @@ export default function Home() {
                 </h3>
 
                 <p className="mt-2 text-sm text-slate-400">
-                  Press the plus button on any stock or crypto card to add it here.
+                  Press the plus button on any stock, crypto, or commodity card to add it here.
                 </p>
               </div>
             </RgbCard>
@@ -990,6 +1288,7 @@ export default function Home() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {watchlist.map((item) => {
                 const isStock = item.type === "stock";
+                const isCommodity = item.type === "commodity";
 
                 const stock = isStock
                   ? workingStocks.find(
@@ -997,41 +1296,70 @@ export default function Home() {
                     )
                   : undefined;
 
-                const coin = !isStock
-                  ? workingCrypto.find(
+                const coin =
+                  item.type === "crypto"
+                    ? workingCrypto.find(
+                        (entry) => entry.symbol === item.symbol
+                      )
+                    : undefined;
+
+                const commodity = isCommodity
+                  ? workingCommodities.find(
                       (entry) => entry.symbol === item.symbol
                     )
                   : undefined;
 
                 const name = stock
                   ? stock.name || stock.symbol
-                  : cryptoNames[item.symbol] || item.symbol;
+                  : commodity
+                    ? commodity.name
+                    : cryptoNames[item.symbol] || item.symbol;
 
-                const price = stock?.price ?? coin?.price;
-                const change = stock?.change ?? coin?.change;
+                const price = stock?.price ?? coin?.price ?? commodity?.price;
+                const change =
+                  stock?.change ?? coin?.change ?? commodity?.change;
                 const percentChange =
-                  stock?.percent_change ?? coin?.percent_change;
-                const itemLoading = isStock ? marketLoading : cryptoLoading;
+                  stock?.percent_change ??
+                  coin?.percent_change ??
+                  commodity?.percent_change;
+                const itemLoading = isStock
+                  ? marketLoading
+                  : isCommodity
+                    ? commoditiesLoading
+                    : cryptoLoading;
                 const changeDecimals = isStock
                   ? 2
-                  : change !== undefined
-                    ? getCryptoDecimals(Number(change))
-                    : 2;
+                  : isCommodity
+                    ? Number(price) < 20
+                      ? 3
+                      : 2
+                    : change !== undefined
+                      ? getCryptoDecimals(Number(change))
+                      : 2;
                 const priceDecimals = isStock
                   ? 2
-                  : price !== undefined
-                    ? getCryptoDecimals(Number(price))
-                    : 2;
+                  : isCommodity
+                    ? Number(price) < 20
+                      ? 3
+                      : 2
+                    : price !== undefined
+                      ? getCryptoDecimals(Number(price))
+                      : 2;
 
                 return (
                   <RgbCard
                     key={`${item.type}-${item.symbol}`}
+                    variant={commodity?.theme || "rgb"}
                     className="bg-[#101e30] p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-xs uppercase tracking-wider text-slate-500">
-                          {isStock ? "Stock" : "Cryptocurrency"}
+                          {isStock
+                            ? "Stock"
+                            : isCommodity
+                              ? "Commodity"
+                              : "Cryptocurrency"}
                         </p>
 
                         <h3 className="mt-1 font-semibold">
