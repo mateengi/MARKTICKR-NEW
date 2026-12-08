@@ -11,6 +11,15 @@ type CacheEntry = {
   expiresAt: number;
 };
 
+type AlphaVantageDailyBar = {
+  "1. open": string;
+  "2. high": string;
+  "3. low": string;
+  "4. close": string;
+  "5. volume": string;
+};
+
+const MAX_CACHE_ENTRIES = 50;
 const cache = new Map<string, CacheEntry>();
 const pendingRequests = new Map<string, Promise<unknown>>();
 
@@ -53,6 +62,7 @@ export async function GET(request: Request) {
 
       const response = await fetch(url.toString(), {
         cache: "no-store",
+        signal: AbortSignal.timeout(15000),
       });
 
       if (!response.ok) {
@@ -70,14 +80,16 @@ export async function GET(request: Request) {
         );
       }
 
-      const timeSeries = data["Time Series (Daily)"];
+      const timeSeries = data["Time Series (Daily)"] as
+        | Record<string, AlphaVantageDailyBar>
+        | undefined;
 
       if (!timeSeries) {
         throw new Error("No historical stock data was returned.");
       }
 
       const candles = Object.entries(timeSeries)
-        .map(([date, values]: [string, any]) => ({
+        .map(([date, values]) => ({
           time: date,
           open: Number(values["1. open"]),
           high: Number(values["2. high"]),
@@ -100,6 +112,11 @@ export async function GET(request: Request) {
         candles,
         source: "Alpha Vantage",
       };
+
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey) cache.delete(oldestKey);
+      }
 
       cache.set(symbol, {
         data: result,

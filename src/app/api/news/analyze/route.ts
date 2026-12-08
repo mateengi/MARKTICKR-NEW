@@ -15,8 +15,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { title, description = "" } = body;
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const title =
+      typeof body === "object" && body !== null && "title" in body
+        ? (body as { title?: unknown }).title
+        : undefined;
+    const description =
+      typeof body === "object" && body !== null && "description" in body
+        ? (body as { description?: unknown }).description ?? ""
+        : "";
 
     if (
       typeof title !== "string" ||

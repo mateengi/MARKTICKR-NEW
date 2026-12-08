@@ -5,10 +5,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CACHE_DURATION = 5 * 60 * 1000;
+const CHUNK_SIZE = 4;
 
 type Stock = {
   symbol: string;
   name?: string;
+  exchange?: string;
   price?: string;
   change?: string;
   percent_change?: string;
@@ -16,9 +18,75 @@ type Stock = {
   error?: string;
 };
 
-let cachedMarkets: Stock[] | null = null;
-let lastUpdated = 0;
+type CachedStockEntry = {
+  stock: Stock;
+  expiresAt: number;
+};
+
+const SYMBOLS = [
+  "AAPL",
+  "MSFT",
+  "NVDA",
+  "AMZN",
+  "TSLA",
+  "META",
+  "GOOGL",
+  "AMD",
+  "NFLX",
+  "AVGO",
+  "PLTR",
+  "BRK.B",
+  "JPM",
+  "WMT",
+  "COIN",
+];
+
+const symbolCache = new Map<string, CachedStockEntry>();
 let pendingRequest: Promise<Stock[]> | null = null;
+
+async function fetchQuote(symbol: string, apiKey: string): Promise<Stock> {
+  try {
+    const url = new URL("https://api.twelvedata.com/quote");
+    url.searchParams.set("symbol", symbol);
+    url.searchParams.set("apikey", apiKey);
+
+    const response = await fetch(url.toString(), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      return {
+        symbol,
+        error: `Data provider HTTP ${response.status}`,
+      };
+    }
+
+    const data = await response.json();
+
+    if (data.status === "error") {
+      return {
+        symbol,
+        error: data.message || "Data unavailable",
+      };
+    }
+
+    return {
+      symbol,
+      name: data.name,
+      exchange: typeof data.exchange === "string" ? data.exchange : undefined,
+      price: data.close,
+      change: data.change,
+      percent_change: data.percent_change,
+      currency: data.currency,
+    };
+  } catch {
+    return {
+      symbol,
+      error: "Unable to fetch stock data",
+    };
+  }
+}
 
 async function fetchMarkets(): Promise<Stock[]> {
   const apiKey = process.env.TWELVE_DATA_API_KEY;
@@ -27,71 +95,54 @@ async function fetchMarkets(): Promise<Stock[]> {
     throw new Error("Twelve Data API key is missing.");
   }
 
-  const symbols = [
-    "AAPL",
-    "MSFT",
-    "NVDA",
-    "AMZN",
-    "TSLA",
-    "META",
-    "GOOGL",
-    "AMD",
-    "NFLX",
-    "AVGO",
-    "PLTR",
-    "BRK.B",
-    "JPM",
-    "WMT",
-    "COIN",
-  ];
+  const now = Date.now();
+  const staleOrMissing = SYMBOLS.filter((symbol) => {
+    const cached = symbolCache.get(symbol);
+    return !cached || cached.expiresAt <= now;
+  });
 
-  const results = await Promise.all(
-    symbols.map(async (symbol) => {
-      try {
-        const url = new URL("https://api.twelvedata.com/quote");
-        url.searchParams.set("symbol", symbol);
-        url.searchParams.set("apikey", apiKey);
+  // Fetch in small batches so cached quotes aren't refetched and burst concurrency stays bounded.
+  for (let i = 0; i < staleOrMissing.length; i += CHUNK_SIZE) {
+    const chunk = staleOrMissing.slice(i, i + CHUNK_SIZE);
+    const chunkResults = await Promise.all(
+      chunk.map((symbol) => fetchQuote(symbol, apiKey))
+    );
 
-        const response = await fetch(url.toString(), {
-          cache: "no-store",
+    const fetchedAt = Date.now();
+    for (const stock of chunkResults) {
+      if (!stock.error && stock.price) {
+        symbolCache.set(stock.symbol, {
+          stock,
+          expiresAt: fetchedAt + CACHE_DURATION,
         });
-
-        const data = await response.json();
-
-        if (!response.ok || data.status === "error") {
-          return {
-            symbol,
-            error: data.message || "Data unavailable",
-          };
-        }
-
-        return {
-          symbol,
-          name: data.name,
-          price: data.close,
-          change: data.change,
-          percent_change: data.percent_change,
-          currency: data.currency,
-        };
-      } catch {
-        return {
-          symbol,
-          error: "Unable to fetch stock data",
-        };
       }
-    })
-  );
+    }
+  }
 
-  return results;
+  return SYMBOLS.map((symbol) => {
+    const cached = symbolCache.get(symbol);
+    if (cached) {
+      return cached.stock;
+    }
+
+    return {
+      symbol,
+      error: "Data unavailable",
+    };
+  });
 }
 
 export async function GET() {
   try {
     const now = Date.now();
+    const allFresh = SYMBOLS.every((symbol) => {
+      const cached = symbolCache.get(symbol);
+      return cached && cached.expiresAt > now;
+    });
 
-    if (cachedMarkets && now - lastUpdated < CACHE_DURATION) {
+    if (allFresh) {
       return NextResponse.json({
-        markets: cachedMarkets,
+        markets: SYMBOLS.map((symbol) => symbolCache.get(symbol)!.stock),
         cached: true,
       });
     }
@@ -103,13 +154,6 @@ export async function GET() {
     try {
       const markets = await pendingRequest;
 
-      const successful = markets.filter((stock) => !stock.error);
-
-      if (successful.length > 0) {
-        cachedMarkets = markets;
-        lastUpdated = Date.now();
-      }
-
       return NextResponse.json({
         markets,
         cached: false,
@@ -119,6 +163,20 @@ export async function GET() {
     }
   } catch (error) {
     console.error("Market data error:", error);
+
+    if (symbolCache.size > 0) {
+      return NextResponse.json({
+        markets: SYMBOLS.map(
+          (symbol) =>
+            symbolCache.get(symbol)?.stock ?? {
+              symbol,
+              error: "Data unavailable",
+            }
+        ),
+        cached: true,
+        stale: true,
+      });
+    }
 
     return NextResponse.json(
       { error: "Unable to fetch market data." },

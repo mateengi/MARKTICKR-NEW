@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 type Stock = {
   symbol: string;
@@ -26,16 +26,93 @@ type WatchlistProps = {
   onSelect: (symbol: string) => void;
 };
 
-const STORAGE_KEY = "marktickr-watchlist";
+const STORAGE_KEY = "marktickr-watchlist-tracker";
+const CHANGE_EVENT = "marktickr-watchlist-tracker-change";
+const EMPTY_ASSETS: WatchlistAsset[] = [];
+
+let cachedRaw: string | null = null;
+let cachedParsed: WatchlistAsset[] = EMPTY_ASSETS;
+
+function isValidWatchlistAsset(item: unknown): item is WatchlistAsset {
+  if (!item || typeof item !== "object") return false;
+  const candidate = item as Record<string, unknown>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.symbol === "string" &&
+    typeof candidate.name === "string" &&
+    (candidate.type === "Stock" || candidate.type === "Crypto") &&
+    typeof candidate.chartSymbol === "string"
+  );
+}
+
+function getWatchlistSnapshot(): WatchlistAsset[] {
+  if (typeof window === "undefined") return EMPTY_ASSETS;
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === cachedRaw) return cachedParsed;
+
+    cachedRaw = raw;
+    if (!raw) {
+      cachedParsed = EMPTY_ASSETS;
+      return cachedParsed;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    cachedParsed = Array.isArray(parsed)
+      ? parsed.filter(isValidWatchlistAsset)
+      : EMPTY_ASSETS;
+    return cachedParsed;
+  } catch {
+    return EMPTY_ASSETS;
+  }
+}
+
+function getServerSnapshot(): WatchlistAsset[] {
+  return EMPTY_ASSETS;
+}
+
+function subscribeWatchlist(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === STORAGE_KEY) {
+      callback();
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(CHANGE_EVENT, callback);
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(CHANGE_EVENT, callback);
+  };
+}
+
+function writeWatchlist(assets: WatchlistAsset[]) {
+  try {
+    const serialized = JSON.stringify(assets);
+    cachedRaw = serialized;
+    cachedParsed = assets;
+    localStorage.setItem(STORAGE_KEY, serialized);
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  } catch {
+    console.error("Unable to save watchlist.");
+  }
+}
 
 export default function Watchlist({
   stocks,
   crypto,
   onSelect,
 }: WatchlistProps) {
-  const [savedAssets, setSavedAssets] = useState<WatchlistAsset[]>([]);
+  const savedAssets = useSyncExternalStore(
+    subscribeWatchlist,
+    getWatchlistSnapshot,
+    getServerSnapshot
+  );
   const [selectedAsset, setSelectedAsset] = useState("");
-  const [ready, setReady] = useState(false);
 
   const availableAssets: WatchlistAsset[] = [
     ...stocks.map((stock) => ({
@@ -56,26 +133,6 @@ export default function Watchlist({
     })),
   ];
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-
-      if (stored) {
-        setSavedAssets(JSON.parse(stored));
-      }
-    } catch {
-      console.error("Unable to load saved watchlist.");
-    }
-
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedAssets));
-  }, [savedAssets, ready]);
-
   function addAsset() {
     const asset = availableAssets.find(
       (item) => item.id === selectedAsset
@@ -83,21 +140,15 @@ export default function Watchlist({
 
     if (!asset) return;
 
-    setSavedAssets((current) => {
-      if (current.some((item) => item.id === asset.id)) {
-        return current;
-      }
-
-      return [...current, asset];
-    });
+    if (!savedAssets.some((item) => item.id === asset.id)) {
+      writeWatchlist([...savedAssets, asset]);
+    }
 
     setSelectedAsset("");
   }
 
   function removeAsset(id: string) {
-    setSavedAssets((current) =>
-      current.filter((asset) => asset.id !== id)
-    );
+    writeWatchlist(savedAssets.filter((asset) => asset.id !== id));
   }
 
   return (
@@ -140,11 +191,7 @@ export default function Watchlist({
       </div>
 
       <div className="mt-6 space-y-3">
-        {!ready ? (
-          <p className="text-sm text-slate-400">
-            Loading your watchlist...
-          </p>
-        ) : savedAssets.length === 0 ? (
+        {savedAssets.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700 p-8 text-center">
             <p className="text-slate-300">
               Your watchlist is empty.

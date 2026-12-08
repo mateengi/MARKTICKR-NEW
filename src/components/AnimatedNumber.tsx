@@ -6,7 +6,7 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 type AnimatedNumberProps = {
   value: number;
@@ -18,11 +18,17 @@ type AnimatedNumberProps = {
 
 export default function AnimatedNumber({
   value,
+  decimals = 2,
   prefix = "",
   suffix = "",
   className = "",
 }: AnimatedNumberProps) {
   const motionValue = useMotionValue(0);
+  const decimalsRef = useRef(decimals);
+
+  useEffect(() => {
+    decimalsRef.current = decimals;
+  }, [decimals]);
 
   const springValue = useSpring(motionValue, {
     damping: 30,
@@ -31,11 +37,12 @@ export default function AnimatedNumber({
   });
 
   const displayValue = useTransform(springValue, (latest) => {
+    const digits = Math.max(0, Math.min(8, decimalsRef.current));
     return (
       prefix +
       latest.toLocaleString("en-US", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
       }) +
       suffix
     );

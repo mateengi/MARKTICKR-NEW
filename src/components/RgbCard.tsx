@@ -1,12 +1,14 @@
 
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 
 type RgbCardProps = {
   children: ReactNode;
   className?: string;
+  outerClassName?: string;
+  hoverable?: boolean;
 };
 
 const rgbGradient =
@@ -15,12 +17,17 @@ const rgbGradient =
 export default function RgbCard({
   children,
   className = "",
+  outerClassName = "",
+  hoverable = true,
 }: RgbCardProps) {
+  const reduceMotion = useReducedMotion();
+  const shouldHover = hoverable && !reduceMotion;
+
   return (
     <motion.div
-      whileHover={{ y: -4, scale: 1.01 }}
+      whileHover={shouldHover ? { y: -4, scale: 1.01 } : undefined}
       transition={{ duration: 0.25, ease: "easeOut" }}
-      className="relative isolate overflow-hidden rounded-xl p-[2px]"
+      className={`relative isolate overflow-hidden rounded-xl p-[2px] ${outerClassName}`}
     >
       <motion.div
         className="pointer-events-none absolute inset-0"
@@ -28,9 +35,13 @@ export default function RgbCard({
           background: rgbGradient,
           backgroundSize: "300% 100%",
         }}
-        animate={{
-          backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
-        }}
+        animate={
+          reduceMotion
+            ? undefined
+            : {
+                backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
+              }
+        }
         transition={{
           duration: 12,
           repeat: Infinity,
@@ -39,14 +50,18 @@ export default function RgbCard({
       />
 
       <motion.div
-        className="pointer-events-none absolute inset-0 blur-sm opacity-50"
+        className="pointer-events-none absolute inset-0 blur-sm opacity-40"
         style={{
           background: rgbGradient,
           backgroundSize: "300% 100%",
         }}
-        animate={{
-          backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
-        }}
+        animate={
+          reduceMotion
+            ? undefined
+            : {
+                backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
+              }
+        }
         transition={{
           duration: 12,
           repeat: Infinity,

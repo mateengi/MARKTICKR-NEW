@@ -31,7 +31,7 @@ financial advice. Never guarantee returns.
 
 A. CRITICAL DISCLAIMER
 B. EXECUTIVE SUMMARY
-C. INDIAN MARKET / SECTOR CONTEXT
+C. MARKET / SECTOR CONTEXT
 D. COMPANY AND STOCK ANALYSIS
 E. FUNDAMENTALS AND VALUATION
 F. GROWTH DRIVERS AND CATALYSTS
@@ -61,8 +61,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const question = body.question;
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const question =
+      typeof body === "object" && body !== null && "question" in body
+        ? (body as { question?: unknown }).question
+        : undefined;
 
     if (
       typeof question !== "string" ||
@@ -79,43 +91,43 @@ export async function POST(request: Request) {
       apiKey: process.env.GEMINI_API_KEY,
     });
 
-let response;
-let lastError: unknown;
+    let response;
+    let lastError: unknown;
 
-for (let attempt = 0; attempt < 3; attempt++) {
-  try {
-    response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: question.trim(),
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.3,
-        maxOutputTokens: 2200,
-      },
-    });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: "gemini-3.5-flash-lite",
+          contents: question.trim(),
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+            temperature: 0.3,
+            maxOutputTokens: 2200,
+          },
+        });
 
-    break;
-  } catch (error) {
-    lastError = error;
+        break;
+      } catch (error) {
+        lastError = error;
 
-    const status =
-      typeof error === "object" && error !== null && "status" in error
-        ? error.status
-        : undefined;
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? Number(error.status)
+            : 0;
 
-    if (status !== 503 || attempt === 2) {
-      throw error;
+        if (![429, 502, 503].includes(status) || attempt === 2) {
+          throw error;
+        }
+
+        await new Promise((resolve) =>
+          setTimeout(resolve, 1000 * Math.pow(2, attempt))
+        );
+      }
     }
 
-    await new Promise((resolve) =>
-      setTimeout(resolve, 1000 * Math.pow(2, attempt))
-    );
-  }
-}
-
-if (!response) {
-  throw lastError ?? new Error("Gemini did not return a response.");
-}
+    if (!response) {
+      throw lastError ?? new Error("Gemini did not return a response.");
+    }
 
     const answer = response.text;
 
@@ -125,9 +137,20 @@ if (!response) {
           ? answer
           : "Gemini did not return a response.",
     });
-
   } catch (error) {
     console.error("MARKTICKR Gemini Analyst error:", error);
+
+    const status =
+      typeof error === "object" && error !== null && "status" in error
+        ? Number(error.status)
+        : 0;
+
+    if ([429, 502, 503].includes(status)) {
+      return NextResponse.json(
+        { error: "Gemini is temporarily busy. Please try again shortly." },
+        { status: 503 }
+      );
+    }
 
     return NextResponse.json(
       { error: "Gemini AI request failed. Please try again." },

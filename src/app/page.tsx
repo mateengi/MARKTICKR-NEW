@@ -1,17 +1,20 @@
 
 "use client";
 
+import Image from "next/image";
 import StockChart from "@/components/StockChart";
 import Reveal from "@/components/Reveal";
 import AnimatedNumber from "@/components/AnimatedNumber";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import RgbCard from "@/components/RgbCard";
 import RgbButton from "@/components/RgbButton";
-import { useEffect, useState } from "react";
+import MarkdownRenderer from "@/components/MarkdownRenderer";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Stock = {
   symbol: string;
   name?: string;
+  exchange?: string;
   price?: string;
   change?: string;
   percent_change?: string;
@@ -41,13 +44,128 @@ type WatchlistItem = {
 };
 
 const WATCHLIST_STORAGE_KEY = "marktickr-watchlist";
+const WATCHLIST_CHANGE_EVENT = "marktickr-watchlist-change";
+const EMPTY_WATCHLIST: WatchlistItem[] = [];
+
+let cachedWatchlistRaw: string | null = null;
+let cachedWatchlistParsed: WatchlistItem[] = EMPTY_WATCHLIST;
+
+function isValidWatchlistItem(item: unknown): item is WatchlistItem {
+  if (!item || typeof item !== "object") return false;
+  const candidate = item as Record<string, unknown>;
+  return (
+    typeof candidate.symbol === "string" &&
+    (candidate.type === "stock" || candidate.type === "crypto")
+  );
+}
+
+function getWatchlistSnapshot(): WatchlistItem[] {
+  if (typeof window === "undefined") return EMPTY_WATCHLIST;
+
+  try {
+    const raw = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+    if (raw === cachedWatchlistRaw) return cachedWatchlistParsed;
+
+    cachedWatchlistRaw = raw;
+    if (!raw) {
+      cachedWatchlistParsed = EMPTY_WATCHLIST;
+      return cachedWatchlistParsed;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    cachedWatchlistParsed = Array.isArray(parsed)
+      ? parsed.filter(isValidWatchlistItem)
+      : EMPTY_WATCHLIST;
+    return cachedWatchlistParsed;
+  } catch (err) {
+    console.error("Unable to load saved Watchlist:", err);
+    return EMPTY_WATCHLIST;
+  }
+}
+
+function getWatchlistServerSnapshot(): WatchlistItem[] {
+  return EMPTY_WATCHLIST;
+}
+
+function subscribeWatchlist(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === WATCHLIST_STORAGE_KEY) {
+      callback();
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(WATCHLIST_CHANGE_EVENT, callback);
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(WATCHLIST_CHANGE_EVENT, callback);
+  };
+}
+
+function saveWatchlist(items: WatchlistItem[]) {
+  try {
+    const serialized = JSON.stringify(items);
+    cachedWatchlistRaw = serialized;
+    cachedWatchlistParsed = items;
+    localStorage.setItem(WATCHLIST_STORAGE_KEY, serialized);
+    window.dispatchEvent(new Event(WATCHLIST_CHANGE_EVENT));
+  } catch (err) {
+    console.error("Unable to save Watchlist:", err);
+  }
+}
+
+const DEFAULT_CHART_STOCKS = [
+  { label: "Apple (AAPL)", symbol: "NASDAQ:AAPL" },
+  { label: "Microsoft (MSFT)", symbol: "NASDAQ:MSFT" },
+  { label: "NVIDIA (NVDA)", symbol: "NASDAQ:NVDA" },
+  { label: "Amazon (AMZN)", symbol: "NASDAQ:AMZN" },
+  { label: "Tesla (TSLA)", symbol: "NASDAQ:TSLA" },
+];
+
+const STOCK_EXCHANGE_FALLBACK: Record<string, string> = {
+  "BRK.B": "NYSE",
+  JPM: "NYSE",
+  WMT: "NYSE",
+};
+
+function getStockChartSymbol(symbol: string, exchange?: string): string {
+  if (symbol.includes(":")) return symbol;
+  const upperExchange = exchange?.toUpperCase() || "";
+  if (upperExchange.includes("NYSE")) return `NYSE:${symbol}`;
+  if (upperExchange.includes("NASDAQ")) return `NASDAQ:${symbol}`;
+  const fallbackExchange = STOCK_EXCHANGE_FALLBACK[symbol] || "NASDAQ";
+  return `${fallbackExchange}:${symbol}`;
+}
+
+function getCryptoDecimals(value: number): number {
+  const abs = Math.abs(value);
+  if (abs === 0) return 2;
+  if (abs < 1) return 4;
+  if (abs < 10) return 3;
+  return 2;
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export default function Home() {
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [news, setNews] = useState<NewsArticle[]>([]);
-  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-  const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  const watchlist = useSyncExternalStore(
+    subscribeWatchlist,
+    getWatchlistSnapshot,
+    getWatchlistServerSnapshot
+  );
 
   const [showAllStocks, setShowAllStocks] = useState(false);
   const [showAllCrypto, setShowAllCrypto] = useState(false);
@@ -55,10 +173,12 @@ export default function Home() {
 
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState("");
-  const [newsAnalysis, setNewsAnalysis] = useState("");
-  const [analyzedNewsUrl, setAnalyzedNewsUrl] = useState("");
+  const [newsAnalyses, setNewsAnalyses] = useState<Record<string, string>>({});
   const [analyzingNews, setAnalyzingNews] = useState("");
-  const [newsAnalysisError, setNewsAnalysisError] = useState("");
+  const [newsAnalysisErrors, setNewsAnalysisErrors] = useState<
+    Record<string, string>
+  >({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const [marketLoading, setMarketLoading] = useState(true);
   const [cryptoLoading, setCryptoLoading] = useState(true);
@@ -73,14 +193,6 @@ export default function Home() {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const chartStocks = [
-    { label: "Apple (AAPL)", symbol: "NASDAQ:AAPL" },
-    { label: "Microsoft (MSFT)", symbol: "NASDAQ:MSFT" },
-    { label: "NVIDIA (NVDA)", symbol: "NASDAQ:NVDA" },
-    { label: "Amazon (AMZN)", symbol: "NASDAQ:AMZN" },
-    { label: "Tesla (TSLA)", symbol: "NASDAQ:TSLA" },
-  ];
 
   const cryptoNames: Record<string, string> = {
     BTC: "Bitcoin",
@@ -115,46 +227,49 @@ export default function Home() {
       Number.isFinite(Number(coin.price))
   );
 
-  useEffect(() => {
+  const baseChartStocks =
+    workingStocks.length > 0
+      ? workingStocks.map((stock) => ({
+          label: `${stock.name || stock.symbol} (${stock.symbol})`,
+          symbol: getStockChartSymbol(stock.symbol, stock.exchange),
+        }))
+      : DEFAULT_CHART_STOCKS;
+
+  const chartStocks = baseChartStocks.some(
+    (stock) => stock.symbol === selectedSymbol
+  )
+    ? baseChartStocks
+    : [
+        ...baseChartStocks,
+        {
+          label: selectedSymbol.split(":").pop() || selectedSymbol,
+          symbol: selectedSymbol,
+        },
+      ];
+
+  const loadNews = useCallback(async (forceRefresh = false) => {
+    setNewsLoading(true);
+    setNewsError("");
+
     try {
-      const savedWatchlist = localStorage.getItem(
-        WATCHLIST_STORAGE_KEY
+      const response = await fetch(
+        forceRefresh ? "/api/news?refresh=1" : "/api/news"
       );
+      const data = await response.json();
 
-      if (savedWatchlist) {
-        const parsed: unknown = JSON.parse(savedWatchlist);
-
-        if (Array.isArray(parsed)) {
-          const validItems = parsed.filter(
-            (item): item is WatchlistItem =>
-              item !== null &&
-              typeof item === "object" &&
-              typeof item.symbol === "string" &&
-              (item.type === "stock" || item.type === "crypto")
-          );
-
-          setWatchlist(validItems);
-        }
+      if (!response.ok) {
+        throw new Error(data.error || "News unavailable");
       }
+
+      setNews(data.articles || []);
     } catch (err) {
-      console.error("Unable to load saved Watchlist:", err);
+      setNewsError(
+        err instanceof Error ? err.message : "Unable to load news"
+      );
     } finally {
-      setWatchlistLoaded(true);
+      setNewsLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (!watchlistLoaded) return;
-
-    try {
-      localStorage.setItem(
-        WATCHLIST_STORAGE_KEY,
-        JSON.stringify(watchlist)
-      );
-    } catch (err) {
-      console.error("Unable to save Watchlist:", err);
-    }
-  }, [watchlist, watchlistLoaded]);
 
   useEffect(() => {
     async function loadMarkets() {
@@ -195,48 +310,27 @@ export default function Home() {
       }
     }
 
-    async function loadNews() {
-      try {
-        const response = await fetch("/api/news");
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "News unavailable");
-        }
-
-        setNews(data.articles || []);
-      } catch (err) {
-        setNewsError(
-          err instanceof Error ? err.message : "Unable to load news"
-        );
-      } finally {
-        setNewsLoading(false);
-      }
-    }
-
     loadMarkets();
     loadCrypto();
     loadNews();
-  }, []);
+  }, [loadNews]);
 
   function addToWatchlist(symbol: string, type: "stock" | "crypto") {
-    setWatchlist((current) => {
-      const alreadyAdded = current.some(
-        (item) => item.symbol === symbol && item.type === type
-      );
+    const alreadyAdded = watchlist.some(
+      (item) => item.symbol === symbol && item.type === type
+    );
 
-      if (alreadyAdded) return current;
+    if (alreadyAdded) return;
 
-      return [...current, { symbol, type }];
-    });
+    saveWatchlist([...watchlist, { symbol, type }]);
   }
 
   function removeFromWatchlist(
     symbol: string,
     type: "stock" | "crypto"
   ) {
-    setWatchlist((current) =>
-      current.filter(
+    saveWatchlist(
+      watchlist.filter(
         (item) => !(item.symbol === symbol && item.type === type)
       )
     );
@@ -255,9 +349,13 @@ export default function Home() {
         behavior: "smooth",
       });
     } else {
-      const chartSymbol = symbol.includes(":")
-        ? symbol
-        : `NASDAQ:${symbol}`;
+      const matchedStock = workingStocks.find(
+        (entry) => entry.symbol === symbol
+      );
+      const chartSymbol = getStockChartSymbol(
+        symbol,
+        matchedStock?.exchange
+      );
 
       setSelectedSymbol(chartSymbol);
       document.getElementById("charts")?.scrollIntoView({
@@ -299,9 +397,13 @@ export default function Home() {
   async function analyzeNews(article: NewsArticle) {
     if (analyzingNews) return;
 
-    setAnalyzingNews(article.url);
-    setNewsAnalysis("");
-    setNewsAnalysisError("");
+    const articleKey = article.url;
+    setAnalyzingNews(articleKey);
+    setNewsAnalysisErrors((prev) => {
+      const next = { ...prev };
+      delete next[articleKey];
+      return next;
+    });
 
     try {
       const response = await fetch("/api/news/analyze", {
@@ -319,28 +421,50 @@ export default function Home() {
         throw new Error(data.error || "News analysis failed");
       }
 
-      setNewsAnalysis(data.analysis);
-      setAnalyzedNewsUrl(article.url);
+      setNewsAnalyses((prev) => ({
+        ...prev,
+        [articleKey]: data.analysis,
+      }));
     } catch (err) {
-      setNewsAnalysisError(
-        err instanceof Error ? err.message : "Unable to analyze news"
-      );
+      setNewsAnalysisErrors((prev) => ({
+        ...prev,
+        [articleKey]:
+          err instanceof Error ? err.message : "Unable to analyze news",
+      }));
     } finally {
       setAnalyzingNews("");
     }
   }
 
   function renderNewsArticle(article: NewsArticle, index: number) {
+    const analysis = newsAnalyses[article.url];
+    const analysisError = newsAnalysisErrors[article.url];
+    const showImage =
+      Boolean(article.urlToImage) &&
+      isSafeHttpUrl(article.urlToImage as string) &&
+      !brokenImages[article.url];
+    const hasSafeArticleUrl = isSafeHttpUrl(article.url);
+
     return (
       <RgbCard
         key={`${article.url}-${index}`}
+        outerClassName="h-full"
         className="h-full bg-[#101e30] p-5"
       >
         <article className="h-full">
-          {article.urlToImage && (
-            <img
+          {showImage && article.urlToImage && (
+            <Image
               src={article.urlToImage}
               alt=""
+              width={600}
+              height={320}
+              unoptimized
+              onError={() =>
+                setBrokenImages((prev) => ({
+                  ...prev,
+                  [article.url]: true,
+                }))
+              }
               className="mb-4 h-40 w-full rounded-lg object-cover"
             />
           )}
@@ -365,18 +489,25 @@ export default function Home() {
                 : ""}
             </span>
 
-            <a
-              href={article.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm font-semibold text-cyan-400 hover:underline"
-            >
-              Read More →
-            </a>
+            {hasSafeArticleUrl && (
+              <a
+                href={article.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-semibold text-cyan-400 hover:underline"
+              >
+                Read More →
+              </a>
+            )}
           </div>
 
-          <RgbCard className="mt-4 bg-[#07111f] p-[1px]">
+          <RgbCard
+            hoverable={false}
+            outerClassName="mt-4"
+            className="bg-[#07111f] p-[1px]"
+          >
             <button
+              type="button"
               onClick={() => analyzeNews(article)}
               disabled={analyzingNews !== ""}
               className="w-full rounded-[10px] bg-[#07111f] px-4 py-3 font-semibold text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
@@ -387,18 +518,18 @@ export default function Home() {
             </button>
           </RgbCard>
 
-          {analyzedNewsUrl === article.url && newsAnalysis && (
-            <div className="mt-4 whitespace-pre-wrap rounded-lg border border-cyan-800 bg-[#07111f] p-4 text-sm leading-7 text-slate-200">
-              <p className="mb-3 font-semibold text-cyan-400">
+          {analysis && (
+            <div className="mt-4 rounded-lg border border-cyan-800 bg-[#07111f] p-4 text-sm text-slate-200">
+              <p className="mb-2 font-semibold text-cyan-400">
                 GEMINI AI ANALYSIS
               </p>
-              {newsAnalysis}
+              <MarkdownRenderer content={analysis} />
             </div>
           )}
 
-          {analyzedNewsUrl === article.url && newsAnalysisError && (
+          {analysisError && (
             <p className="mt-3 text-sm text-red-400">
-              {newsAnalysisError}
+              {analysisError}
             </p>
           )}
         </article>
@@ -466,15 +597,17 @@ export default function Home() {
                 {workingStocks
                   .slice(0, showAllStocks ? workingStocks.length : 4)
                   .map((stock) => {
-                    const stockChartSymbol = stock.symbol.includes(":")
-                      ? stock.symbol
-                      : `NASDAQ:${stock.symbol}`;
+                    const stockChartSymbol = getStockChartSymbol(
+                      stock.symbol,
+                      stock.exchange
+                    );
 
                     const added = isInWatchlist(stock.symbol, "stock");
 
                     return (
                       <RgbCard
                         key={stock.symbol}
+                        outerClassName="h-full"
                         className={`relative h-full p-5 ${
                           selectedSymbol === stockChartSymbol
                             ? "bg-[#14283d]"
@@ -498,7 +631,7 @@ export default function Home() {
                             <AnimatedNumber
                               value={Number(stock.price)}
                               prefix="$"
-                              decimals={1}
+                              decimals={2}
                             />
                           </p>
 
@@ -568,11 +701,15 @@ export default function Home() {
               </p>
 
               <div className="mb-4">
-                <label className="mb-2 block text-sm text-slate-400">
+                <label
+                  htmlFor="stock-chart-select"
+                  className="mb-2 block text-sm text-slate-400"
+                >
                   Select a stock
                 </label>
 
                 <select
+                  id="stock-chart-select"
                   value={selectedSymbol}
                   onChange={(e) => setSelectedSymbol(e.target.value)}
                   className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-cyan-400"
@@ -628,6 +765,7 @@ export default function Home() {
                   return (
                     <RgbCard
                       key={coin.symbol}
+                      outerClassName="h-full"
                       className={`relative h-full p-5 ${
                         selectedCryptoSymbol === tradingSymbol
                           ? "bg-[#1c1b38]"
@@ -653,7 +791,7 @@ export default function Home() {
                           <AnimatedNumber
                             value={Number(coin.price)}
                             prefix="$"
-                            decimals={1}
+                            decimals={getCryptoDecimals(Number(coin.price))}
                           />
                         </p>
 
@@ -665,7 +803,9 @@ export default function Home() {
                           }`}
                         >
                           {Number(coin.change) >= 0 ? "+" : ""}
-                          {Number(coin.change).toFixed(4)}
+                          {Number(coin.change).toFixed(
+                            getCryptoDecimals(Number(coin.change))
+                          )}
                           {" ("}
                           {Number(coin.percent_change) >= 0 ? "+" : ""}
                           {Number(coin.percent_change).toFixed(2)}%
@@ -735,7 +875,11 @@ export default function Home() {
         </section>
 
         {/* AI ANALYST */}
-        <RgbCard className="mb-12 bg-[#101e30] p-6">
+        <RgbCard
+          hoverable={false}
+          outerClassName="mb-12"
+          className="bg-[#101e30] p-6"
+        >
           <section id="analyst">
             <p className="mb-2 text-sm font-semibold text-cyan-400">
               POWERED BY GEMINI AI
@@ -745,15 +889,24 @@ export default function Home() {
               MARKTICKR AI Analyst
             </h2>
 
+            <label htmlFor="ai-analyst-question" className="sr-only">
+              Ask MARKTICKR AI Analyst a question
+            </label>
             <textarea
+              id="ai-analyst-question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask about a company, stock, market or financial concept..."
               className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#07111f] p-4 text-white outline-none focus:border-cyan-400"
             />
 
-            <RgbCard className="mt-4 w-fit bg-[#07111f] p-[1px]">
+            <RgbCard
+              hoverable={false}
+              outerClassName="mt-4 w-fit"
+              className="bg-[#07111f] p-[1px]"
+            >
               <button
+                type="button"
                 onClick={askAnalyst}
                 disabled={loading || !question.trim()}
                 className="rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
@@ -767,8 +920,8 @@ export default function Home() {
             )}
 
             {answer && (
-              <div className="mt-6 whitespace-pre-wrap rounded-lg border border-slate-700 bg-[#07111f] p-5 leading-7 text-slate-200">
-                {answer}
+              <div className="mt-6 rounded-lg border border-slate-700 bg-[#07111f] p-5 text-slate-200">
+                <MarkdownRenderer content={answer} />
               </div>
             )}
           </section>
@@ -787,13 +940,17 @@ export default function Home() {
               </h2>
             </div>
 
-            <RgbCard className="rounded-full bg-[#07111f] px-4 py-2 text-sm text-slate-300">
+            <RgbCard
+              hoverable={false}
+              outerClassName="rounded-full"
+              className="rounded-full bg-[#07111f] px-4 py-2 text-sm text-slate-300"
+            >
               {watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}
             </RgbCard>
           </div>
 
           {watchlist.length === 0 ? (
-            <RgbCard className="bg-[#101e30] p-8 text-center">
+            <RgbCard hoverable={false} className="bg-[#101e30] p-8 text-center">
               <div className="border border-dashed border-slate-700 rounded-[10px] p-2">
                 <p className="text-3xl text-cyan-400">＋</p>
 
@@ -831,6 +988,17 @@ export default function Home() {
                 const change = stock?.change ?? coin?.change;
                 const percentChange =
                   stock?.percent_change ?? coin?.percent_change;
+                const itemLoading = isStock ? marketLoading : cryptoLoading;
+                const changeDecimals = isStock
+                  ? 2
+                  : change !== undefined
+                    ? getCryptoDecimals(Number(change))
+                    : 2;
+                const priceDecimals = isStock
+                  ? 2
+                  : price !== undefined
+                    ? getCryptoDecimals(Number(price))
+                    : 2;
 
                 return (
                   <RgbCard
@@ -868,9 +1036,12 @@ export default function Home() {
                     <p className="mt-4 text-2xl font-bold">
                       {price !== undefined
                         ? `$${Number(price).toLocaleString("en-US", {
-                            maximumFractionDigits: 6,
+                            minimumFractionDigits: priceDecimals,
+                            maximumFractionDigits: priceDecimals,
                           })}`
-                        : "Price unavailable"}
+                        : itemLoading
+                          ? "Loading..."
+                          : "Price unavailable"}
                     </p>
 
                     {change !== undefined && (
@@ -882,7 +1053,7 @@ export default function Home() {
                         }`}
                       >
                         {Number(change) >= 0 ? "+" : ""}
-                        {Number(change).toFixed(4)}
+                        {Number(change).toFixed(changeDecimals)}
                         {percentChange !== undefined &&
                           ` (${Number(percentChange) >= 0 ? "+" : ""}${Number(percentChange).toFixed(2)}%)`}
                       </p>
@@ -917,12 +1088,14 @@ export default function Home() {
               </h2>
             </div>
 
-            <RgbCard className="bg-[#07111f] p-[1px]">
+            <RgbCard hoverable={false} className="bg-[#07111f] p-[1px]">
               <button
-                onClick={() => window.location.reload()}
-                className="rounded-[10px] bg-[#07111f] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#14283d]"
+                type="button"
+                onClick={() => loadNews(true)}
+                disabled={newsLoading}
+                className="rounded-[10px] bg-[#07111f] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
               >
-                Refresh News
+                {newsLoading ? "Refreshing..." : "Refresh News"}
               </button>
             </RgbCard>
           </div>
