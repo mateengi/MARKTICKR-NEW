@@ -19,6 +19,7 @@ export default function StockChart({
     container.innerHTML = "";
 
     const iframe = document.createElement("iframe");
+
     iframe.src = `https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(
       symbol
     )}&interval=D&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=1&details=1&hotlist=0&calendar=0`;

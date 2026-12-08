@@ -27,35 +27,58 @@ async function fetchMarkets(): Promise<Stock[]> {
     throw new Error("Twelve Data API key is missing.");
   }
 
-  const symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "TSLA"];
+  const symbols = [
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "TSLA",
+    "META",
+    "GOOGL",
+    "AMD",
+    "NFLX",
+    "AVGO",
+    "PLTR",
+    "BRK.B",
+    "JPM",
+    "WMT",
+    "COIN",
+  ];
 
   const results = await Promise.all(
     symbols.map(async (symbol) => {
-      const url = new URL("https://api.twelvedata.com/quote");
-      url.searchParams.set("symbol", symbol);
-      url.searchParams.set("apikey", apiKey);
+      try {
+        const url = new URL("https://api.twelvedata.com/quote");
+        url.searchParams.set("symbol", symbol);
+        url.searchParams.set("apikey", apiKey);
 
-      const response = await fetch(url.toString(), {
-        cache: "no-store",
-      });
+        const response = await fetch(url.toString(), {
+          cache: "no-store",
+        });
 
-      const data = await response.json();
+        const data = await response.json();
 
-      if (!response.ok || data.status === "error") {
+        if (!response.ok || data.status === "error") {
+          return {
+            symbol,
+            error: data.message || "Data unavailable",
+          };
+        }
+
         return {
           symbol,
-          error: data.message || "Data unavailable",
+          name: data.name,
+          price: data.close,
+          change: data.change,
+          percent_change: data.percent_change,
+          currency: data.currency,
+        };
+      } catch {
+        return {
+          symbol,
+          error: "Unable to fetch stock data",
         };
       }
-
-      return {
-        symbol,
-        name: data.name,
-        price: data.close,
-        change: data.change,
-        percent_change: data.percent_change,
-        currency: data.currency,
-      };
     })
   );
 
