@@ -12,6 +12,8 @@ import MarkdownRenderer from "@/components/MarkdownRenderer";
 import GeminiSparkle from "@/components/GeminiSparkle";
 import EnergyCardSurface from "@/components/EnergyCardSurface";
 import MarktickrLogo from "@/components/MarktickrLogo";
+import AnalystQuantSuite from "@/components/AnalystQuantSuite";
+import type { QuantAnalysis } from "@/lib/quantModel";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type Stock = {
@@ -329,8 +331,10 @@ export default function Home() {
   const [fxTo, setFxTo] = useState("INR");
   const [displayCurrency, setDisplayCurrency] = useState("USD");
 
+  const [analystTicker, setAnalystTicker] = useState("AUTO");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
+  const [quantResult, setQuantResult] = useState<QuantAnalysis | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -725,13 +729,17 @@ export default function Home() {
 
     setLoading(true);
     setAnswer("");
+    setQuantResult(null);
     setError("");
 
     try {
       const response = await fetch("/api/analyst", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: promptText }),
+        body: JSON.stringify({
+          question: promptText,
+          ticker: analystTicker,
+        }),
       });
 
       const data = await response.json();
@@ -741,6 +749,7 @@ export default function Home() {
       }
 
       setAnswer(data.answer);
+      setQuantResult(data.quant || null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong"
@@ -2315,16 +2324,54 @@ export default function Home() {
               </span>
             </p>
 
-            <h2 className="mb-4 text-2xl font-bold">
-              MARKTICKR AI Analyst
-            </h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold">
+                  MARKTICKR AI Quantitative &amp; Research Analyst
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Three-Statement + DCF Core · Fat-Tailed Student-t Monte Carlo · Gradient-Boosted Credit &amp; Risk Gauge
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="analyst-ticker-select"
+                  className="text-xs font-semibold uppercase tracking-wider text-sky-300"
+                >
+                  Model Ticker
+                </label>
+                <select
+                  id="analyst-ticker-select"
+                  value={analystTicker}
+                  onChange={(e) => setAnalystTicker(e.target.value)}
+                  className="rounded-lg border border-blue-500/40 bg-[#07111f] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-blue-400"
+                >
+                  <option value="AUTO">Auto-detect from prompt</option>
+                  <option value="AAPL">Apple (AAPL)</option>
+                  <option value="MSFT">Microsoft (MSFT)</option>
+                  <option value="NVDA">NVIDIA (NVDA)</option>
+                  <option value="AMZN">Amazon (AMZN)</option>
+                  <option value="TSLA">Tesla (TSLA)</option>
+                  <option value="META">Meta (META)</option>
+                  <option value="GOOGL">Alphabet (GOOGL)</option>
+                  <option value="AMD">AMD (AMD)</option>
+                  <option value="JPM">JPMorgan (JPM)</option>
+                  <option value="BTC-USD">Bitcoin (BTC)</option>
+                  <option value="ETH-USD">Ethereum (ETH)</option>
+                  <option value="GC=F">Gold (XAU)</option>
+                  <option value="SI=F">Silver (XAG)</option>
+                  <option value="CL=F">Crude Oil (WTI)</option>
+                </select>
+              </div>
+            </div>
 
             <div className="mb-4 flex flex-wrap gap-2">
               {[
-                "Compare NVDA vs AMD",
-                "Gold vs Silver outlook",
-                "Bitcoin market catalysts",
-                "Crude Oil & Natural Gas drivers",
+                "Full DCF, fat-tail Monte Carlo & credit risk for NVDA",
+                "Three-Statement + DCF valuation & tail risk for AAPL",
+                "Gold fat-tail Monte Carlo & macro risk assessment",
+                "Bitcoin VaR, CVaR & credit risk score analysis",
               ].map((preset) => (
                 <button
                   key={preset}
@@ -2379,12 +2426,13 @@ export default function Home() {
                 </button>
               </RgbCard>
 
-              {(question || answer || error) && (
+              {(question || answer || quantResult || error) && (
                 <button
                   type="button"
                   onClick={() => {
                     setQuestion("");
                     setAnswer("");
+                    setQuantResult(null);
                     setError("");
                   }}
                   className="rounded-lg border border-slate-700 px-4 py-3 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
@@ -2396,6 +2444,16 @@ export default function Home() {
 
             {error && (
               <p className="mt-4 text-red-400">{error}</p>
+            )}
+
+            {quantResult && (
+              <AnalystQuantSuite
+                key={quantResult.symbol}
+                quant={quantResult}
+                displayCurrency={displayCurrency}
+                currencyRate={displayRate}
+                currencySymbol={displaySymbol}
+              />
             )}
 
             {answer && (

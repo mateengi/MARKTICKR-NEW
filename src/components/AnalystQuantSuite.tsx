@@ -1,0 +1,867 @@
+"use client";
+
+import { motion, useReducedMotion } from "framer-motion";
+import { useMemo, useState } from "react";
+import {
+  computeDcfModel,
+  type DcfDrivers,
+  type QuantAnalysis,
+} from "@/lib/quantModel";
+
+type AnalystQuantSuiteProps = {
+  quant: QuantAnalysis;
+  displayCurrency?: string;
+  currencyRate?: number;
+  currencySymbol?: string;
+};
+
+type GaugeSegment = {
+  label: string;
+  minLabel: string;
+  startAngle: number;
+  endAngle: number;
+  color: string;
+};
+
+// Semicircular segmented arc (-90 deg = left / 300, +90 deg = right / 850)
+const GAUGE_SEGMENTS: GaugeSegment[] = [
+  {
+    label: "Poor",
+    minLabel: "300",
+    startAngle: -108,
+    endAngle: -66,
+    color: "#db2777",
+  },
+  {
+    label: "Fair",
+    minLabel: "580",
+    startAngle: -64,
+    endAngle: -22,
+    color: "#ec4899",
+  },
+  {
+    label: "Good",
+    minLabel: "700",
+    startAngle: -20,
+    endAngle: 20,
+    color: "#f59e0b",
+  },
+  {
+    label: "Very Good",
+    minLabel: "750",
+    startAngle: 22,
+    endAngle: 64,
+    color: "#84cc16",
+  },
+  {
+    label: "Excellent",
+    minLabel: "850",
+    startAngle: 66,
+    endAngle: 108,
+    color: "#22c55e",
+  },
+];
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function describeArcWedge(
+  cx: number,
+  cy: number,
+  rInner: number,
+  rOuter: number,
+  startAngle: number,
+  endAngle: number
+) {
+  const p1 = polarToCartesian(cx, cy, rOuter, startAngle);
+  const p2 = polarToCartesian(cx, cy, rOuter, endAngle);
+  const p3 = polarToCartesian(cx, cy, rInner, endAngle);
+  const p4 = polarToCartesian(cx, cy, rInner, startAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+
+  return [
+    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+    "Z",
+  ].join(" ");
+}
+
+function scoreToAngle(score: number): number {
+  const clamped = Math.max(300, Math.min(850, score));
+  // Piecewise linear across the 5 gauge bands for visual fidelity
+  if (clamped <= 580) {
+    return -108 + ((clamped - 300) / (580 - 300)) * 42;
+  }
+  if (clamped <= 700) {
+    return -64 + ((clamped - 580) / (700 - 580)) * 42;
+  }
+  if (clamped <= 750) {
+    return -20 + ((clamped - 700) / (750 - 700)) * 40;
+  }
+  if (clamped <= 800) {
+    return 22 + ((clamped - 750) / (800 - 750)) * 42;
+  }
+  return 66 + ((clamped - 800) / (850 - 800)) * 42;
+}
+
+function formatMoney(
+  usdValue: number,
+  rate: number,
+  symbol: string,
+  currency: string,
+  decimals = 2
+): string {
+  const converted = usdValue * rate;
+  const prefix = symbol.length > 2 ? `${symbol} ` : symbol;
+  const abs = Math.abs(converted);
+  const d =
+    abs === 0
+      ? decimals
+      : abs < 1
+        ? 4
+        : currency === "JPY" && abs >= 100
+          ? 0
+          : decimals;
+  return `${prefix}${converted.toLocaleString("en-US", {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+  })}`;
+}
+
+export default function AnalystQuantSuite({
+  quant,
+  displayCurrency = "USD",
+  currencyRate = 1,
+  currencySymbol = "$",
+}: AnalystQuantSuiteProps) {
+  const reduceMotion = useReducedMotion();
+  const [drivers, setDrivers] = useState<DcfDrivers>(quant.dcfDrivers);
+  const [activeTab, setActiveTab] = useState<"all" | "dcf" | "montecarlo" | "risk">(
+    "all"
+  );
+
+  const dcf = useMemo(() => computeDcfModel(drivers), [drivers]);
+  const needleAngle = scoreToAngle(quant.riskModel.score);
+  const maxBucketPct = Math.max(
+    1,
+    ...quant.monteCarlo.buckets.map((b) => b.pct)
+  );
+
+  const upsidePct =
+    quant.spotPrice > 0 && dcf.impliedSharePrice > 0
+      ? ((dcf.impliedSharePrice - quant.spotPrice) / quant.spotPrice) * 100
+      : 0;
+
+  return (
+    <div className="mt-6 space-y-5">
+      {/* Header & Section Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-[#07111f] px-4 py-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+            Quantitative Valuation &amp; Risk Engine · {quant.displayName} (
+            {quant.symbol})
+          </p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Spot:{" "}
+            <span className="font-semibold text-white">
+              {formatMoney(
+                quant.spotPrice,
+                currencyRate,
+                currencySymbol,
+                displayCurrency
+              )}
+            </span>{" "}
+            · 1Y Return:{" "}
+            <span
+              className={
+                quant.oneYearReturnPct >= 0
+                  ? "text-emerald-400"
+                  : "text-rose-400"
+              }
+            >
+              {quant.oneYearReturnPct >= 0 ? "+" : ""}
+              {quant.oneYearReturnPct.toFixed(2)}%
+            </span>{" "}
+            · Vol: {quant.annualizedVolPct.toFixed(1)}% · Excess Kurtosis:{" "}
+            <span className="text-amber-300">
+              {quant.excessKurtosis.toFixed(2)}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all", label: "Full Suite" },
+              { id: "risk", label: "Credit & Risk Gauge" },
+              { id: "dcf", label: "3-Statement + DCF" },
+              { id: "montecarlo", label: "Fat-Tail Monte Carlo" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                activeTab === tab.id
+                  ? "bg-sky-400 text-slate-950"
+                  : "border border-slate-700 bg-[#0d1c30] text-slate-300 hover:border-sky-400/60"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 1. CREDIT & GRADIENT-BOOSTED RISK GAUGE */}
+      {(activeTab === "all" || activeTab === "risk") && (
+        <div className="grid gap-5 rounded-xl border border-slate-800 bg-[#07111f] p-5 lg:grid-cols-[1.05fr_1fr]">
+          <div className="flex flex-col items-center justify-between">
+            <div className="flex w-full items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-500/20 text-xs font-bold text-sky-300">
+                  ◈
+                </span>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+                  Credit &amp; Quantitative Risk Score
+                </h3>
+              </div>
+              <span className="rounded-full border border-slate-700 bg-[#0d1c30] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                Scale 300–850
+              </span>
+            </div>
+
+            <div className="relative mt-2 w-full max-w-[380px]">
+              <svg
+                viewBox="0 0 360 225"
+                className="h-auto w-full overflow-visible"
+                aria-label={`Credit and quantitative risk score ${quant.riskModel.score} out of 850 (${quant.riskModel.band})`}
+              >
+                {GAUGE_SEGMENTS.map((seg) => {
+                  const midAngle = (seg.startAngle + seg.endAngle) / 2;
+                  const labelPos = polarToCartesian(180, 175, 118, midAngle);
+                  const numPos = polarToCartesian(180, 175, 97, midAngle);
+
+                  return (
+                    <g key={seg.label}>
+                      <path
+                        d={describeArcWedge(
+                          180,
+                          175,
+                          78,
+                          144,
+                          seg.startAngle,
+                          seg.endAngle
+                        )}
+                        fill={seg.color}
+                        opacity={0.92}
+                      />
+                      <text
+                        x={labelPos.x}
+                        y={labelPos.y}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fill="#ffffff"
+                        fontSize="10"
+                        fontWeight="600"
+                      >
+                        {seg.label}
+                      </text>
+                      <text
+                        x={numPos.x}
+                        y={numPos.y}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fill="#ffffff"
+                        fontSize="13"
+                        fontWeight="800"
+                      >
+                        {seg.minLabel}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Needle */}
+                <motion.g
+                  initial={
+                    reduceMotion ? { rotate: needleAngle } : { rotate: -108 }
+                  }
+                  animate={{ rotate: needleAngle }}
+                  transition={{ duration: 0.9, ease: "easeOut" }}
+                  style={{ transformOrigin: "180px 175px" }}
+                >
+                  <polygon
+                    points="174,175 180,112 186,175"
+                    fill="#e2e8f0"
+                  />
+                  <circle cx="180" cy="175" r="10" fill="#e2e8f0" />
+                  <circle cx="180" cy="175" r="4.5" fill="#07111f" />
+                </motion.g>
+              </svg>
+
+              <div className="-mt-3 text-center">
+                <p className="text-3xl font-extrabold text-white">
+                  {quant.riskModel.score}{" "}
+                  <span className="text-base font-semibold text-sky-300">
+                    · {quant.riskModel.band}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  1Y Implied Stress / Default Proxy:{" "}
+                  <span className="font-semibold text-amber-300">
+                    {quant.riskModel.pd1YrPct.toFixed(2)}%
+                  </span>{" "}
+                  · 95% Daily VaR:{" "}
+                  <span className="font-semibold text-rose-300">
+                    -{quant.var95Pct.toFixed(2)}%
+                  </span>{" "}
+                  · CVaR:{" "}
+                  <span className="font-semibold text-rose-400">
+                    -{quant.cvar95Pct.toFixed(2)}%
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Gradient-Boosted Risk Feature Attributions */}
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#0b1628] p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Gradient-Boosted Risk Factor Attribution
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Additive tree contributions from empirical volatility, drawdown,
+                tail kurtosis, trend Sharpe, and liquidity tier.
+              </p>
+
+              <div className="mt-4 space-y-3">
+                {quant.riskModel.features.map((feat) => {
+                  const widthPct = Math.min(
+                    100,
+                    Math.max(10, (Math.abs(feat.impactPoints) / 95) * 100)
+                  );
+                  const barColor =
+                    feat.status === "positive"
+                      ? "bg-emerald-400"
+                      : feat.status === "negative"
+                        ? "bg-rose-500"
+                        : "bg-amber-400";
+                  const textColor =
+                    feat.status === "positive"
+                      ? "text-emerald-300"
+                      : feat.status === "negative"
+                        ? "text-rose-300"
+                        : "text-amber-300";
+
+                  return (
+                    <div key={feat.factor}>
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-200">
+                          {feat.factor}{" "}
+                          <span className="text-slate-400">
+                            ({feat.valueLabel})
+                          </span>
+                        </span>
+                        <span className={`font-semibold ${textColor}`}>
+                          {feat.impactPoints >= 0 ? "+" : ""}
+                          {feat.impactPoints} pts
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className={`h-full rounded-full ${barColor}`}
+                          style={{ width: `${widthPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <p className="mt-4 border-t border-slate-800 pt-3 text-[11px] text-slate-500">
+              {quant.riskModel.modelLabel}. Educational risk scoring—not a
+              credit agency rating.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 2. THREE-STATEMENT + DCF CORE VALUATION */}
+      {(activeTab === "all" || activeTab === "dcf") && (
+        <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+                Three-Statement + DCF Core Valuation Workbench
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                {drivers.sourceNote}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-3 text-right">
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2">
+                <p className="text-[11px] uppercase text-slate-400">
+                  Enterprise Value
+                </p>
+                <p className="text-base font-bold text-white">
+                  {formatMoney(
+                    dcf.enterpriseValueBn,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency,
+                    1
+                  )}
+                  B
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2">
+                <p className="text-[11px] uppercase text-slate-400">
+                  Implied Equity Value
+                </p>
+                <p className="text-base font-bold text-white">
+                  {formatMoney(
+                    dcf.equityValueBn,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency,
+                    1
+                  )}
+                  B
+                </p>
+              </div>
+
+              {drivers.isEquity && (
+                <div className="rounded-lg border border-cyan-500/40 bg-[#0d1e33] px-3 py-2">
+                  <p className="text-[11px] uppercase text-cyan-300">
+                    DCF Implied / Share
+                  </p>
+                  <p className="text-base font-bold text-white">
+                    {formatMoney(
+                      dcf.impliedSharePrice,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )}{" "}
+                    <span
+                      className={`text-xs font-semibold ${
+                        upsidePct >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      ({upsidePct >= 0 ? "+" : ""}
+                      {upsidePct.toFixed(1)}%)
+                    </span>
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Interactive Assumption Sliders */}
+          <div className="mb-5 grid gap-4 rounded-xl border border-slate-800 bg-[#0b1628] p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <div className="mb-1 flex justify-between text-xs">
+                <label htmlFor="dcf-rev-growth" className="text-slate-300">
+                  Rev Growth (Y1)
+                </label>
+                <span className="font-semibold text-cyan-300">
+                  {drivers.revenueGrowthPct.toFixed(1)}%
+                </span>
+              </div>
+              <input
+                id="dcf-rev-growth"
+                type="range"
+                min="-5"
+                max="40"
+                step="0.5"
+                value={drivers.revenueGrowthPct}
+                onChange={(e) =>
+                  setDrivers((prev) => ({
+                    ...prev,
+                    revenueGrowthPct: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-cyan-400"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-xs">
+                <label htmlFor="dcf-ebit-margin" className="text-slate-300">
+                  EBIT Margin
+                </label>
+                <span className="font-semibold text-cyan-300">
+                  {drivers.ebitMarginPct.toFixed(1)}%
+                </span>
+              </div>
+              <input
+                id="dcf-ebit-margin"
+                type="range"
+                min="2"
+                max="65"
+                step="0.5"
+                value={drivers.ebitMarginPct}
+                onChange={(e) =>
+                  setDrivers((prev) => ({
+                    ...prev,
+                    ebitMarginPct: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-cyan-400"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-xs">
+                <label htmlFor="dcf-wacc" className="text-slate-300">
+                  WACC (Discount)
+                </label>
+                <span className="font-semibold text-amber-300">
+                  {drivers.waccPct.toFixed(1)}%
+                </span>
+              </div>
+              <input
+                id="dcf-wacc"
+                type="range"
+                min="5.5"
+                max="16"
+                step="0.2"
+                value={drivers.waccPct}
+                onChange={(e) =>
+                  setDrivers((prev) => ({
+                    ...prev,
+                    waccPct: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-amber-400"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-xs">
+                <label htmlFor="dcf-terminal-g" className="text-slate-300">
+                  Terminal Growth (g)
+                </label>
+                <span className="font-semibold text-emerald-300">
+                  {drivers.terminalGrowthPct.toFixed(1)}%
+                </span>
+              </div>
+              <input
+                id="dcf-terminal-g"
+                type="range"
+                min="1"
+                max="5"
+                step="0.1"
+                value={drivers.terminalGrowthPct}
+                onChange={(e) =>
+                  setDrivers((prev) => ({
+                    ...prev,
+                    terminalGrowthPct: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-emerald-400"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+            {/* 5-Year 3-Statement + FCF Projection Table */}
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
+              <table className="w-full border-collapse text-right text-xs">
+                <thead className="bg-slate-900/90 text-slate-300">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Metric (Bn)</th>
+                    {dcf.rows.map((r) => (
+                      <th key={r.year} className="px-3 py-2">
+                        FY+{r.year}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 text-slate-200">
+                  <tr>
+                    <td className="px-3 py-2 text-left font-medium text-slate-300">
+                      Revenue
+                    </td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2">
+                        {formatMoney(
+                          r.revenue,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 text-left font-medium text-slate-300">
+                      EBITDA
+                    </td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2">
+                        {formatMoney(
+                          r.ebitda,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 text-left font-medium text-slate-300">
+                      NOPAT
+                    </td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2">
+                        {formatMoney(
+                          r.nopat,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 text-left font-medium text-slate-300">
+                      CapEx &amp; ΔNWC
+                    </td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2 text-rose-300">
+                        -
+                        {formatMoney(
+                          r.capex + r.deltaNwc,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr className="bg-slate-900/50 font-semibold text-emerald-300">
+                    <td className="px-3 py-2 text-left">Unlevered FCF</td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2">
+                        {formatMoney(
+                          r.ufcf,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 text-left font-medium text-cyan-300">
+                      PV of FCF
+                    </td>
+                    {dcf.rows.map((r) => (
+                      <td key={r.year} className="px-3 py-2 text-cyan-200">
+                        {formatMoney(
+                          r.pvFcf,
+                          currencyRate,
+                          currencySymbol,
+                          displayCurrency,
+                          1
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* WACC x Terminal Growth Sensitivity Matrix */}
+            <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                DCF Sensitivity (WACC × Terminal g)
+              </p>
+              <table className="w-full border-collapse text-center text-xs">
+                <thead>
+                  <tr className="text-slate-400">
+                    <th className="px-2 py-1.5 text-left">WACC \ g</th>
+                    {dcf.gSteps.map((gVal) => (
+                      <th key={gVal} className="px-2 py-1.5">
+                        {gVal.toFixed(1)}%
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {dcf.waccSteps.map((wVal, rIdx) => (
+                    <tr key={wVal}>
+                      <td className="px-2 py-2 text-left font-semibold text-slate-300">
+                        {wVal.toFixed(1)}%
+                      </td>
+                      {dcf.sensitivity[rIdx].map((val, cIdx) => {
+                        const isCenter = rIdx === 1 && cIdx === 1;
+                        return (
+                          <td
+                            key={cIdx}
+                            className={`px-2 py-2 font-medium ${
+                              isCenter
+                                ? "rounded bg-cyan-500/20 font-bold text-cyan-200"
+                                : "text-slate-200"
+                            }`}
+                          >
+                            {formatMoney(
+                              val,
+                              currencyRate,
+                              currencySymbol,
+                              displayCurrency
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-[11px] text-slate-500">
+                PV(5Y FCF):{" "}
+                {formatMoney(
+                  dcf.sumPvFcfBn,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  1
+                )}
+                B · PV(Terminal):{" "}
+                {formatMoney(
+                  dcf.pvTerminalValueBn,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  1
+                )}
+                B
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. FAT-TAILED MONTE CARLO SIMULATION */}
+      {(activeTab === "all" || activeTab === "montecarlo") && (
+        <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-purple-300">
+                Fat-Tailed Monte Carlo Simulation ({quant.monteCarlo.paths.toLocaleString()} Paths · Student-t ν=
+                {quant.monteCarlo.degreesOfFreedom})
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                12-month price distribution calibrated to empirical daily
+                volatility ({quant.annualizedVolPct.toFixed(1)}%) and heavy-tailed
+                Student-t shocks.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-1.5 text-emerald-300">
+                P(1Y Gain):{" "}
+                <strong>{quant.monteCarlo.probPositivePct.toFixed(1)}%</strong>
+              </span>
+              <span className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-rose-300">
+                P(&gt;20% Drawdown):{" "}
+                <strong>{quant.monteCarlo.probDrawdown20Pct.toFixed(1)}%</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Percentile Summary Cards */}
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {(
+              [
+                { label: "P5 (Tail Bear)", val: quant.monteCarlo.p5, cls: "text-rose-400" },
+                { label: "P25 (Bear)", val: quant.monteCarlo.p25, cls: "text-amber-300" },
+                { label: "P50 (Median)", val: quant.monteCarlo.p50, cls: "text-cyan-300" },
+                { label: "P75 (Bull)", val: quant.monteCarlo.p75, cls: "text-emerald-300" },
+                { label: "P95 (Tail Bull)", val: quant.monteCarlo.p95, cls: "text-emerald-400" },
+              ] as const
+            ).map((item) => (
+              <div
+                key={item.label}
+                className="rounded-lg border border-slate-800 bg-[#0b1628] p-3"
+              >
+                <p className="text-[11px] text-slate-400">{item.label}</p>
+                <p className={`mt-1 text-sm font-bold ${item.cls}`}>
+                  {formatMoney(
+                    item.val,
+                    currencyRate,
+                    currencySymbol,
+                    displayCurrency
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Histogram Distribution Chart */}
+          <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-4">
+            <div className="flex h-36 items-end gap-2">
+              {quant.monteCarlo.buckets.map((bucket, idx) => {
+                const heightPct = Math.max(6, (bucket.pct / maxBucketPct) * 100);
+                return (
+                  <div
+                    key={idx}
+                    className="group flex flex-1 flex-col items-center justify-end gap-1.5"
+                    title={`${formatMoney(
+                      bucket.minPrice,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )} – ${formatMoney(
+                      bucket.maxPrice,
+                      currencyRate,
+                      currencySymbol,
+                      displayCurrency
+                    )}: ${bucket.pct.toFixed(1)}% of paths`}
+                  >
+                    <span className="text-[10px] text-slate-400 opacity-0 transition group-hover:opacity-100">
+                      {bucket.pct.toFixed(0)}%
+                    </span>
+                    <div
+                      className={`w-full rounded-t transition-all ${
+                        bucket.isAboveSpot
+                          ? "bg-gradient-to-t from-cyan-500/70 to-emerald-400"
+                          : "bg-gradient-to-t from-rose-600/70 to-amber-400"
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                    <span className="text-[10px] text-slate-400">
+                      {bucket.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-center text-[11px] text-slate-500">
+              12-Month Terminal Price Distribution ({displayCurrency}) · Warm
+              bars below spot · Cyan/Emerald bars above spot
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
