@@ -1325,6 +1325,9 @@ export default function Home() {
               <StockChart
                 key={selectedSymbol}
                 symbol={selectedSymbol}
+                displayCurrency={displayCurrency}
+                currencyRate={displayRate}
+                currencySymbol={displaySymbol}
               />
             </div>
           </section>
@@ -1554,6 +1557,9 @@ export default function Home() {
             <StockChart
               key={selectedCryptoSymbol}
               symbol={selectedCryptoSymbol}
+              displayCurrency={displayCurrency}
+              currencyRate={displayRate}
+              currencySymbol={displaySymbol}
             />
           </div>
         </section>
@@ -1761,6 +1767,9 @@ export default function Home() {
             <StockChart
               key={selectedMetalSymbol}
               symbol={selectedMetalSymbol}
+              displayCurrency={displayCurrency}
+              currencyRate={displayRate}
+              currencySymbol={displaySymbol}
             />
           </div>
         </section>
@@ -1946,6 +1955,9 @@ export default function Home() {
             <StockChart
               key={selectedEnergySymbol}
               symbol={selectedEnergySymbol}
+              displayCurrency={displayCurrency}
+              currencyRate={displayRate}
+              currencySymbol={displaySymbol}
             />
           </div>
         </section>
@@ -2282,6 +2294,7 @@ export default function Home() {
             <StockChart
               key={selectedForexSymbol}
               symbol={selectedForexSymbol}
+              convertible={false}
             />
           </div>
         </section>
