@@ -317,22 +317,24 @@ async function fetchYahooPerformance(
 
 async function getChartPerformance(
   symbol: string,
-  yahooSymbol: string
+  yahooSymbol: string,
+  preferYahoo = false
 ): Promise<ChartPerformance | null> {
-  const cached = perfCache.get(symbol);
+  const perfKey = preferYahoo ? `${symbol}|yahoo` : symbol;
+  const cached = perfCache.get(perfKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
 
-  if (pendingPerf.has(symbol)) {
-    return (await pendingPerf.get(symbol)) ?? null;
+  if (pendingPerf.has(perfKey)) {
+    return (await pendingPerf.get(perfKey)) ?? null;
   }
 
   const job = (async (): Promise<ChartPerformance | null> => {
     const token = ANGEL_NSE_TOKENS[yahooSymbol];
     let angelPerf: ChartPerformance | null = null;
 
-    if (token && isAngelOneConfigured()) {
+    if (!preferYahoo && token && isAngelOneConfigured()) {
       const quotes = await fetchAngelOneNseQuotes([token]);
       const q = quotes.get(token);
       if (q) {
@@ -366,35 +368,37 @@ async function getChartPerformance(
       return angelPerf;
     }
 
-    // Foreign markets take reference from TradingView first
-    const tvQuotes = await fetchTradingViewQuotes([symbol]);
-    const tv = tvQuotes.get(symbol);
-    if (tv) {
-      const typicalAvg =
-        tv.low !== null && tv.high !== null
-          ? (tv.low + tv.high + tv.close) / 3
-          : null;
-      return {
-        currentPrice: tv.close,
-        todayLow: tv.low,
-        todayHigh: tv.high,
-        week52Low: tv.week52Low,
-        week52High: tv.week52High,
-        open: tv.open,
-        prevClose: tv.prevClose,
-        volume: tv.volume,
-        lowerCircuit: null,
-        upperCircuit: null,
-        vwap: tv.vwap ?? typicalAvg,
-        vwapIsOfficial: tv.vwap !== null && tv.vwap > 0,
-        source: "TradingView",
-      };
+    if (!preferYahoo) {
+      // External summary fallback uses TradingView scanner if explicitly requested
+      const tvQuotes = await fetchTradingViewQuotes([symbol]);
+      const tv = tvQuotes.get(symbol);
+      if (tv) {
+        const typicalAvg =
+          tv.low !== null && tv.high !== null
+            ? (tv.low + tv.high + tv.close) / 3
+            : null;
+        return {
+          currentPrice: tv.close,
+          todayLow: tv.low,
+          todayHigh: tv.high,
+          week52Low: tv.week52Low,
+          week52High: tv.week52High,
+          open: tv.open,
+          prevClose: tv.prevClose,
+          volume: tv.volume,
+          lowerCircuit: null,
+          upperCircuit: null,
+          vwap: tv.vwap ?? typicalAvg,
+          vwapIsOfficial: tv.vwap !== null && tv.vwap > 0,
+          source: "TradingView",
+        };
+      }
     }
 
     return fetchYahooPerformance(yahooSymbol);
   })();
 
-  pendingPerf.set(symbol, job);
+  pendingPerf.set(perfKey, job);
   try {
     const perf = await job;
     if (perf) {
@@ -402,14 +406,14 @@ async function getChartPerformance(
         const oldest = perfCache.keys().next().value;
         if (oldest) perfCache.delete(oldest);
       }
-      perfCache.set(symbol, {
+      perfCache.set(perfKey, {
         data: perf,
         expiresAt: Date.now() + PERF_CACHE_DURATION,
       });
     }
     return perf;
   } finally {
-    pendingPerf.delete(symbol);
+    pendingPerf.delete(perfKey);
   }
 }
 
@@ -422,6 +426,7 @@ export async function GET(request: Request) {
     const rawInterval = (searchParams.get("interval") || "1d").toLowerCase();
     const interval = VALID_INTERVALS.has(rawInterval) ? rawInterval : "1d";
     const statsOnly = searchParams.get("statsOnly") === "1";
+    const preferYahoo = searchParams.get("preferYahoo") === "1";
 
     if (!/^[A-Z0-9._:&!-]{1,30}$/.test(symbol)) {
       return NextResponse.json(
@@ -433,7 +438,11 @@ export async function GET(request: Request) {
     const yahooSymbol = resolveYahooSymbol(symbol);
 
     if (statsOnly) {
-      const performance = await getChartPerformance(symbol, yahooSymbol);
+      const performance = await getChartPerformance(
+        symbol,
+        yahooSymbol,
+        preferYahoo
+      );
       return NextResponse.json({
         symbol,
         yahooSymbol,
@@ -446,9 +455,11 @@ export async function GET(request: Request) {
     const cached = cache.get(cacheKey);
 
     if (cached && cached.expiresAt > Date.now()) {
-      const performance =
-        cached.data.performance ??
-        (await getChartPerformance(symbol, yahooSymbol));
+      const performance = await getChartPerformance(
+        symbol,
+        yahooSymbol,
+        cached.data.source === "Yahoo Finance"
+      );
       return NextResponse.json({ ...cached.data, performance });
     }
 
@@ -480,10 +491,12 @@ export async function GET(request: Request) {
     }
 
     try {
-      const [result, performance] = await Promise.all([
-        requestPromise,
-        getChartPerformance(symbol, yahooSymbol),
-      ]);
+      const result = await requestPromise;
+      const performance = await getChartPerformance(
+        symbol,
+        yahooSymbol,
+        result.source === "Yahoo Finance"
+      );
 
       const enriched: CacheEntry["data"] = {
         ...result,

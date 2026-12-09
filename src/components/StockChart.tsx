@@ -307,8 +307,11 @@ export default function StockChart({
     };
   }, []);
 
-  // Live polling for Performance metrics (and live last-bar tick updates in Candles mode)
+  // Live polling only runs on our own Lightweight Charts (India NSE & Candles view),
+  // never fetching externally under TradingView iframes (TradingView has its own Details panel).
   useEffect(() => {
+    if (effectiveMode !== "converted") return;
+
     let cancelled = false;
     let activeController: AbortController | null = null;
 
@@ -369,18 +372,18 @@ export default function StockChart({
       setLastUpdated(formatLiveTime());
     };
 
-    async function pollPerformance(isInitial: boolean) {
-      if (typeof document !== "undefined" && document.hidden && !isInitial) {
+    async function pollPerformance() {
+      if (typeof document !== "undefined" && document.hidden) {
         return;
       }
       activeController?.abort();
       const controller = new AbortController();
       activeController = controller;
-      if (isInitial) setPerfLoading(true);
 
       try {
+        const preferYahoo = chartSource === "Yahoo Finance" ? "&preferYahoo=1" : "";
         const response = await fetch(
-          `/api/chart?symbol=${encodeURIComponent(symbol)}&statsOnly=1`,
+          `/api/chart?symbol=${encodeURIComponent(symbol)}&statsOnly=1${preferYahoo}`,
           { signal: controller.signal }
         );
         if (!response.ok) return;
@@ -390,15 +393,7 @@ export default function StockChart({
         }
       } catch {
         // Silently ignore abort or transient network error
-      } finally {
-        if (!cancelled && isInitial) {
-          setPerfLoading(false);
-        }
       }
-    }
-
-    if (effectiveMode === "tradingview") {
-      void pollPerformance(true);
     }
 
     const pollMs = symbol.toUpperCase().startsWith("NSE:")
@@ -408,7 +403,7 @@ export default function StockChart({
       : 6000;
 
     const timer = window.setInterval(() => {
-      void pollPerformance(false);
+      void pollPerformance();
     }, pollMs);
 
     return () => {
@@ -419,7 +414,7 @@ export default function StockChart({
         clearTimeout(tickTimerRef.current);
       }
     };
-  }, [symbol, effectiveMode, chartStyle, currencyRate]);
+  }, [symbol, effectiveMode, chartStyle, currencyRate, chartSource]);
 
   // Fetch OHLC candles when in Converted / Candles mode
   useEffect(() => {
@@ -1025,7 +1020,10 @@ export default function StockChart({
       </div>
 
       {effectiveMode === "tradingview" && !hideTradingView ? (
-        <div key="tradingview-panel" className="w-full overflow-hidden">
+        <div
+          key="tradingview-panel"
+          className="w-full overflow-hidden rounded-b-xl"
+        >
           <iframe
             key={symbol}
             src={tradingViewSrc}
@@ -1074,20 +1072,23 @@ export default function StockChart({
         </div>
       )}
 
-      {/* Performance Summary Panel (matches Groww Performance layout across all charts) */}
-      <ChartPerformancePanel
-        symbol={symbol}
-        performance={performance}
-        loading={perfLoading}
-        tickDirection={tickDirection}
-        lastUpdated={lastUpdated}
-        currencyRate={currencyRate}
-        currencySymbol={currencySymbol}
-        displayCurrency={displayCurrency}
-        convertible={convertible}
-        infoOpen={perfInfoOpen}
-        onToggleInfo={() => setPerfInfoOpen((prev) => !prev)}
-      />
+      {/* Performance Summary Panel only renders on our own charts (India NSE & Candles view)
+          so the numbers below always match the chart candles above 100% */}
+      {effectiveMode === "converted" && (
+        <ChartPerformancePanel
+          symbol={symbol}
+          performance={performance}
+          loading={perfLoading}
+          tickDirection={tickDirection}
+          lastUpdated={lastUpdated}
+          currencyRate={currencyRate}
+          currencySymbol={currencySymbol}
+          displayCurrency={displayCurrency}
+          convertible={convertible}
+          infoOpen={perfInfoOpen}
+          onToggleInfo={() => setPerfInfoOpen((prev) => !prev)}
+        />
+      )}
     </div>
   );
 }
