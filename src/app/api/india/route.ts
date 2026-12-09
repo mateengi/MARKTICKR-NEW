@@ -1,6 +1,7 @@
 import {
   ANGEL_NSE_TOKENS,
   fetchAngelOneNseQuotes,
+  getLastAngelStatus,
   isAngelOneConfigured,
 } from "@/lib/angelOne";
 import { getYahooAuth } from "@/lib/quantModel";
@@ -57,6 +58,7 @@ type IndiaMarketPayload = {
   updatedAt: string;
   marketState: string;
   provider: "angel_one" | "yahoo";
+  angelStatus: string;
   source: string;
   marketLensPortal: string;
 };
@@ -432,6 +434,7 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
     updatedAt: new Date().toISOString(),
     marketState: overallState,
     provider: usingAngel ? "angel_one" : "yahoo",
+    angelStatus: getLastAngelStatus(),
     source: usingAngel
       ? "Angel One SmartAPI (Live NSE Exchange Feed) + Market Lens"
       : "NSE India Live Feed (Yahoo Finance Batch + Market Lens)",

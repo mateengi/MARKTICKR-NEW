@@ -83,6 +83,11 @@ function generateTotp(secretBase32: string): string {
 }
 
 let cachedJwt: { token: string; expiresAt: number } | null = null;
+let lastAngelStatus = "not_checked";
+
+export function getLastAngelStatus(): string {
+  return isAngelOneConfigured() ? lastAngelStatus : "not_configured";
+}
 
 export function isAngelOneConfigured(): boolean {
   const apiKey = process.env.ANGEL_API_KEY?.trim();
@@ -145,10 +150,14 @@ async function getAngelJwtToken(forceRefresh = false): Promise<string | null> {
       }
     );
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      lastAngelStatus = `login_http_${res.status}`;
+      return null;
+    }
     const json = await res.json();
     const jwt = json?.data?.jwtToken;
     if (!json?.status || typeof jwt !== "string" || !jwt) {
+      lastAngelStatus = `login_err_${json?.errorcode || json?.message || "unknown"}`;
       return null;
     }
 
@@ -157,7 +166,8 @@ async function getAngelJwtToken(forceRefresh = false): Promise<string | null> {
       expiresAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
     };
     return jwt;
-  } catch {
+  } catch (err) {
+    lastAngelStatus = `login_exc_${err instanceof Error ? err.name : "err"}`;
     return null;
   }
 }
@@ -206,19 +216,30 @@ export async function fetchAngelOneNseQuotes(
       res = await callQuoteEndpoint(jwt);
     }
 
-    if (!res.ok) return result;
+    if (!res.ok) {
+      lastAngelStatus = `quote_http_${res.status}`;
+      return result;
+    }
     const json = await res.json();
     if (!json?.status && (json?.errorcode === "AB1010" || json?.errorcode === "AG8001")) {
       jwt = await getAngelJwtToken(true);
       if (!jwt) return result;
       res = await callQuoteEndpoint(jwt);
-      if (!res.ok) return result;
+      if (!res.ok) {
+        lastAngelStatus = `quote_retry_http_${res.status}`;
+        return result;
+      }
     }
 
     const finalJson = res.bodyUsed ? json : await res.json();
     const fetched: unknown[] = Array.isArray(finalJson?.data?.fetched)
       ? finalJson.data.fetched
       : [];
+    if (fetched.length > 0) {
+      lastAngelStatus = "ok";
+    } else {
+      lastAngelStatus = `quote_empty_${finalJson?.errorcode || finalJson?.message || "0"}`;
+    }
 
     for (const raw of fetched) {
       if (!raw || typeof raw !== "object") continue;
