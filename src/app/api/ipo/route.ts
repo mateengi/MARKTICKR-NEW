@@ -4,6 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CACHE_DURATION = 5 * 60 * 1000; // 5m live IPO calendar cache
+const DETAIL_CACHE_DURATION = 10 * 60 * 1000; // 10m cached full IPO details
 
 export type IndianIpoStatus =
   | "open"
@@ -16,6 +17,31 @@ export type IpoSubscriptionRow = {
   category: string;
   label: string;
   rate: number;
+};
+
+export type IpoFinancialMetric = {
+  title: string;
+  yearly: Array<{ year: string; value: number }>;
+};
+
+export type IndianIpoDetail = {
+  searchId: string;
+  issueSizeCr: number | null;
+  sector: string | null;
+  registrar: string | null;
+  rtaLink: string | null;
+  isAllotmentAnnounced: boolean;
+  faceValue: number | null;
+  issueType: string | null;
+  yearFounded: string | null;
+  managingDirector: string | null;
+  aboutCompany: string | null;
+  documentUrl: string | null;
+  totalSubscriptionRate: number | null;
+  subscriptionBreakdown: IpoSubscriptionRow[];
+  financials: IpoFinancialMetric[];
+  pros: string[];
+  cons: string[];
 };
 
 export type IndianIpoItem = {
@@ -55,6 +81,10 @@ export type IndianIpoPayload = {
 
 let cachedPayload: { data: IndianIpoPayload; expiresAt: number } | null = null;
 let pendingFetch: Promise<IndianIpoPayload> | null = null;
+const detailCache = new Map<
+  string,
+  { data: IndianIpoDetail; expiresAt: number }
+>();
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -142,15 +172,17 @@ function mapRawIpo(
   };
 }
 
-async function fetchIpoDetail(searchId: string): Promise<{
-  issueSizeCr: number | null;
-  sector: string | null;
-  registrar: string | null;
-  documentUrl: string | null;
-  totalSubscriptionRate: number | null;
-  subscriptionBreakdown: IpoSubscriptionRow[];
-} | null> {
+async function fetchIpoDetail(
+  searchId: string,
+  forceRefresh = false
+): Promise<IndianIpoDetail | null> {
   if (!/^[a-z0-9-]+$/i.test(searchId)) return null;
+
+  const existing = detailCache.get(searchId);
+  if (!forceRefresh && existing && Date.now() < existing.expiresAt) {
+    return existing.data;
+  }
+
   try {
     const res = await fetch(`https://groww.in/ipo/${encodeURIComponent(searchId)}`, {
       headers: {
@@ -204,7 +236,51 @@ async function fetchIpoDetail(searchId: string): Promise<{
       }
     }
 
-    return {
+    const rawFinancials: unknown[] = Array.isArray(ipoData.financials)
+      ? ipoData.financials
+      : [];
+    const financials: IpoFinancialMetric[] = [];
+    for (const rawFin of rawFinancials) {
+      if (!rawFin || typeof rawFin !== "object") continue;
+      const f = rawFin as Record<string, unknown>;
+      const title = typeof f.title === "string" ? f.title.trim() : "";
+      const yearlyObj =
+        f.yearly && typeof f.yearly === "object"
+          ? (f.yearly as Record<string, unknown>)
+          : null;
+      if (!title || !yearlyObj) continue;
+
+      const yearly = Object.entries(yearlyObj)
+        .map(([yr, val]) => {
+          const num = toNum(val);
+          return num !== null ? { year: yr, value: num } : null;
+        })
+        .filter((x): x is { year: string; value: number } => x !== null)
+        .sort((a, b) => a.year.localeCompare(b.year));
+
+      if (yearly.length > 0) {
+        financials.push({ title, yearly });
+      }
+    }
+
+    const aboutObj =
+      ipoData.aboutCompany && typeof ipoData.aboutCompany === "object"
+        ? (ipoData.aboutCompany as Record<string, unknown>)
+        : null;
+
+    const pros = Array.isArray(ipoData.pros)
+      ? ipoData.pros
+          .filter((x: unknown): x is string => typeof x === "string" && x.trim().length > 0)
+          .slice(0, 6)
+      : [];
+    const cons = Array.isArray(ipoData.cons)
+      ? ipoData.cons
+          .filter((x: unknown): x is string => typeof x === "string" && x.trim().length > 0)
+          .slice(0, 6)
+      : [];
+
+    const detail: IndianIpoDetail = {
+      searchId,
       issueSizeCr,
       sector:
         typeof ipoData.sector === "string" && ipoData.sector.trim()
@@ -214,10 +290,41 @@ async function fetchIpoDetail(searchId: string): Promise<{
         typeof ipoData.registrar === "string" && ipoData.registrar.trim()
           ? ipoData.registrar.trim()
           : null,
+      rtaLink: toSafeUrl(ipoData.rtaLink),
+      isAllotmentAnnounced: Boolean(ipoData.isAllotmentAnnounced),
+      faceValue: toNum(ipoData.faceValue),
+      issueType:
+        typeof ipoData.issueType === "string" ? ipoData.issueType.trim() : null,
+      yearFounded:
+        aboutObj && typeof aboutObj.yearFounded === "string"
+          ? aboutObj.yearFounded.trim()
+          : null,
+      managingDirector:
+        aboutObj && typeof aboutObj.managingDirector === "string"
+          ? aboutObj.managingDirector.trim()
+          : null,
+      aboutCompany:
+        aboutObj && typeof aboutObj.aboutCompany === "string"
+          ? aboutObj.aboutCompany.trim()
+          : null,
       documentUrl: toSafeUrl(ipoData.documentUrl),
       totalSubscriptionRate: totalRate,
       subscriptionBreakdown: breakdown,
+      financials,
+      pros,
+      cons,
     };
+
+    if (detailCache.size >= 150) {
+      const oldest = detailCache.keys().next().value;
+      if (oldest) detailCache.delete(oldest);
+    }
+    detailCache.set(searchId, {
+      data: detail,
+      expiresAt: Date.now() + DETAIL_CACHE_DURATION,
+    });
+
+    return detail;
   } catch {
     return null;
   }
@@ -312,7 +419,19 @@ async function fetchIndianIpos(): Promise<IndianIpoPayload> {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    const slug = (searchParams.get("slug") || "").trim();
     const forceRefresh = searchParams.get("refresh") === "1";
+
+    if (slug) {
+      const detail = await fetchIpoDetail(slug, forceRefresh);
+      if (!detail) {
+        return NextResponse.json(
+          { error: "Unable to load detailed IPO prospectus & financials." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ detail });
+    }
 
     if (!forceRefresh && cachedPayload && Date.now() < cachedPayload.expiresAt) {
       return NextResponse.json(cachedPayload.data);
