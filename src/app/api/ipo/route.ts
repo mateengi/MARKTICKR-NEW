@@ -12,8 +12,15 @@ export type IndianIpoStatus =
   | "closed"
   | "listed";
 
+export type IpoSubscriptionRow = {
+  category: string;
+  label: string;
+  rate: number;
+};
+
 export type IndianIpoItem = {
   id: string;
+  searchId: string;
   symbol: string;
   name: string;
   status: IndianIpoStatus;
@@ -24,7 +31,11 @@ export type IndianIpoItem = {
   maxPrice: number | null;
   lotSize: number | null;
   minInvestmentInr: number | null;
+  issueSizeCr: number | null;
+  sector: string | null;
+  registrar: string | null;
   totalSubscriptionRate: number | null;
+  subscriptionBreakdown: IpoSubscriptionRow[];
   biddingStartDate: string | null;
   biddingEndDate: string | null;
   allotmentDate: string | null;
@@ -99,6 +110,7 @@ function mapRawIpo(
 
   return {
     id: `${status}:${searchId}`,
+    searchId,
     symbol: symbol || name.slice(0, 12).toUpperCase(),
     name,
     status,
@@ -110,7 +122,11 @@ function mapRawIpo(
     maxPrice,
     lotSize,
     minInvestmentInr,
+    issueSizeCr: null,
+    sector: null,
+    registrar: null,
     totalSubscriptionRate: toNum(item.totalSubscriptionRate),
+    subscriptionBreakdown: [],
     biddingStartDate:
       typeof item.biddingStartDate === "string" ? item.biddingStartDate : null,
     biddingEndDate:
@@ -124,6 +140,113 @@ function mapRawIpo(
     listingGainsPct: toNum(item.listingGains),
     documentUrl: toSafeUrl(item.documentUrl),
   };
+}
+
+async function fetchIpoDetail(searchId: string): Promise<{
+  issueSizeCr: number | null;
+  sector: string | null;
+  registrar: string | null;
+  documentUrl: string | null;
+  totalSubscriptionRate: number | null;
+  subscriptionBreakdown: IpoSubscriptionRow[];
+} | null> {
+  if (!/^[a-z0-9-]+$/i.test(searchId)) return null;
+  try {
+    const res = await fetch(`https://groww.in/ipo/${encodeURIComponent(searchId)}`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
+        Accept: "text/html",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!res.ok) return null;
+
+    const html = await res.text();
+    const match = html.match(
+      /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/
+    );
+    if (!match?.[1]) return null;
+
+    const parsed = JSON.parse(match[1]);
+    const ipoData = parsed?.props?.pageProps?.ipoData;
+    if (!ipoData || typeof ipoData !== "object") return null;
+
+    const rawIssueSize = toNum(ipoData.issueSize);
+    const issueSizeCr =
+      rawIssueSize !== null && rawIssueSize > 0
+        ? Number((rawIssueSize / 1e7).toFixed(2))
+        : null;
+
+    const rawRates: unknown[] = Array.isArray(ipoData.subscriptionRates)
+      ? ipoData.subscriptionRates
+      : [];
+    const breakdown: IpoSubscriptionRow[] = [];
+    let totalRate: number | null = null;
+
+    for (const r of rawRates) {
+      if (!r || typeof r !== "object") continue;
+      const row = r as Record<string, unknown>;
+      const cat =
+        typeof row.category === "string" ? row.category.toUpperCase() : "";
+      const rate = toNum(row.subscriptionRate);
+      if (!cat || rate === null) continue;
+
+      if (cat === "TOTAL") {
+        totalRate = rate;
+        continue;
+      }
+
+      if (cat === "QIB" || cat === "NII" || cat === "RETAIL") {
+        const label =
+          cat === "QIB" ? "QIB" : cat === "NII" ? "NII" : "Retail";
+        breakdown.push({ category: cat, label, rate });
+      }
+    }
+
+    return {
+      issueSizeCr,
+      sector:
+        typeof ipoData.sector === "string" && ipoData.sector.trim()
+          ? ipoData.sector.trim()
+          : null,
+      registrar:
+        typeof ipoData.registrar === "string" && ipoData.registrar.trim()
+          ? ipoData.registrar.trim()
+          : null,
+      documentUrl: toSafeUrl(ipoData.documentUrl),
+      totalSubscriptionRate: totalRate,
+      subscriptionBreakdown: breakdown,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function enrichIpoSubscriptions(ipos: IndianIpoItem[]) {
+  const targets = ipos.filter(
+    (item) => item.status === "open" || item.status === "closed"
+  );
+  // Fetch in bounded batches of 8 for Open & Closed IPOs
+  for (let i = 0; i < targets.length; i += 8) {
+    const chunk = targets.slice(i, i + 8);
+    await Promise.all(
+      chunk.map(async (ipo) => {
+        const detail = await fetchIpoDetail(ipo.searchId);
+        if (!detail) return;
+        ipo.issueSizeCr = detail.issueSizeCr ?? ipo.issueSizeCr;
+        ipo.sector = detail.sector ?? ipo.sector;
+        ipo.registrar = detail.registrar ?? ipo.registrar;
+        ipo.documentUrl = ipo.documentUrl ?? detail.documentUrl;
+        if (detail.totalSubscriptionRate !== null) {
+          ipo.totalSubscriptionRate = detail.totalSubscriptionRate;
+        }
+        if (detail.subscriptionBreakdown.length > 0) {
+          ipo.subscriptionBreakdown = detail.subscriptionBreakdown;
+        }
+      })
+    );
+  }
 }
 
 async function fetchIndianIpos(): Promise<IndianIpoPayload> {
@@ -175,6 +298,8 @@ async function fetchIndianIpos(): Promise<IndianIpoPayload> {
       }
     }
   }
+
+  await enrichIpoSubscriptions(ipos);
 
   return {
     ipos,

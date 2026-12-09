@@ -431,18 +431,59 @@ export default function IndianIpoSection({
                         {formatShortDate(ipo.allotmentDate || ipo.listingDate)}
                       </span>
                     </div>
+
+                    {ipo.issueSizeCr !== null && (
+                      <div className="col-span-2 flex items-center justify-between border-t border-slate-800/80 pt-1.5 text-[11px]">
+                        <span className="text-slate-400">Issue Size</span>
+                        <span className="font-semibold text-slate-200">
+                          ₹{ipo.issueSizeCr.toLocaleString("en-IN")} Cr
+                          {ipo.sector ? ` · ${ipo.sector}` : ""}
+                        </span>
+                      </div>
+                    )}
                   </div>
+
+                  {/* Category-wise Subscription Breakdown (QIB / NII / Retail) */}
+                  {ipo.subscriptionBreakdown.length > 0 && (
+                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2 text-center">
+                      {ipo.subscriptionBreakdown.map((row) => (
+                        <div key={row.category}>
+                          <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                            {row.label}
+                          </span>
+                          <span className="mt-0.5 block text-xs font-bold tabular-nums text-emerald-300">
+                            {row.rate.toFixed(2)}x
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Card Actions: Ask AI + RHP PDF */}
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const subBreakdownText =
+                        ipo.subscriptionBreakdown.length > 0
+                          ? ` (${ipo.subscriptionBreakdown
+                              .map((r) => `${r.label} ${r.rate.toFixed(2)}x`)
+                              .join(", ")})`
+                          : "";
+                      const issueSizeText =
+                        ipo.issueSizeCr !== null
+                          ? `, issue size ₹${ipo.issueSizeCr} Cr`
+                          : "";
+                      const sectorText = ipo.sector
+                        ? `, sector ${ipo.sector}`
+                        : "";
                       onAskAi(
-                        `Analyze Indian ${ipo.isSme ? "SME" : "Mainboard"} IPO ${ipo.name} (${ipo.symbol}), status ${ipo.status}, price band ${priceBandText}, lot size ${ipo.lotSize ?? "TBA"}, subscription ${subRate !== null ? `${subRate}x` : "N/A"}. Evaluate valuation, demand, listing gain potential, and risks in plain language.`
-                      )
-                    }
+                        `Analyze Indian ${ipo.isSme ? "SME" : "Mainboard"} IPO ${ipo.name} (${ipo.symbol}), status ${ipo.status}, price band ${priceBandText}, lot size ${ipo.lotSize ?? "TBA"}${issueSizeText}${sectorText}, total subscription ${
+                          subRate !== null ? `${subRate.toFixed(2)}x` : "N/A"
+                        }${subBreakdownText}. Evaluate demand strength, valuation, listing gain outlook, and RHP risks in plain language.`
+                      );
+                    }}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-blue-500/40 bg-[var(--mtk-control)] px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:border-blue-400"
                   >
                     <GeminiSparkle className="h-3 w-3" />
