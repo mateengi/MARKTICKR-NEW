@@ -1,9 +1,10 @@
+import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_DURATION = 5 * 60 * 1000;
+const CACHE_DURATION = 30 * 1000;
 
 export type CommodityTheme =
   | "gold"
@@ -119,8 +120,12 @@ const COMMODITIES: CommoditySpec[] = [
 ];
 
 let cachedCommodities: CommodityAsset[] | null = null;
+let cachedSource = "TradingView";
 let lastUpdated = 0;
-let pendingRequest: Promise<CommodityAsset[]> | null = null;
+let pendingRequest: Promise<{
+  commodities: CommodityAsset[];
+  source: string;
+}> | null = null;
 
 async function fetchCommodityQuote(
   spec: CommoditySpec
@@ -176,8 +181,41 @@ async function fetchCommodityQuote(
   }
 }
 
-async function fetchCommodities(): Promise<CommodityAsset[]> {
-  return Promise.all(COMMODITIES.map((spec) => fetchCommodityQuote(spec)));
+async function fetchCommodities(): Promise<{
+  commodities: CommodityAsset[];
+  source: string;
+}> {
+  const tvMap = await fetchTradingViewQuotes(
+    COMMODITIES.map((spec) => spec.chartSymbol)
+  );
+  let tvHits = 0;
+
+  const commodities = await Promise.all(
+    COMMODITIES.map(async (spec): Promise<CommodityAsset> => {
+      const tv = tvMap.get(spec.chartSymbol);
+      if (tv) {
+        tvHits++;
+        return {
+          ...spec,
+          price: String(tv.close),
+          change: String(tv.change),
+          percent_change: String(tv.percentChange),
+          currency: tv.currency || "USD",
+        };
+      }
+      return fetchCommodityQuote(spec);
+    })
+  );
+
+  return {
+    commodities,
+    source:
+      tvHits === COMMODITIES.length
+        ? "TradingView"
+        : tvHits > 0
+          ? "TradingView / Yahoo Fallback"
+          : "Yahoo Finance",
+  };
 }
 
 export async function GET() {
@@ -188,7 +226,7 @@ export async function GET() {
       return NextResponse.json({
         commodities: cachedCommodities,
         cached: true,
-        source: "Yahoo Finance",
+        source: cachedSource,
       });
     }
 
@@ -197,18 +235,19 @@ export async function GET() {
     }
 
     try {
-      const commodities = await pendingRequest;
+      const { commodities, source } = await pendingRequest;
       const successful = commodities.filter((item) => !item.error);
 
       if (successful.length > 0) {
         cachedCommodities = commodities;
+        cachedSource = source;
         lastUpdated = Date.now();
       }
 
       return NextResponse.json({
         commodities,
         cached: false,
-        source: "Yahoo Finance",
+        source,
       });
     } finally {
       pendingRequest = null;
@@ -221,7 +260,7 @@ export async function GET() {
         commodities: cachedCommodities,
         cached: true,
         stale: true,
-        source: "Yahoo Finance",
+        source: cachedSource,
       });
     }
 

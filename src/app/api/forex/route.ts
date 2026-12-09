@@ -1,9 +1,10 @@
+import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_DURATION = 5 * 60 * 1000;
+const CACHE_DURATION = 30 * 1000;
 
 export type ForexPair = {
   symbol: string;
@@ -120,6 +121,7 @@ const FOREX_PAIRS: ForexSpec[] = [
 type CachedForex = {
   pairs: ForexPair[];
   usdRates: Record<string, number>;
+  source: string;
 };
 
 let cachedForex: CachedForex | null = null;
@@ -195,13 +197,36 @@ function buildUsdRates(pairs: ForexPair[]): Record<string, number> {
 }
 
 async function fetchForex(): Promise<CachedForex> {
+  const tvMap = await fetchTradingViewQuotes(
+    FOREX_PAIRS.map((spec) => spec.chartSymbol)
+  );
+  let tvHits = 0;
+
   const pairs = await Promise.all(
-    FOREX_PAIRS.map((spec) => fetchForexPair(spec))
+    FOREX_PAIRS.map(async (spec): Promise<ForexPair> => {
+      const tv = tvMap.get(spec.chartSymbol);
+      if (tv) {
+        tvHits++;
+        return {
+          ...spec,
+          price: String(tv.close),
+          change: String(tv.change),
+          percent_change: String(tv.percentChange),
+        };
+      }
+      return fetchForexPair(spec);
+    })
   );
 
   return {
     pairs,
     usdRates: buildUsdRates(pairs),
+    source:
+      tvHits === FOREX_PAIRS.length
+        ? "TradingView"
+        : tvHits > 0
+          ? "TradingView / Yahoo Fallback"
+          : "Yahoo Finance",
   };
 }
 
@@ -214,7 +239,7 @@ export async function GET() {
         pairs: cachedForex.pairs,
         usdRates: cachedForex.usdRates,
         cached: true,
-        source: "Yahoo Finance",
+        source: cachedForex.source,
       });
     }
 
@@ -235,7 +260,7 @@ export async function GET() {
         pairs: result.pairs,
         usdRates: result.usdRates,
         cached: false,
-        source: "Yahoo Finance",
+        source: result.source,
       });
     } finally {
       pendingRequest = null;
@@ -249,7 +274,7 @@ export async function GET() {
         usdRates: cachedForex.usdRates,
         cached: true,
         stale: true,
-        source: "Yahoo Finance",
+        source: cachedForex.source,
       });
     }
 

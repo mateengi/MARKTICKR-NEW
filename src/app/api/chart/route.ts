@@ -4,6 +4,7 @@ import {
   fetchAngelOneNseQuotes,
   isAngelOneConfigured,
 } from "@/lib/angelOne";
+import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -82,9 +83,13 @@ const SYMBOL_MAP: Record<string, string> = {
   "TVC:PLATINUM": "PL=F",
   "TVC:PALLADIUM": "PA=F",
   "CAPITALCOM:ALUMINUM": "ALI=F",
+  "COMEX:ALI1!": "ALI=F",
   "TVC:USOIL": "CL=F",
+  "FX:USOIL": "CL=F",
   "TVC:UKOIL": "BZ=F",
+  "FX:UKOIL": "BZ=F",
   "OANDA:NATGASUSD": "NG=F",
+  "COINBASE:TONUSD": "TON11419-USD",
   "NSE:NIFTY": "^NSEI",
   "NSE:NIFTY50": "^NSEI",
   "NSE:BANKNIFTY": "^NSEBANK",
@@ -350,7 +355,7 @@ async function getChartPerformance(
     }
 
     if (angelPerf) {
-      // Fill missing 52W range or typ. average (e.g. NSE indices) via Yahoo meta
+      // Fill missing 52W range (e.g. NSE indices) via Yahoo meta
       if (angelPerf.week52Low === null || angelPerf.week52High === null) {
         const yahooMeta = await fetchYahooPerformance(yahooSymbol);
         if (yahooMeta) {
@@ -359,6 +364,31 @@ async function getChartPerformance(
         }
       }
       return angelPerf;
+    }
+
+    // Foreign markets take reference from TradingView first
+    const tvQuotes = await fetchTradingViewQuotes([symbol]);
+    const tv = tvQuotes.get(symbol);
+    if (tv) {
+      const typicalAvg =
+        tv.low !== null && tv.high !== null
+          ? (tv.low + tv.high + tv.close) / 3
+          : null;
+      return {
+        currentPrice: tv.close,
+        todayLow: tv.low,
+        todayHigh: tv.high,
+        week52Low: tv.week52Low,
+        week52High: tv.week52High,
+        open: tv.open,
+        prevClose: tv.prevClose,
+        volume: tv.volume,
+        lowerCircuit: null,
+        upperCircuit: null,
+        vwap: tv.vwap ?? typicalAvg,
+        vwapIsOfficial: tv.vwap !== null && tv.vwap > 0,
+        source: "TradingView",
+      };
     }
 
     return fetchYahooPerformance(yahooSymbol);
@@ -393,7 +423,7 @@ export async function GET(request: Request) {
     const interval = VALID_INTERVALS.has(rawInterval) ? rawInterval : "1d";
     const statsOnly = searchParams.get("statsOnly") === "1";
 
-    if (!/^[A-Z0-9._:&-]{1,30}$/.test(symbol)) {
+    if (!/^[A-Z0-9._:&!-]{1,30}$/.test(symbol)) {
       return NextResponse.json(
         { error: "Invalid chart symbol." },
         { status: 400 }

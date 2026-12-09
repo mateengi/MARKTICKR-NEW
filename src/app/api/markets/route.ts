@@ -1,10 +1,11 @@
 
+import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_DURATION = 5 * 60 * 1000;
+const CACHE_DURATION = 30 * 1000;
 const CHUNK_SIZE = 4;
 
 type Stock = {
@@ -40,6 +41,24 @@ const SYMBOLS = [
   "WMT",
   "COIN",
 ];
+
+const TV_TICKER_BY_SYMBOL: Record<string, string> = {
+  AAPL: "NASDAQ:AAPL",
+  MSFT: "NASDAQ:MSFT",
+  NVDA: "NASDAQ:NVDA",
+  AMZN: "NASDAQ:AMZN",
+  TSLA: "NASDAQ:TSLA",
+  META: "NASDAQ:META",
+  GOOGL: "NASDAQ:GOOGL",
+  AMD: "NASDAQ:AMD",
+  NFLX: "NASDAQ:NFLX",
+  AVGO: "NASDAQ:AVGO",
+  PLTR: "NASDAQ:PLTR",
+  "BRK.B": "NYSE:BRK.B",
+  JPM: "NYSE:JPM",
+  WMT: "NASDAQ:WMT",
+  COIN: "NASDAQ:COIN",
+};
 
 const symbolCache = new Map<string, CachedStockEntry>();
 let pendingRequest: Promise<Stock[]> | null = null;
@@ -174,20 +193,49 @@ async function fetchMarkets(): Promise<Stock[]> {
     return !cached || cached.expiresAt <= now;
   });
 
-  // Fetch in small batches so cached quotes aren't refetched and burst concurrency stays bounded.
-  for (let i = 0; i < staleOrMissing.length; i += CHUNK_SIZE) {
-    const chunk = staleOrMissing.slice(i, i + CHUNK_SIZE);
-    const chunkResults = await Promise.all(
-      chunk.map((symbol) => fetchQuoteWithFallback(symbol, apiKey))
+  if (staleOrMissing.length > 0) {
+    const tvTickers = staleOrMissing.map(
+      (s) => TV_TICKER_BY_SYMBOL[s] || `NASDAQ:${s}`
     );
-
+    const tvMap = await fetchTradingViewQuotes(tvTickers);
+    const remaining: string[] = [];
     const fetchedAt = Date.now();
-    for (const stock of chunkResults) {
-      if (!stock.error && stock.price) {
-        symbolCache.set(stock.symbol, {
-          stock,
+
+    for (const symbol of staleOrMissing) {
+      const tvTicker = TV_TICKER_BY_SYMBOL[symbol] || `NASDAQ:${symbol}`;
+      const tv = tvMap.get(tvTicker);
+      if (tv) {
+        symbolCache.set(symbol, {
+          stock: {
+            symbol,
+            name: tv.description || symbol,
+            exchange: tv.exchange || tvTicker.split(":")[0],
+            price: String(tv.close),
+            change: String(tv.change),
+            percent_change: String(tv.percentChange),
+            currency: tv.currency || "USD",
+          },
           expiresAt: fetchedAt + CACHE_DURATION,
         });
+      } else {
+        remaining.push(symbol);
+      }
+    }
+
+    // Fallback only for any symbols not returned by TradingView
+    for (let i = 0; i < remaining.length; i += CHUNK_SIZE) {
+      const chunk = remaining.slice(i, i + CHUNK_SIZE);
+      const chunkResults = await Promise.all(
+        chunk.map((symbol) => fetchQuoteWithFallback(symbol, apiKey))
+      );
+
+      for (const stock of chunkResults) {
+        if (!stock.error && stock.price) {
+          symbolCache.set(stock.symbol, {
+            stock,
+            expiresAt: Date.now() + CACHE_DURATION,
+          });
+        }
       }
     }
   }
