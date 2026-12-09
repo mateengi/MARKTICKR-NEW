@@ -1,7 +1,18 @@
 "use client";
 
-import { CandlestickSeries, createChart } from "lightweight-charts";
-import { useEffect, useRef, useState } from "react";
+import {
+  AreaSeries,
+  BarSeries,
+  CandlestickSeries,
+  LineSeries,
+  createChart,
+  type ISeriesApi,
+  type SeriesType,
+  type TickMarkType,
+  type Time,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type StockChartProps = {
   symbol?: string;
@@ -15,12 +26,46 @@ type StockChartProps = {
 };
 
 type Candle = {
-  time: string;
+  time: string | number;
   open: number;
   high: number;
   low: number;
   close: number;
 };
+
+type IntervalId = "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "1d" | "1wk";
+type ChartStyle = "bars" | "candles" | "hollow" | "area" | "line";
+
+const QUICK_INTERVALS: { id: IntervalId; label: string }[] = [
+  { id: "1m", label: "1m" },
+  { id: "30m", label: "30m" },
+  { id: "1h", label: "1h" },
+  { id: "1d", label: "D" },
+];
+
+const ALL_INTERVALS: {
+  id: IntervalId;
+  shortLabel: string;
+  fullLabel: string;
+  group: "intraday" | "higher";
+}[] = [
+  { id: "1m", shortLabel: "1m", fullLabel: "1 minute", group: "intraday" },
+  { id: "3m", shortLabel: "3m", fullLabel: "3 minutes", group: "intraday" },
+  { id: "5m", shortLabel: "5m", fullLabel: "5 minutes", group: "intraday" },
+  { id: "15m", shortLabel: "15m", fullLabel: "15 minutes", group: "intraday" },
+  { id: "30m", shortLabel: "30m", fullLabel: "30 minutes", group: "intraday" },
+  { id: "1h", shortLabel: "1h", fullLabel: "1 hour", group: "intraday" },
+  { id: "1d", shortLabel: "D", fullLabel: "1 day", group: "higher" },
+  { id: "1wk", shortLabel: "W", fullLabel: "1 week", group: "higher" },
+];
+
+const CHART_STYLE_OPTIONS: { id: ChartStyle; label: string }[] = [
+  { id: "bars", label: "Bars" },
+  { id: "candles", label: "Candles" },
+  { id: "hollow", label: "Hollow candles" },
+  { id: "line", label: "Line" },
+  { id: "area", label: "Area" },
+];
 
 const RANGES = [
   { id: "1mo", label: "1M" },
@@ -28,6 +73,79 @@ const RANGES = [
   { id: "6mo", label: "6M" },
   { id: "1y", label: "1Y" },
 ] as const;
+
+function isIntradayInterval(interval: IntervalId): boolean {
+  return interval !== "1d" && interval !== "1wk";
+}
+
+function ChartStyleIcon({
+  styleType,
+  className = "h-4 w-4",
+}: {
+  styleType: ChartStyle;
+  className?: string;
+}) {
+  switch (styleType) {
+    case "bars":
+      return (
+        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M6.5 3.5v13M4 7.5h2.5M6.5 12H9M13.5 5v11.5M11 8.5h2.5M13.5 13H16"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "candles":
+      return (
+        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+          <path d="M6.5 2.5v3M6.5 14v3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <rect x="4.5" y="5.5" width="4" height="8.5" rx="0.6" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M13.5 4.5v2M13.5 13v2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <rect x="11.5" y="6.5" width="4" height="6.5" rx="0.6" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    case "hollow":
+      return (
+        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+          <path d="M6.5 2.5v3M6.5 14v3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <rect x="4.5" y="5.5" width="4" height="8.5" rx="0.6" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M13.5 4.5v2M13.5 13v2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <rect x="11.5" y="6.5" width="4" height="6.5" rx="0.6" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    case "line":
+      return (
+        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M3 13.5L7.5 8.5L11.5 11.5L17 5.5"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case "area":
+      return (
+        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M3 14.5L7.5 9L11.5 11.5L17 5.5V15.5H3V14.5Z"
+            fill="currentColor"
+            fillOpacity="0.24"
+          />
+          <path
+            d="M3 14.5L7.5 9L11.5 11.5L17 5.5"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+  }
+}
 
 function formatConvertedPrice(
   value: number,
@@ -58,6 +176,25 @@ function formatConvertedPrice(
   })}`;
 }
 
+function formatCandleTimestamp(
+  time: string | number,
+  timeZone: string
+): string {
+  if (typeof time === "number") {
+    const dt = new Date(time * 1000);
+    const formatted = new Intl.DateTimeFormat("en-IN", {
+      timeZone,
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(dt);
+    return timeZone === "Asia/Kolkata" ? `${formatted} IST` : formatted;
+  }
+  return String(time);
+}
+
 export default function StockChart({
   symbol = "NASDAQ:AAPL",
   displayCurrency = "USD",
@@ -69,11 +206,16 @@ export default function StockChart({
   theme = "oled",
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
 
   const [activeMode, setActiveMode] = useState<"tradingview" | "converted">(
     hideTradingView ? "converted" : defaultMode
   );
+  const [interval, setInterval] = useState<IntervalId>("1d");
+  const [chartStyle, setChartStyle] = useState<ChartStyle>("candles");
   const [range, setRange] = useState<"1mo" | "3mo" | "6mo" | "1y">("6mo");
+  const [intervalMenuOpen, setIntervalMenuOpen] = useState(false);
+  const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartSource, setChartSource] = useState("");
   const [chartLoading, setChartLoading] = useState(false);
@@ -82,8 +224,36 @@ export default function StockChart({
   const [retryTick, setRetryTick] = useState(0);
 
   const effectiveMode = hideTradingView ? "converted" : activeMode;
+  const intraday = isIntradayInterval(interval);
+  const chartTimeZone = symbol.toUpperCase().startsWith("NSE:")
+    ? "Asia/Kolkata"
+    : "UTC";
 
-  // Fetch historical OHLC candles when in Converted / Candles mode
+  useEffect(() => {
+    function handleOutside(event: MouseEvent) {
+      if (
+        toolbarRef.current &&
+        !toolbarRef.current.contains(event.target as Node)
+      ) {
+        setIntervalMenuOpen(false);
+        setStyleMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIntervalMenuOpen(false);
+        setStyleMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  // Fetch OHLC candles when in Converted / Candles mode
   useEffect(() => {
     if (effectiveMode !== "converted") return;
 
@@ -96,7 +266,9 @@ export default function StockChart({
 
       try {
         const response = await fetch(
-          `/api/chart?symbol=${encodeURIComponent(symbol)}&range=${range}`,
+          `/api/chart?symbol=${encodeURIComponent(
+            symbol
+          )}&range=${range}&interval=${interval}`,
           { signal: controller.signal }
         );
         const data = await response.json();
@@ -130,22 +302,41 @@ export default function StockChart({
       cancelled = true;
       controller.abort();
     };
-  }, [symbol, range, effectiveMode, retryTick]);
+  }, [symbol, range, interval, effectiveMode, retryTick]);
 
-  // Render Lightweight Charts candlestick series inside dedicated lwContainerRef
+  const convertedCandles = useMemo(
+    () =>
+      candles.map((c) => ({
+        time: (typeof c.time === "number"
+          ? (c.time as UTCTimestamp)
+          : c.time) as Time,
+        open: c.open * currencyRate,
+        high: c.high * currencyRate,
+        low: c.low * currencyRate,
+        close: c.close * currencyRate,
+      })),
+    [candles, currencyRate]
+  );
+
+  // Render Lightweight Charts series matching selected chartStyle & interval
   useEffect(() => {
-    if (effectiveMode !== "converted" || candles.length === 0) return;
+    if (effectiveMode !== "converted" || convertedCandles.length === 0) return;
 
     const container = lwContainerRef.current;
     if (!container) return;
 
-    const convertedCandles = candles.map((c) => ({
-      time: c.time,
-      open: c.open * currencyRate,
-      high: c.high * currencyRate,
-      low: c.low * currencyRate,
-      close: c.close * currencyRate,
-    }));
+    const candleByKey = new Map<string, Candle>();
+    for (let i = 0; i < candles.length; i++) {
+      const raw = candles[i];
+      const conv = convertedCandles[i];
+      candleByKey.set(String(raw.time), {
+        time: raw.time,
+        open: conv.open,
+        high: conv.high,
+        low: conv.low,
+        close: conv.close,
+      });
+    }
 
     const chart = createChart(container, {
       autoSize: true,
@@ -163,6 +354,27 @@ export default function StockChart({
       },
       timeScale: {
         borderColor: "#334155",
+        timeVisible: intraday,
+        secondsVisible: false,
+        tickMarkFormatter: intraday
+          ? (time: Time, tickMarkType: TickMarkType) => {
+              if (typeof time !== "number") return null;
+              const dt = new Date(time * 1000);
+              if (Number(tickMarkType) <= 2) {
+                return new Intl.DateTimeFormat("en-IN", {
+                  timeZone: chartTimeZone,
+                  day: "2-digit",
+                  month: "short",
+                }).format(dt);
+              }
+              return new Intl.DateTimeFormat("en-IN", {
+                timeZone: chartTimeZone,
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              }).format(dt);
+            }
+          : undefined,
       },
       localization: {
         priceFormatter: (price: number) =>
@@ -172,18 +384,64 @@ export default function StockChart({
             displayCurrency,
             convertible
           ),
+        timeFormatter: intraday
+          ? (time: Time) => {
+              if (typeof time !== "number") return String(time);
+              return formatCandleTimestamp(time, chartTimeZone);
+            }
+          : undefined,
       },
     });
 
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: "#22c55e",
-      downColor: "#ef4444",
-      borderVisible: false,
-      wickUpColor: "#22c55e",
-      wickDownColor: "#ef4444",
-    });
+    let series: ISeriesApi<SeriesType>;
 
-    series.setData(convertedCandles);
+    if (chartStyle === "bars") {
+      series = chart.addSeries(BarSeries, {
+        upColor: "#22c55e",
+        downColor: "#ef4444",
+        thinBars: false,
+      });
+      series.setData(convertedCandles);
+    } else if (chartStyle === "hollow") {
+      series = chart.addSeries(CandlestickSeries, {
+        upColor: "transparent",
+        downColor: "#ef4444",
+        borderVisible: true,
+        borderUpColor: "#22c55e",
+        borderDownColor: "#ef4444",
+        wickUpColor: "#22c55e",
+        wickDownColor: "#ef4444",
+      });
+      series.setData(convertedCandles);
+    } else if (chartStyle === "area") {
+      series = chart.addSeries(AreaSeries, {
+        lineColor: "#38bdf8",
+        topColor: "rgba(56, 189, 248, 0.30)",
+        bottomColor: "rgba(56, 189, 248, 0.02)",
+        lineWidth: 2,
+      });
+      series.setData(
+        convertedCandles.map((c) => ({ time: c.time, value: c.close }))
+      );
+    } else if (chartStyle === "line") {
+      series = chart.addSeries(LineSeries, {
+        color: "#38bdf8",
+        lineWidth: 2,
+      });
+      series.setData(
+        convertedCandles.map((c) => ({ time: c.time, value: c.close }))
+      );
+    } else {
+      series = chart.addSeries(CandlestickSeries, {
+        upColor: "#22c55e",
+        downColor: "#ef4444",
+        borderVisible: false,
+        wickUpColor: "#22c55e",
+        wickDownColor: "#ef4444",
+      });
+      series.setData(convertedCandles);
+    }
+
     chart.timeScale().fitContent();
 
     chart.subscribeCrosshairMove((param) => {
@@ -191,23 +449,9 @@ export default function StockChart({
         setHoveredCandle(null);
         return;
       }
-      const point = param.seriesData.get(series) as
-        | { open?: number; high?: number; low?: number; close?: number }
-        | undefined;
-      if (
-        point &&
-        typeof point.open === "number" &&
-        typeof point.high === "number" &&
-        typeof point.low === "number" &&
-        typeof point.close === "number"
-      ) {
-        setHoveredCandle({
-          time: String(param.time),
-          open: point.open,
-          high: point.high,
-          low: point.low,
-          close: point.close,
-        });
+      const matched = candleByKey.get(String(param.time));
+      if (matched) {
+        setHoveredCandle(matched);
       }
     });
 
@@ -221,8 +465,11 @@ export default function StockChart({
   }, [
     effectiveMode,
     candles,
+    convertedCandles,
+    chartStyle,
+    intraday,
+    chartTimeZone,
     convertible,
-    currencyRate,
     currencySymbol,
     displayCurrency,
     theme,
@@ -241,13 +488,26 @@ export default function StockChart({
         }
       : null);
 
+  const isQuickInterval = QUICK_INTERVALS.some((item) => item.id === interval);
+  const extraIntervalMeta = !isQuickInterval
+    ? ALL_INTERVALS.find((item) => item.id === interval)
+    : null;
+
+  const isQuickStyle =
+    chartStyle === "bars" ||
+    chartStyle === "candles" ||
+    chartStyle === "area";
+
   const tradingViewSrc = `https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(
     symbol
   )}&interval=D&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=1&details=1&hotlist=0&calendar=0`;
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-slate-800 bg-[var(--mtk-inset)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[var(--mtk-control)] px-4 py-2.5">
+    <div className="w-full rounded-xl border border-slate-800 bg-[var(--mtk-inset)]">
+      <div
+        ref={toolbarRef}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-slate-800/90 bg-[var(--mtk-control)] px-4 py-2.5"
+      >
         <div className="flex flex-wrap items-center gap-2">
           {!hideTradingView && (
             <button
@@ -277,6 +537,217 @@ export default function StockChart({
               : "Candlestick Chart"}
           </button>
 
+          {effectiveMode === "converted" && (
+            <>
+              <span className="hidden h-5 w-px bg-slate-700/80 sm:inline-block" />
+
+              {/* TradingView-style Interval Selector: 1m | 30m | 1h | D + chevron */}
+              <div className="relative flex items-center gap-0.5 rounded-lg border border-slate-800/80 bg-[var(--mtk-inset)] px-1 py-0.5">
+                {QUICK_INTERVALS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setInterval(item.id);
+                      setIntervalMenuOpen(false);
+                    }}
+                    className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
+                      interval === item.id
+                        ? "bg-slate-700/90 text-white shadow-sm"
+                        : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+
+                {extraIntervalMeta && (
+                  <button
+                    type="button"
+                    onClick={() => setIntervalMenuOpen((prev) => !prev)}
+                    className="rounded-md bg-slate-700/90 px-2 py-1 text-xs font-semibold text-white shadow-sm"
+                  >
+                    {extraIntervalMeta.shortLabel}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="More chart intervals"
+                  onClick={() => {
+                    setIntervalMenuOpen((prev) => !prev);
+                    setStyleMenuOpen(false);
+                  }}
+                  className={`rounded-md p-1 text-slate-400 transition hover:bg-slate-800/70 hover:text-white ${
+                    intervalMenuOpen ? "bg-slate-800 text-white" : ""
+                  }`}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+
+                {intervalMenuOpen && (
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-40 rounded-lg border border-slate-700/90 bg-slate-900 p-1.5 shadow-2xl">
+                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Intraday
+                    </div>
+                    {ALL_INTERVALS.filter((i) => i.group === "intraday").map(
+                      (item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setInterval(item.id);
+                            setIntervalMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                            interval === item.id
+                              ? "bg-slate-700/80 font-semibold text-white"
+                              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          }`}
+                        >
+                          <span>{item.fullLabel}</span>
+                          <span className="text-[11px] text-slate-400">
+                            {item.shortLabel}
+                          </span>
+                        </button>
+                      )
+                    )}
+                    <div className="my-1 border-t border-slate-800" />
+                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      Days / Weeks
+                    </div>
+                    {ALL_INTERVALS.filter((i) => i.group === "higher").map(
+                      (item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setInterval(item.id);
+                            setIntervalMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                            interval === item.id
+                              ? "bg-slate-700/80 font-semibold text-white"
+                              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          }`}
+                        >
+                          <span>{item.fullLabel}</span>
+                          <span className="text-[11px] text-slate-400">
+                            {item.shortLabel}
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <span className="hidden h-5 w-px bg-slate-700/80 sm:inline-block" />
+
+              {/* TradingView-style Chart Type Selector: Bars | Candles | Area + chevron */}
+              <div className="relative flex items-center gap-0.5 rounded-lg border border-slate-800/80 bg-[var(--mtk-inset)] px-1 py-0.5">
+                {(["bars", "candles", "area"] as ChartStyle[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    title={
+                      st === "bars"
+                        ? "Bars"
+                        : st === "candles"
+                          ? "Candles"
+                          : "Area"
+                    }
+                    aria-label={
+                      st === "bars"
+                        ? "Bars chart"
+                        : st === "candles"
+                          ? "Candlestick chart"
+                          : "Area chart"
+                    }
+                    onClick={() => {
+                      setChartStyle(st);
+                      setStyleMenuOpen(false);
+                    }}
+                    className={`rounded-md p-1.5 transition ${
+                      chartStyle === st
+                        ? "bg-slate-700/90 text-white shadow-sm"
+                        : "text-slate-400 hover:bg-slate-800/70 hover:text-white"
+                    }`}
+                  >
+                    <ChartStyleIcon styleType={st} />
+                  </button>
+                ))}
+
+                {!isQuickStyle && (
+                  <button
+                    type="button"
+                    title={
+                      CHART_STYLE_OPTIONS.find((o) => o.id === chartStyle)
+                        ?.label
+                    }
+                    onClick={() => setStyleMenuOpen((prev) => !prev)}
+                    className="rounded-md bg-slate-700/90 p-1.5 text-white shadow-sm"
+                  >
+                    <ChartStyleIcon styleType={chartStyle} />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="More chart styles"
+                  onClick={() => {
+                    setStyleMenuOpen((prev) => !prev);
+                    setIntervalMenuOpen(false);
+                  }}
+                  className={`rounded-md p-1 text-slate-400 transition hover:bg-slate-800/70 hover:text-white ${
+                    styleMenuOpen ? "bg-slate-800 text-white" : ""
+                  }`}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+
+                {styleMenuOpen && (
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-44 rounded-lg border border-slate-700/90 bg-slate-900 p-1.5 shadow-2xl">
+                    {CHART_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setChartStyle(opt.id);
+                          setStyleMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                          chartStyle === opt.id
+                            ? "bg-slate-700/80 font-semibold text-white"
+                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        }`}
+                      >
+                        <ChartStyleIcon styleType={opt.id} />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
           {effectiveMode === "converted" && chartSource && (
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
@@ -296,8 +767,10 @@ export default function StockChart({
         {effectiveMode === "converted" ? (
           <div className="flex flex-wrap items-center gap-3">
             {activeCandle && (
-              <div className="hidden flex-wrap items-center gap-2.5 text-xs text-slate-300 lg:flex">
-                <span className="text-slate-400">{activeCandle.time}</span>
+              <div className="hidden flex-wrap items-center gap-2.5 text-xs text-slate-300 xl:flex">
+                <span className="text-slate-400">
+                  {formatCandleTimestamp(activeCandle.time, chartTimeZone)}
+                </span>
                 <span>
                   O:{" "}
                   {formatConvertedPrice(
@@ -342,9 +815,12 @@ export default function StockChart({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setRange(item.id)}
+                  onClick={() => {
+                    setRange(item.id);
+                    if (intraday) setInterval("1d");
+                  }}
                   className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
-                    range === item.id
+                    !intraday && range === item.id
                       ? "bg-emerald-400/20 text-emerald-300"
                       : "text-slate-400 hover:text-white"
                   }`}
@@ -363,7 +839,7 @@ export default function StockChart({
       </div>
 
       {effectiveMode === "tradingview" && !hideTradingView ? (
-        <div key="tradingview-panel" className="w-full">
+        <div key="tradingview-panel" className="w-full overflow-hidden rounded-b-xl">
           <iframe
             key={symbol}
             src={tradingViewSrc}
@@ -377,13 +853,13 @@ export default function StockChart({
       ) : (
         <div
           key="lightweight-panel"
-          className="relative h-[480px] w-full p-2"
+          className="relative h-[480px] w-full overflow-hidden rounded-b-xl p-2"
         >
           <div ref={lwContainerRef} className="h-[460px] w-full" />
 
           {chartLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-[var(--mtk-inset)]/90 text-sm text-slate-300">
-              Loading {displayCurrency} candlestick chart...
+              Loading {displayCurrency} {chartStyle} chart...
             </div>
           )}
 

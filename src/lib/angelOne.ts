@@ -279,12 +279,75 @@ export async function fetchAngelOneNseQuotes(
 }
 
 export type AngelCandle = {
-  time: string;
+  time: string | number;
   open: number;
   high: number;
   low: number;
   close: number;
 };
+
+type AngelIntervalConfig = {
+  apiInterval:
+    | "ONE_MINUTE"
+    | "THREE_MINUTE"
+    | "FIVE_MINUTE"
+    | "FIFTEEN_MINUTE"
+    | "THIRTY_MINUTE"
+    | "ONE_HOUR"
+    | "ONE_DAY";
+  intraday: boolean;
+  defaultDaysBack: number;
+  weekly?: boolean;
+};
+
+const ANGEL_INTERVAL_MAP: Record<string, AngelIntervalConfig> = {
+  "1m": { apiInterval: "ONE_MINUTE", intraday: true, defaultDaysBack: 5 },
+  "3m": { apiInterval: "THREE_MINUTE", intraday: true, defaultDaysBack: 10 },
+  "5m": { apiInterval: "FIVE_MINUTE", intraday: true, defaultDaysBack: 15 },
+  "15m": { apiInterval: "FIFTEEN_MINUTE", intraday: true, defaultDaysBack: 30 },
+  "30m": { apiInterval: "THIRTY_MINUTE", intraday: true, defaultDaysBack: 45 },
+  "1h": { apiInterval: "ONE_HOUR", intraday: true, defaultDaysBack: 90 },
+  "1d": { apiInterval: "ONE_DAY", intraday: false, defaultDaysBack: 185 },
+  "1wk": {
+    apiInterval: "ONE_DAY",
+    intraday: false,
+    defaultDaysBack: 730,
+    weekly: true,
+  },
+};
+
+function getWeekMondayKey(dateStr: string): string {
+  const dt = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  const day = dt.getUTCDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  dt.setUTCDate(dt.getUTCDate() + diffToMonday);
+  return dt.toISOString().slice(0, 10);
+}
+
+function aggregateWeeklyCandles(dailyCandles: AngelCandle[]): AngelCandle[] {
+  const byWeek = new Map<string, AngelCandle>();
+  for (const c of dailyCandles) {
+    const key = getWeekMondayKey(String(c.time));
+    const existing = byWeek.get(key);
+    if (!existing) {
+      byWeek.set(key, {
+        time: key,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+      });
+    } else {
+      existing.high = Math.max(existing.high, c.high);
+      existing.low = Math.min(existing.low, c.low);
+      existing.close = c.close;
+    }
+  }
+  return Array.from(byWeek.values()).sort((a, b) =>
+    String(a.time).localeCompare(String(b.time))
+  );
+}
 
 function formatIstDateTime(date: Date): string {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -300,7 +363,8 @@ function formatIstDateTime(date: Date): string {
 
 export async function fetchAngelOneCandles(
   yahooSymbol: string,
-  range: string
+  range: string,
+  interval = "1d"
 ): Promise<AngelCandle[] | null> {
   const token = ANGEL_NSE_TOKENS[yahooSymbol];
   const apiKey = process.env.ANGEL_API_KEY?.trim();
@@ -308,14 +372,22 @@ export async function fetchAngelOneCandles(
     return null;
   }
 
-  const daysBack =
-    range === "1mo"
-      ? 35
-      : range === "3mo"
-        ? 95
-        : range === "1y"
-          ? 370
-          : 185;
+  const config =
+    ANGEL_INTERVAL_MAP[interval.toLowerCase()] || ANGEL_INTERVAL_MAP["1d"];
+
+  const daysBack = config.intraday
+    ? config.defaultDaysBack
+    : config.weekly
+      ? range === "1y"
+        ? 370
+        : 730
+      : range === "1mo"
+        ? 35
+        : range === "3mo"
+          ? 95
+          : range === "1y"
+            ? 370
+            : 185;
 
   const now = new Date();
   const from = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
@@ -331,7 +403,7 @@ export async function fetchAngelOneCandles(
         body: JSON.stringify({
           exchange: "NSE",
           symboltoken: token,
-          interval: "ONE_DAY",
+          interval: config.apiInterval,
           fromdate,
           todate,
         }),
@@ -346,9 +418,12 @@ export async function fetchAngelOneCandles(
     if (!jwt) return null;
 
     let res = await callCandleApi(jwt);
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       jwt = await getAngelJwtToken(true);
       if (!jwt) return null;
+      res = await callCandleApi(jwt);
+    } else if (res.status === 403) {
+      await new Promise((r) => setTimeout(r, 450));
       res = await callCandleApi(jwt);
     }
 
@@ -366,6 +441,35 @@ export async function fetchAngelOneCandles(
     }
 
     const rawRows: unknown[] = Array.isArray(json?.data) ? json.data : [];
+
+    if (config.intraday) {
+      const byUnix = new Map<number, AngelCandle>();
+      for (const row of rawRows) {
+        if (!Array.isArray(row) || row.length < 5) continue;
+        const rawTs = typeof row[0] === "string" ? row[0] : "";
+        const ms = Date.parse(rawTs);
+        const open = toFinite(row[1]);
+        const high = toFinite(row[2]);
+        const low = toFinite(row[3]);
+        const close = toFinite(row[4]);
+        if (
+          !Number.isFinite(ms) ||
+          open === null ||
+          high === null ||
+          low === null ||
+          close === null
+        ) {
+          continue;
+        }
+        const unixSec = Math.floor(ms / 1000);
+        byUnix.set(unixSec, { time: unixSec, open, high, low, close });
+      }
+      const candles = Array.from(byUnix.values()).sort(
+        (a, b) => Number(a.time) - Number(b.time)
+      );
+      return candles.length > 0 ? candles : null;
+    }
+
     const byDate = new Map<string, AngelCandle>();
 
     for (const row of rawRows) {
@@ -390,10 +494,14 @@ export async function fetchAngelOneCandles(
       byDate.set(dateStr, { time: dateStr, open, high, low, close });
     }
 
-    const candles = Array.from(byDate.values()).sort((a, b) =>
-      a.time.localeCompare(b.time)
+    const dailyCandles = Array.from(byDate.values()).sort((a, b) =>
+      String(a.time).localeCompare(String(b.time))
     );
-    return candles.length > 0 ? candles : null;
+    if (dailyCandles.length === 0) return null;
+
+    return config.weekly
+      ? aggregateWeeklyCandles(dailyCandles)
+      : dailyCandles;
   } catch {
     return null;
   }

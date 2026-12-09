@@ -9,10 +9,11 @@ export const runtime = "nodejs";
 
 const CACHE_DURATION = 15 * 60 * 1000;
 const ANGEL_CACHE_DURATION = 60 * 1000;
-const MAX_CACHE_ENTRIES = 100;
+const INTRADAY_CACHE_DURATION = 30 * 1000;
+const MAX_CACHE_ENTRIES = 160;
 
 type Candle = {
-  time: string;
+  time: string | number;
   open: number;
   high: number;
   low: number;
@@ -25,11 +26,23 @@ type CacheEntry = {
     yahooSymbol: string;
     candles: Candle[];
     source: string;
+    interval: string;
   };
   expiresAt: number;
 };
 
 const VALID_RANGES = new Set(["1mo", "3mo", "6mo", "1y"]);
+const VALID_INTERVALS = new Set([
+  "1m",
+  "3m",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "1d",
+  "1wk",
+]);
+const INTRADAY_INTERVALS = new Set(["1m", "3m", "5m", "15m", "30m", "1h"]);
 
 const SYMBOL_MAP: Record<string, string> = {
   "TVC:GOLD": "GC=F",
@@ -82,11 +95,29 @@ function resolveYahooSymbol(rawSymbol: string): string {
 async function fetchYahooCandles(
   rawSymbol: string,
   yahooSymbol: string,
-  range: string
+  range: string,
+  interval: string
 ): Promise<CacheEntry["data"]> {
+  const isIntraday = INTRADAY_INTERVALS.has(interval);
+  const yahooInterval = interval === "3m" ? "5m" : interval;
+  const yahooRange =
+    interval === "1m" || interval === "3m"
+      ? "5d"
+      : interval === "5m" || interval === "15m" || interval === "30m"
+        ? "1mo"
+        : interval === "1h"
+          ? "3mo"
+          : interval === "1wk"
+            ? range === "1y"
+              ? "1y"
+              : "2y"
+            : range;
+
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     yahooSymbol
-  )}?interval=1d&range=${encodeURIComponent(range)}`;
+  )}?interval=${encodeURIComponent(yahooInterval)}&range=${encodeURIComponent(
+    yahooRange
+  )}`;
 
   const response = await fetch(url, {
     headers: {
@@ -111,7 +142,7 @@ async function fetchYahooCandles(
   const lows: unknown[] = Array.isArray(quote.low) ? quote.low : [];
   const closes: unknown[] = Array.isArray(quote.close) ? quote.close : [];
 
-  const byDate = new Map<string, Candle>();
+  const byKey = new Map<string | number, Candle>();
 
   for (let i = 0; i < timestamps.length; i++) {
     const ts = Number(timestamps[i]);
@@ -130,12 +161,19 @@ async function fetchYahooCandles(
       continue;
     }
 
-    const time = new Date(ts * 1000).toISOString().slice(0, 10);
-    byDate.set(time, { time, open, high, low, close });
+    if (isIntraday) {
+      const unixSec = Math.floor(ts);
+      byKey.set(unixSec, { time: unixSec, open, high, low, close });
+    } else {
+      const time = new Date(ts * 1000).toISOString().slice(0, 10);
+      byKey.set(time, { time, open, high, low, close });
+    }
   }
 
-  const candles = Array.from(byDate.values()).sort((a, b) =>
-    a.time.localeCompare(b.time)
+  const candles = Array.from(byKey.values()).sort((a, b) =>
+    isIntraday
+      ? Number(a.time) - Number(b.time)
+      : String(a.time).localeCompare(String(b.time))
   );
 
   if (candles.length === 0) {
@@ -147,6 +185,7 @@ async function fetchYahooCandles(
     yahooSymbol,
     candles,
     source: "Yahoo Finance",
+    interval,
   };
 }
 
@@ -156,6 +195,8 @@ export async function GET(request: Request) {
     const symbol = (searchParams.get("symbol") || "NASDAQ:AAPL").toUpperCase();
     const rawRange = (searchParams.get("range") || "6mo").toLowerCase();
     const range = VALID_RANGES.has(rawRange) ? rawRange : "6mo";
+    const rawInterval = (searchParams.get("interval") || "1d").toLowerCase();
+    const interval = VALID_INTERVALS.has(rawInterval) ? rawInterval : "1d";
 
     if (!/^[A-Z0-9._:&-]{1,30}$/.test(symbol)) {
       return NextResponse.json(
@@ -164,7 +205,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const cacheKey = `${symbol}|${range}`;
+    const cacheKey = `${symbol}|${range}|${interval}`;
     const cached = cache.get(cacheKey);
 
     if (cached && cached.expiresAt > Date.now()) {
@@ -179,17 +220,22 @@ export async function GET(request: Request) {
     const yahooSymbol = resolveYahooSymbol(symbol);
     const requestPromise = (async (): Promise<CacheEntry["data"]> => {
       if (ANGEL_NSE_TOKENS[yahooSymbol] && isAngelOneConfigured()) {
-        const angelCandles = await fetchAngelOneCandles(yahooSymbol, range);
+        const angelCandles = await fetchAngelOneCandles(
+          yahooSymbol,
+          range,
+          interval
+        );
         if (angelCandles && angelCandles.length > 0) {
           return {
             symbol,
             yahooSymbol,
             candles: angelCandles,
             source: "Angel One SmartAPI",
+            interval,
           };
         }
       }
-      return fetchYahooCandles(symbol, yahooSymbol, range);
+      return fetchYahooCandles(symbol, yahooSymbol, range, interval);
     })();
 
     pendingRequests.set(cacheKey, requestPromise);
@@ -202,13 +248,15 @@ export async function GET(request: Request) {
         if (oldestKey) cache.delete(oldestKey);
       }
 
+      const ttl = INTRADAY_INTERVALS.has(interval)
+        ? INTRADAY_CACHE_DURATION
+        : result.source === "Angel One SmartAPI"
+          ? ANGEL_CACHE_DURATION
+          : CACHE_DURATION;
+
       cache.set(cacheKey, {
         data: result,
-        expiresAt:
-          Date.now() +
-          (result.source === "Angel One SmartAPI"
-            ? ANGEL_CACHE_DURATION
-            : CACHE_DURATION),
+        expiresAt: Date.now() + ttl,
       });
 
       return NextResponse.json(result);
