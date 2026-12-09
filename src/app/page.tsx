@@ -332,6 +332,9 @@ export default function Home() {
   const [indiaMarketState, setIndiaMarketState] = useState("");
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
+  const [metalWeight, setMetalWeight] = useState<
+    "spot" | "1g" | "10g" | "100g" | "1kg"
+  >("spot");
   const [forexPairs, setForexPairs] = useState<ForexPair[]>([]);
   const [usdRates, setUsdRates] = useState<Record<string, number>>({ USD: 1 });
   const [news, setNews] = useState<NewsArticle[]>([]);
@@ -497,6 +500,35 @@ export default function Home() {
 
   function convertUsd(amount: number): number {
     return amount * displayRate;
+  }
+
+  function getMetalWeightFactor(baseUnit: string): number {
+    if (metalWeight === "spot") return 1;
+    const targetGrams =
+      metalWeight === "1g"
+        ? 1
+        : metalWeight === "10g"
+          ? 10
+          : metalWeight === "100g"
+            ? 100
+            : 1000;
+    const baseGrams =
+      baseUnit === "oz"
+        ? 31.1034768
+        : baseUnit === "lb"
+          ? 453.59237
+          : baseUnit === "mt"
+            ? 1_000_000
+            : 1;
+    return targetGrams / baseGrams;
+  }
+
+  function getMetalUnitLabel(baseUnit: string): string {
+    if (metalWeight === "1g") return "1 gm";
+    if (metalWeight === "10g") return "10 gm";
+    if (metalWeight === "100g") return "100 gm";
+    if (metalWeight === "1kg") return "1 kg";
+    return baseUnit;
   }
 
   function getConvertedDecimals(convertedValue: number, baseDecimals = 2): number {
@@ -1800,14 +1832,46 @@ export default function Home() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void loadCommodities()}
-              disabled={commoditiesLoading}
-              className="rounded-lg border border-amber-400/50 bg-[#101926] px-3 py-2 text-sm font-medium text-amber-300 transition hover:bg-amber-400 hover:text-slate-950 disabled:opacity-50"
-            >
-              {commoditiesLoading ? "Refreshing..." : "Refresh Metals"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Metal weight unit"
+                className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-amber-500/30 bg-[var(--mtk-control)] p-1 text-xs font-semibold"
+              >
+                {(
+                  [
+                    { id: "spot", label: "Spot" },
+                    { id: "1g", label: "1 gm" },
+                    { id: "10g", label: "10 gm" },
+                    { id: "100g", label: "100 gm" },
+                    { id: "1kg", label: "1 kg" },
+                  ] as const
+                ).map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setMetalWeight(w.id)}
+                    aria-pressed={metalWeight === w.id}
+                    className={`rounded-md px-2.5 py-1 transition ${
+                      metalWeight === w.id
+                        ? "bg-amber-400 text-slate-950 shadow-sm"
+                        : "text-slate-300 hover:text-amber-300"
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void loadCommodities()}
+                disabled={commoditiesLoading}
+                className="rounded-lg border border-amber-400/50 bg-[var(--mtk-control)] px-3 py-2 text-sm font-medium text-amber-300 transition hover:bg-amber-400 hover:text-slate-950 disabled:opacity-50"
+              >
+                {commoditiesLoading ? "Refreshing..." : "Refresh Metals"}
+              </button>
+            </div>
           </div>
 
           {commoditiesLoading && (
@@ -1840,10 +1904,21 @@ export default function Home() {
                       commodity.symbol,
                       "commodity"
                     );
-                    const convertedPrice = convertUsd(Number(commodity.price));
+                    const factor = getMetalWeightFactor(commodity.unit);
+                    const unitLabel = getMetalUnitLabel(commodity.unit);
+                    const convertedPrice = convertUsd(
+                      Number(commodity.price) * factor
+                    );
+                    const convertedChange = convertUsd(
+                      Number(commodity.change) * factor
+                    );
                     const decimals = getConvertedDecimals(
                       convertedPrice,
-                      Number(commodity.price) < 20 ? 3 : 2
+                      convertedPrice < 0.1
+                        ? 4
+                        : convertedPrice < 20
+                          ? 3
+                          : 2
                     );
 
                     return (
@@ -1854,7 +1929,7 @@ export default function Home() {
                         className={`relative h-full p-5 ${
                           selectedMetalSymbol === commodity.chartSymbol
                             ? accent.cardSelected
-                            : "bg-[#101926]"
+                            : "bg-[var(--mtk-card)]"
                         }`}
                       >
                         <button
@@ -1881,7 +1956,7 @@ export default function Home() {
                               decimals={decimals}
                             />
                             <span className="text-xs font-normal text-slate-400">
-                              / {commodity.unit}
+                              / {unitLabel}
                             </span>
                           </p>
 
@@ -1892,10 +1967,8 @@ export default function Home() {
                                 : "text-red-400"
                             }`}
                           >
-                            {Number(commodity.change) >= 0 ? "+" : ""}
-                            {convertUsd(Number(commodity.change)).toFixed(
-                              decimals
-                            )}
+                            {convertedChange >= 0 ? "+" : ""}
+                            {convertedChange.toFixed(decimals)}
                             {" ("}
                             {Number(commodity.percent_change) >= 0
                               ? "+"
