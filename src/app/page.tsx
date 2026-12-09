@@ -1058,130 +1058,113 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-4 backdrop-blur-md transition-colors duration-300">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-          <a
-            href="#"
-            aria-label="MARKTICKR Home"
-            className="transition hover:opacity-95"
-          >
-            <MarktickrLogo />
-          </a>
+      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-3.5 backdrop-blur-md transition-colors duration-300">
+        <div className="mx-auto max-w-7xl space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <a
+              href="#"
+              aria-label="MARKTICKR Home"
+              className="transition hover:opacity-95"
+            >
+              <MarktickrLogo />
+            </a>
 
-          <nav className="flex flex-wrap gap-2 text-sm text-slate-300">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label htmlFor="theme-select-header" className="sr-only">
+                Select background theme
+              </label>
+              <select
+                id="theme-select-header"
+                value={bgTheme}
+                onChange={(e) => saveTheme(e.target.value as AppTheme)}
+                aria-label="Background theme"
+                className="rounded-lg border border-cyan-500/40 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-slate-200 outline-none transition hover:border-cyan-400 focus:border-cyan-400"
+              >
+                <option value="oled">● Black Theme (OLED)</option>
+                <option value="navy">◆ Navy Theme</option>
+              </select>
+
+              <label htmlFor="global-currency-header" className="sr-only">
+                Display currency
+              </label>
+              <select
+                id="global-currency-header"
+                value={displayCurrency}
+                onChange={(e) => setDisplayCurrency(e.target.value)}
+                aria-label="Global display currency"
+                className="rounded-lg border border-emerald-500/50 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-emerald-300 outline-none transition hover:border-emerald-400 focus:border-emerald-400"
+              >
+                {currencyOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {CURRENCY_SYMBOLS[code] || ""} {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <nav className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/60 pt-2 text-xs text-slate-300 sm:text-sm">
             <a
               href="#markets"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
               Stocks
             </a>
             <a
               href="#india-nse"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-amber-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
             >
               India (NSE)
             </a>
             <a
               href="#crypto"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-purple-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-purple-300"
             >
               Crypto
             </a>
             <a
               href="#metals"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-amber-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
             >
               Metals
             </a>
             <a
               href="#energy"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-sky-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-sky-300"
             >
               Energy
             </a>
             <a
               href="#forex"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-emerald-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-emerald-300"
             >
               Forex
             </a>
             <a
               href="#charts"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
               Charts
             </a>
             <a
               href="#analyst"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-sky-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-sky-300"
             >
               AI Analyst
             </a>
             <a
               href="#watchlist"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
               Watchlist
             </a>
             <a
               href="#news"
-              className="rounded-lg px-3 py-1.5 transition hover:bg-slate-800/80 hover:text-cyan-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
             >
               News
             </a>
           </nav>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Background theme"
-              className="inline-flex items-center rounded-lg border border-slate-800 bg-[var(--mtk-control)] p-0.5 text-[11px] font-semibold"
-            >
-              <button
-                type="button"
-                onClick={() => saveTheme("oled")}
-                aria-pressed={bgTheme === "oled"}
-                title="Switch to OLED Black background"
-                className={`rounded-md px-2.5 py-1 transition ${
-                  bgTheme === "oled"
-                    ? "bg-white text-black shadow-sm"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                ● Black
-              </button>
-              <button
-                type="button"
-                onClick={() => saveTheme("navy")}
-                aria-pressed={bgTheme === "navy"}
-                title="Switch to Deep Navy background"
-                className={`rounded-md px-2.5 py-1 transition ${
-                  bgTheme === "navy"
-                    ? "bg-sky-400 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                ◆ Navy
-              </button>
-            </div>
-
-            <label htmlFor="global-currency-header" className="sr-only">
-              Display currency
-            </label>
-            <select
-              id="global-currency-header"
-              value={displayCurrency}
-              onChange={(e) => setDisplayCurrency(e.target.value)}
-              aria-label="Global display currency"
-              className="rounded-lg border border-emerald-500/50 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-emerald-300 outline-none transition hover:border-emerald-400 focus:border-emerald-400"
-            >
-              {currencyOptions.map((code) => (
-                <option key={code} value={code}>
-                  {CURRENCY_SYMBOLS[code] || ""} {code}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       </header>
 
