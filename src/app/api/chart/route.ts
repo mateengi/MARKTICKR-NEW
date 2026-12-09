@@ -1,8 +1,14 @@
+import {
+  ANGEL_NSE_TOKENS,
+  fetchAngelOneCandles,
+  isAngelOneConfigured,
+} from "@/lib/angelOne";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
 const CACHE_DURATION = 15 * 60 * 1000;
+const ANGEL_CACHE_DURATION = 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
 
 type Candle = {
@@ -151,7 +157,7 @@ export async function GET(request: Request) {
     const rawRange = (searchParams.get("range") || "6mo").toLowerCase();
     const range = VALID_RANGES.has(rawRange) ? rawRange : "6mo";
 
-    if (!/^[A-Z0-9._:-]{1,30}$/.test(symbol)) {
+    if (!/^[A-Z0-9._:&-]{1,30}$/.test(symbol)) {
       return NextResponse.json(
         { error: "Invalid chart symbol." },
         { status: 400 }
@@ -171,7 +177,21 @@ export async function GET(request: Request) {
     }
 
     const yahooSymbol = resolveYahooSymbol(symbol);
-    const requestPromise = fetchYahooCandles(symbol, yahooSymbol, range);
+    const requestPromise = (async (): Promise<CacheEntry["data"]> => {
+      if (ANGEL_NSE_TOKENS[yahooSymbol] && isAngelOneConfigured()) {
+        const angelCandles = await fetchAngelOneCandles(yahooSymbol, range);
+        if (angelCandles && angelCandles.length > 0) {
+          return {
+            symbol,
+            yahooSymbol,
+            candles: angelCandles,
+            source: "Angel One SmartAPI",
+          };
+        }
+      }
+      return fetchYahooCandles(symbol, yahooSymbol, range);
+    })();
+
     pendingRequests.set(cacheKey, requestPromise);
 
     try {
@@ -184,7 +204,11 @@ export async function GET(request: Request) {
 
       cache.set(cacheKey, {
         data: result,
-        expiresAt: Date.now() + CACHE_DURATION,
+        expiresAt:
+          Date.now() +
+          (result.source === "Angel One SmartAPI"
+            ? ANGEL_CACHE_DURATION
+            : CACHE_DURATION),
       });
 
       return NextResponse.json(result);

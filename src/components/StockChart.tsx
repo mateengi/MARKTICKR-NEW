@@ -10,6 +10,7 @@ type StockChartProps = {
   currencySymbol?: string;
   convertible?: boolean;
   defaultMode?: "tradingview" | "converted";
+  hideTradingView?: boolean;
   theme?: "oled" | "navy";
 };
 
@@ -64,22 +65,27 @@ export default function StockChart({
   currencySymbol = "$",
   convertible = true,
   defaultMode = "tradingview",
+  hideTradingView = false,
   theme = "oled",
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
 
   const [activeMode, setActiveMode] = useState<"tradingview" | "converted">(
-    defaultMode
+    hideTradingView ? "converted" : defaultMode
   );
   const [range, setRange] = useState<"1mo" | "3mo" | "6mo" | "1y">("6mo");
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [chartSource, setChartSource] = useState("");
   const [chartLoading, setChartLoading] = useState(false);
   const [chartError, setChartError] = useState("");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+
+  const effectiveMode = hideTradingView ? "converted" : activeMode;
 
   // Fetch historical OHLC candles when in Converted / Candles mode
   useEffect(() => {
-    if (activeMode !== "converted") return;
+    if (effectiveMode !== "converted") return;
 
     const controller = new AbortController();
     let cancelled = false;
@@ -101,6 +107,7 @@ export default function StockChart({
 
         if (!cancelled) {
           setCandles(Array.isArray(data.candles) ? data.candles : []);
+          setChartSource(typeof data.source === "string" ? data.source : "");
           setHoveredCandle(null);
         }
       } catch (error) {
@@ -123,11 +130,11 @@ export default function StockChart({
       cancelled = true;
       controller.abort();
     };
-  }, [symbol, range, activeMode]);
+  }, [symbol, range, effectiveMode, retryTick]);
 
   // Render Lightweight Charts candlestick series inside dedicated lwContainerRef
   useEffect(() => {
-    if (activeMode !== "converted" || candles.length === 0) return;
+    if (effectiveMode !== "converted" || candles.length === 0) return;
 
     const container = lwContainerRef.current;
     if (!container) return;
@@ -212,7 +219,7 @@ export default function StockChart({
       }
     };
   }, [
-    activeMode,
+    effectiveMode,
     candles,
     convertible,
     currencyRate,
@@ -241,35 +248,52 @@ export default function StockChart({
   return (
     <div className="w-full overflow-hidden rounded-xl border border-slate-800 bg-[var(--mtk-inset)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[var(--mtk-control)] px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveMode("tradingview")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeMode === "tradingview"
-                ? "bg-cyan-400 text-slate-950"
-                : "border border-slate-800 bg-[var(--mtk-inset)] text-slate-300 hover:border-cyan-400/60"
-            }`}
-          >
-            TradingView
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!hideTradingView && (
+            <button
+              type="button"
+              onClick={() => setActiveMode("tradingview")}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                effectiveMode === "tradingview"
+                  ? "bg-cyan-400 text-slate-950"
+                  : "border border-slate-800 bg-[var(--mtk-inset)] text-slate-300 hover:border-cyan-400/60"
+              }`}
+            >
+              TradingView
+            </button>
+          )}
 
           <button
             type="button"
             onClick={() => setActiveMode("converted")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeMode === "converted"
+              effectiveMode === "converted"
                 ? "bg-emerald-400 text-slate-950"
                 : "border border-slate-800 bg-[var(--mtk-inset)] text-slate-300 hover:border-emerald-400/60"
             }`}
           >
             {convertible
-              ? `Converted (${currencySymbol} ${displayCurrency})`
-              : "Candles"}
+              ? `Candles (${currencySymbol ? `${currencySymbol} ` : ""}${displayCurrency})`
+              : "Candlestick Chart"}
           </button>
+
+          {effectiveMode === "converted" && chartSource && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                chartSource === "Angel One SmartAPI"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  : "border-slate-700 bg-[var(--mtk-inset)] text-slate-400"
+              }`}
+            >
+              {chartSource === "Angel One SmartAPI" && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              )}
+              {chartSource}
+            </span>
+          )}
         </div>
 
-        {activeMode === "converted" ? (
+        {effectiveMode === "converted" ? (
           <div className="flex flex-wrap items-center gap-3">
             {activeCandle && (
               <div className="hidden flex-wrap items-center gap-2.5 text-xs text-slate-300 lg:flex">
@@ -338,7 +362,7 @@ export default function StockChart({
         )}
       </div>
 
-      {activeMode === "tradingview" ? (
+      {effectiveMode === "tradingview" && !hideTradingView ? (
         <div key="tradingview-panel" className="w-full">
           <iframe
             key={symbol}
@@ -366,13 +390,23 @@ export default function StockChart({
           {!chartLoading && chartError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[var(--mtk-inset)]/95 text-center">
               <p className="text-sm text-red-400">{chartError}</p>
-              <button
-                type="button"
-                onClick={() => setActiveMode("tradingview")}
-                className="rounded-lg border border-cyan-500/50 px-4 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400 hover:text-slate-950"
-              >
-                Switch to TradingView
-              </button>
+              {hideTradingView ? (
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((prev) => prev + 1)}
+                  className="rounded-lg border border-emerald-500/50 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-400 hover:text-slate-950"
+                >
+                  Retry Chart
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveMode("tradingview")}
+                  className="rounded-lg border border-cyan-500/50 px-4 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400 hover:text-slate-950"
+                >
+                  Switch to TradingView
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -865,6 +865,7 @@ export default function IndiaNseSection({
           key={selectedChartSymbol}
           symbol={selectedChartSymbol}
           defaultMode="converted"
+          hideTradingView
           convertible={!isIndexChart}
           displayCurrency={isIndexChart ? "PTS" : displayCurrency}
           currencyRate={chartEffectiveRate}

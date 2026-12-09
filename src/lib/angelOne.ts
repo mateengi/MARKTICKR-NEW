@@ -256,3 +256,124 @@ export async function fetchAngelOneNseQuotes(
 
   return result;
 }
+
+export type AngelCandle = {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+};
+
+function formatIstDateTime(date: Date): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+export async function fetchAngelOneCandles(
+  yahooSymbol: string,
+  range: string
+): Promise<AngelCandle[] | null> {
+  const token = ANGEL_NSE_TOKENS[yahooSymbol];
+  const apiKey = process.env.ANGEL_API_KEY?.trim();
+  if (!token || !apiKey || !isAngelOneConfigured()) {
+    return null;
+  }
+
+  const daysBack =
+    range === "1mo"
+      ? 35
+      : range === "3mo"
+        ? 95
+        : range === "1y"
+          ? 370
+          : 185;
+
+  const now = new Date();
+  const from = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
+  const fromdate = formatIstDateTime(from);
+  const todate = formatIstDateTime(now);
+
+  const callCandleApi = async (jwt: string) => {
+    return fetch(
+      "https://apiconnect.angelone.in/rest/secure/angelbroking/historical/v1/getCandleData",
+      {
+        method: "POST",
+        headers: buildAngelHeaders(apiKey, jwt),
+        body: JSON.stringify({
+          exchange: "NSE",
+          symboltoken: token,
+          interval: "ONE_DAY",
+          fromdate,
+          todate,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(9000),
+      }
+    );
+  };
+
+  try {
+    let jwt = await getAngelJwtToken(false);
+    if (!jwt) return null;
+
+    let res = await callCandleApi(jwt);
+    if (res.status === 401 || res.status === 403) {
+      jwt = await getAngelJwtToken(true);
+      if (!jwt) return null;
+      res = await callCandleApi(jwt);
+    }
+
+    if (!res.ok) return null;
+    let json = await res.json();
+    if (
+      !json?.status &&
+      (json?.errorcode === "AB1010" || json?.errorcode === "AG8001")
+    ) {
+      jwt = await getAngelJwtToken(true);
+      if (!jwt) return null;
+      res = await callCandleApi(jwt);
+      if (!res.ok) return null;
+      json = await res.json();
+    }
+
+    const rawRows: unknown[] = Array.isArray(json?.data) ? json.data : [];
+    const byDate = new Map<string, AngelCandle>();
+
+    for (const row of rawRows) {
+      if (!Array.isArray(row) || row.length < 5) continue;
+      const rawTs = typeof row[0] === "string" ? row[0] : "";
+      const dateStr = rawTs.slice(0, 10);
+      const open = toFinite(row[1]);
+      const high = toFinite(row[2]);
+      const low = toFinite(row[3]);
+      const close = toFinite(row[4]);
+
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ||
+        open === null ||
+        high === null ||
+        low === null ||
+        close === null
+      ) {
+        continue;
+      }
+
+      byDate.set(dateStr, { time: dateStr, open, high, low, close });
+    }
+
+    const candles = Array.from(byDate.values()).sort((a, b) =>
+      a.time.localeCompare(b.time)
+    );
+    return candles.length > 0 ? candles : null;
+  } catch {
+    return null;
+  }
+}
