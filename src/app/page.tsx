@@ -16,7 +16,14 @@ import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import type { QuantAnalysis } from "@/lib/quantModel";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 type Stock = {
   symbol: string;
@@ -348,6 +355,14 @@ export default function Home() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Temporary meme sound + toast when adding any asset to Watchlist
+  const [faaaahToast, setFaaaahToast] = useState<{
+    id: number;
+    symbol: string;
+  } | null>(null);
+  const faaaahAudioRef = useRef<HTMLAudioElement | null>(null);
+  const faaaahTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const cryptoNames: Record<string, string> = {
     BTC: "Bitcoin",
     ETH: "Ethereum",
@@ -675,6 +690,27 @@ export default function Home() {
     loadNews();
   }, [loadMarkets, loadIndiaMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
 
+  function triggerFaaaahMeme(symbol: string) {
+    try {
+      if (!faaaahAudioRef.current) {
+        faaaahAudioRef.current = new Audio("/faaaah.mp3");
+      }
+      faaaahAudioRef.current.currentTime = 0;
+      faaaahAudioRef.current.volume = 0.9;
+      void faaaahAudioRef.current.play().catch(() => {});
+    } catch {
+      // Ignore audio playback errors in restricted environments
+    }
+
+    if (faaaahTimerRef.current) {
+      clearTimeout(faaaahTimerRef.current);
+    }
+    setFaaaahToast({ id: Date.now(), symbol });
+    faaaahTimerRef.current = setTimeout(() => {
+      setFaaaahToast(null);
+    }, 2200);
+  }
+
   function addToWatchlist(
     symbol: string,
     type: WatchlistItem["type"]
@@ -686,6 +722,7 @@ export default function Home() {
     if (alreadyAdded) return;
 
     saveWatchlist([...watchlist, { symbol, type }]);
+    triggerFaaaahMeme(symbol);
   }
 
   function removeFromWatchlist(
@@ -2989,6 +3026,46 @@ export default function Home() {
           MARKTICKR — Financial Intelligence Platform
         </footer>
       </div>
+
+      {/* Temporary FAAAAH meme popup on Watchlist add */}
+      <AnimatePresence>
+        {faaaahToast && (
+          <motion.div
+            key={faaaahToast.id}
+            initial={{ opacity: 0, scale: 0.75, y: 24, rotate: -4 }}
+            animate={{
+              opacity: 1,
+              scale: [0.85, 1.08, 0.98, 1.03, 1],
+              y: 0,
+              rotate: [-3, 3, -2, 1, 0],
+            }}
+            exit={{ opacity: 0, scale: 0.85, y: 16 }}
+            transition={{ duration: 0.45 }}
+            className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-rose-950 via-[#15182b] to-amber-950 px-5 py-3.5 text-white shadow-[0_0_32px_rgba(251,191,36,0.55),0_0_60px_rgba(244,63,94,0.4)]"
+          >
+            <span className="text-2xl" aria-hidden="true">
+              😱
+            </span>
+            <div>
+              <p className="text-base font-black tracking-widest text-amber-300">
+                FAAAAAH!!
+              </p>
+              <p className="text-xs font-semibold text-slate-200">
+                Added <span className="text-cyan-300">{faaaahToast.symbol}</span>{" "}
+                to Watchlist!
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFaaaahToast(null)}
+              aria-label="Close popup"
+              className="ml-2 rounded-full px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              ✕
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
