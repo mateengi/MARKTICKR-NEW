@@ -1140,6 +1140,129 @@ function computeRangePercent(
   return Math.max(2, Math.min(98, ((current - low) / (high - low)) * 100));
 }
 
+function PerformanceRangeBar({
+  lowLabel,
+  highLabel,
+  low,
+  high,
+  current,
+  tickDirection,
+  currencyRate,
+  currencySymbol,
+  displayCurrency,
+  convertible,
+  className = "",
+}: {
+  lowLabel: string;
+  highLabel: string;
+  low: number | null | undefined;
+  high: number | null | undefined;
+  current: number | null | undefined;
+  tickDirection: "up" | "down" | null;
+  currencyRate: number;
+  currencySymbol: string;
+  displayCurrency: string;
+  convertible: boolean;
+  className?: string;
+}) {
+  const hasRange =
+    low !== null &&
+    low !== undefined &&
+    high !== null &&
+    high !== undefined &&
+    high > low;
+  const pct = computeRangePercent(low, high, current);
+  const currentFormatted = formatPerfPrice(
+    current,
+    currencyRate,
+    currencySymbol,
+    displayCurrency,
+    convertible
+  );
+
+  const labelPositionStyle =
+    pct < 12
+      ? { left: "0%" }
+      : pct > 88
+        ? { right: "0%" }
+        : { left: `${pct}%`, transform: "translateX(-50%)" };
+
+  return (
+    <div className={className}>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="text-xs text-slate-400">{lowLabel}</p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfPrice(
+              low,
+              currencyRate,
+              currencySymbol,
+              displayCurrency,
+              convertible
+            )}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-slate-400">{highLabel}</p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfPrice(
+              high,
+              currencyRate,
+              currencySymbol,
+              displayCurrency,
+              convertible
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-2.5">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-700/80">
+          {hasRange && (
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400/60 to-emerald-400/90 transition-all duration-500 ease-out"
+              style={{ width: `${pct}%` }}
+            />
+          )}
+        </div>
+
+        {hasRange && (
+          <div className="relative h-8">
+            <div
+              className="absolute top-1 -translate-x-1/2 transition-all duration-500 ease-out"
+              style={{ left: `${pct}%` }}
+            >
+              <svg
+                viewBox="0 0 12 8"
+                className="h-2.5 w-3 text-white"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M6 0L12 8H0L6 0Z" />
+              </svg>
+            </div>
+
+            {current !== null && current !== undefined && (
+              <span
+                className={`absolute top-4 whitespace-nowrap text-xs font-semibold tabular-nums transition-all duration-500 ease-out ${
+                  tickDirection === "up"
+                    ? "text-emerald-300"
+                    : tickDirection === "down"
+                      ? "text-red-300"
+                      : "text-slate-200"
+                }`}
+                style={labelPositionStyle}
+              >
+                {currentFormatted}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ChartPerformancePanel({
   symbol,
   performance,
@@ -1167,16 +1290,6 @@ function ChartPerformancePanel({
 }) {
   const isNse = symbol.toUpperCase().startsWith("NSE:");
   const nseClosed = isNse && !isNseMarketOpenIst();
-  const todayPct = computeRangePercent(
-    performance?.todayLow,
-    performance?.todayHigh,
-    performance?.currentPrice
-  );
-  const week52Pct = computeRangePercent(
-    performance?.week52Low,
-    performance?.week52High,
-    performance?.currentPrice
-  );
 
   const hasCircuits =
     performance?.lowerCircuit !== null &&
@@ -1235,28 +1348,6 @@ function ChartPerformancePanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {performance?.currentPrice !== null &&
-            performance?.currentPrice !== undefined && (
-              <span
-                className={`rounded-md border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors duration-300 ${
-                  tickDirection === "up"
-                    ? "border-emerald-400/70 bg-emerald-500/20 text-emerald-300"
-                    : tickDirection === "down"
-                      ? "border-red-400/70 bg-red-500/20 text-red-300"
-                      : "border-slate-700/80 bg-[var(--mtk-inset)] text-white"
-                }`}
-              >
-                Live:{" "}
-                {formatPerfPrice(
-                  performance.currentPrice,
-                  currencyRate,
-                  currencySymbol,
-                  displayCurrency,
-                  convertible
-                )}
-              </span>
-            )}
-
           {nseClosed ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-300">
               NSE Closed · Opens 09:15 IST
@@ -1279,132 +1370,34 @@ function ChartPerformancePanel({
       </div>
 
       {/* Today's Low / High Range Bar */}
-      <div className="mb-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs text-slate-400">Today&apos;s Low</p>
-            <p className="mt-1 text-base font-bold tabular-nums text-white">
-              {formatPerfPrice(
-                performance?.todayLow,
-                currencyRate,
-                currencySymbol,
-                displayCurrency,
-                convertible
-              )}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-slate-400">Today&apos;s High</p>
-            <p className="mt-1 text-base font-bold tabular-nums text-white">
-              {formatPerfPrice(
-                performance?.todayHigh,
-                currencyRate,
-                currencySymbol,
-                displayCurrency,
-                convertible
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="relative mt-2.5">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-700/80">
-            {performance?.todayLow !== null &&
-              performance?.todayLow !== undefined &&
-              performance?.todayHigh !== null &&
-              performance?.todayHigh !== undefined &&
-              performance.todayHigh > performance.todayLow && (
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/60 to-emerald-400/90 transition-all duration-500 ease-out"
-                  style={{ width: `${todayPct}%` }}
-                />
-              )}
-          </div>
-          {performance?.todayLow !== null &&
-            performance?.todayLow !== undefined &&
-            performance?.todayHigh !== null &&
-            performance?.todayHigh !== undefined &&
-            performance.todayHigh > performance.todayLow && (
-              <div
-                className="mt-1 -translate-x-1/2 transition-all duration-500 ease-out"
-                style={{ marginLeft: `${todayPct}%`, width: "fit-content" }}
-              >
-                <svg
-                  viewBox="0 0 12 8"
-                  className="h-2.5 w-3 text-white"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M6 0L12 8H0L6 0Z" />
-                </svg>
-              </div>
-            )}
-        </div>
-      </div>
+      <PerformanceRangeBar
+        lowLabel="Today's Low"
+        highLabel="Today's High"
+        low={performance?.todayLow}
+        high={performance?.todayHigh}
+        current={performance?.currentPrice}
+        tickDirection={tickDirection}
+        currencyRate={currencyRate}
+        currencySymbol={currencySymbol}
+        displayCurrency={displayCurrency}
+        convertible={convertible}
+        className="mb-3"
+      />
 
       {/* 52 Week Low / High Range Bar */}
-      <div className="mb-5 border-b border-slate-800/80 pb-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs text-slate-400">52 Week Low</p>
-            <p className="mt-1 text-base font-bold tabular-nums text-white">
-              {formatPerfPrice(
-                performance?.week52Low,
-                currencyRate,
-                currencySymbol,
-                displayCurrency,
-                convertible
-              )}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-slate-400">52 Week High</p>
-            <p className="mt-1 text-base font-bold tabular-nums text-white">
-              {formatPerfPrice(
-                performance?.week52High,
-                currencyRate,
-                currencySymbol,
-                displayCurrency,
-                convertible
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="relative mt-2.5">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-700/80">
-            {performance?.week52Low !== null &&
-              performance?.week52Low !== undefined &&
-              performance?.week52High !== null &&
-              performance?.week52High !== undefined &&
-              performance.week52High > performance.week52Low && (
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/60 to-emerald-400/90 transition-all duration-500 ease-out"
-                  style={{ width: `${week52Pct}%` }}
-                />
-              )}
-          </div>
-          {performance?.week52Low !== null &&
-            performance?.week52Low !== undefined &&
-            performance?.week52High !== null &&
-            performance?.week52High !== undefined &&
-            performance.week52High > performance.week52Low && (
-              <div
-                className="mt-1 -translate-x-1/2 transition-all duration-500 ease-out"
-                style={{ marginLeft: `${week52Pct}%`, width: "fit-content" }}
-              >
-                <svg
-                  viewBox="0 0 12 8"
-                  className="h-2.5 w-3 text-white"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M6 0L12 8H0L6 0Z" />
-                </svg>
-              </div>
-            )}
-        </div>
-      </div>
+      <PerformanceRangeBar
+        lowLabel="52 Week Low"
+        highLabel="52 Week High"
+        low={performance?.week52Low}
+        high={performance?.week52High}
+        current={performance?.currentPrice}
+        tickDirection={tickDirection}
+        currencyRate={currencyRate}
+        currencySymbol={currencySymbol}
+        displayCurrency={displayCurrency}
+        convertible={convertible}
+        className="mb-5 border-b border-slate-800/80 pb-3"
+      />
 
       {/* Key Metrics Grid: Open | Prev. Close | Volume + Circuits / VWAP */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
