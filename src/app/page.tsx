@@ -14,7 +14,9 @@ import EnergyCardSurface from "@/components/EnergyCardSurface";
 import MarktickrLogo from "@/components/MarktickrLogo";
 import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
+import IndianIpoSection from "@/components/IndianIpoSection";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
+import type { IndianIpoItem, IndianIpoStatus } from "@/app/api/ipo/route";
 import type { QuantAnalysis } from "@/lib/quantModel";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -333,6 +335,18 @@ export default function Home() {
   const [indiaProvider, setIndiaProvider] = useState<"angel_one" | "yahoo">(
     "yahoo"
   );
+  const [indianIpos, setIndianIpos] = useState<IndianIpoItem[]>([]);
+  const [indianIpoCounts, setIndianIpoCounts] = useState<
+    Record<IndianIpoStatus, number>
+  >({
+    open: 0,
+    pre_apply: 0,
+    upcoming: 0,
+    closed: 0,
+    listed: 0,
+  });
+  const [indianIpoUpdatedAt, setIndianIpoUpdatedAt] = useState("");
+  const [indianIpoSource, setIndianIpoSource] = useState("");
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [metalWeight, setMetalWeight] = useState<
@@ -408,11 +422,13 @@ export default function Home() {
 
   const [marketLoading, setMarketLoading] = useState(true);
   const [indiaLoading, setIndiaLoading] = useState(true);
+  const [indianIpoLoading, setIndianIpoLoading] = useState(true);
   const [cryptoLoading, setCryptoLoading] = useState(true);
   const [commoditiesLoading, setCommoditiesLoading] = useState(true);
   const [forexLoading, setForexLoading] = useState(true);
   const [marketError, setMarketError] = useState("");
   const [indiaError, setIndiaError] = useState("");
+  const [indianIpoError, setIndianIpoError] = useState("");
   const [cryptoError, setCryptoError] = useState("");
   const [commoditiesError, setCommoditiesError] = useState("");
   const [forexError, setForexError] = useState("");
@@ -810,14 +826,52 @@ export default function Home() {
     []
   );
 
+  const loadIndianIpos = useCallback(async (forceRefresh = false) => {
+    setIndianIpoLoading(true);
+    setIndianIpoError("");
+
+    try {
+      const res = await fetch(forceRefresh ? "/api/ipo?refresh=1" : "/api/ipo", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to load Indian IPO data");
+      }
+      setIndianIpos(Array.isArray(data.ipos) ? data.ipos : []);
+      if (data.counts) {
+        setIndianIpoCounts(data.counts);
+      }
+      setIndianIpoUpdatedAt(
+        typeof data.updatedAt === "string" ? data.updatedAt : ""
+      );
+      setIndianIpoSource(typeof data.source === "string" ? data.source : "");
+    } catch (err) {
+      setIndianIpoError(
+        err instanceof Error ? err.message : "Unable to load Indian IPO data"
+      );
+    } finally {
+      setIndianIpoLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadMarkets();
     loadIndiaMarkets();
+    loadIndianIpos();
     loadCrypto();
     loadCommodities();
     loadForex();
     loadNews();
-  }, [loadMarkets, loadIndiaMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
+  }, [
+    loadMarkets,
+    loadIndiaMarkets,
+    loadIndianIpos,
+    loadCrypto,
+    loadCommodities,
+    loadForex,
+    loadNews,
+  ]);
 
   // Poll live NSE prices every 15s while page is visible
   useEffect(() => {
@@ -1258,6 +1312,12 @@ export default function Home() {
               )}
             </div>
             <a
+              href="#ipo"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
+            >
+              IPO
+            </a>
+            <a
               href="#crypto"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-purple-300"
             >
@@ -1663,6 +1723,21 @@ export default function Home() {
               : addToWatchlist(sym, "india")
           }
           onAskAi={(prompt, yahooSymbol) => askAboutAsset(prompt, yahooSymbol)}
+        />
+
+        <IndianIpoSection
+          ipos={indianIpos}
+          counts={indianIpoCounts}
+          loading={indianIpoLoading}
+          error={indianIpoError}
+          updatedAt={indianIpoUpdatedAt}
+          source={indianIpoSource}
+          onRefresh={() => void loadIndianIpos(true)}
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          inrPerUsd={usdRates.INR || 85}
+          onAskAi={(prompt) => askAboutAsset(prompt)}
         />
 
         <section id="crypto" className="mb-12">
