@@ -152,7 +152,7 @@ export default function Watchlist({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-[#070a10] p-6">
+    <section className="rounded-2xl border border-slate-800/90 bg-[var(--mtk-card)] p-6">
       <div className="mb-5">
         <p className="mb-2 text-sm font-semibold tracking-widest text-cyan-400">
           YOUR PERSONAL MARKET TRACKER
@@ -169,7 +169,7 @@ export default function Watchlist({
         <select
           value={selectedAsset}
           onChange={(event) => setSelectedAsset(event.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-[#02040a] px-4 py-3 text-white outline-none focus:border-cyan-400"
+          className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] px-4 py-3 text-white outline-none focus:border-cyan-400"
         >
           <option value="">Choose a stock or cryptocurrency</option>
 
@@ -204,7 +204,7 @@ export default function Watchlist({
           savedAssets.map((asset) => (
             <div
               key={asset.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#02040a] p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[var(--mtk-inset)] p-4"
             >
               <div>
                 <p className="font-semibold">{asset.name}</p>

@@ -10,6 +10,7 @@ type StockChartProps = {
   currencySymbol?: string;
   convertible?: boolean;
   defaultMode?: "tradingview" | "converted";
+  theme?: "oled" | "navy";
 };
 
 type Candle = {
@@ -63,6 +64,7 @@ export default function StockChart({
   currencySymbol = "$",
   convertible = true,
   defaultMode = "tradingview",
+  theme = "oled",
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
 
@@ -142,12 +144,12 @@ export default function StockChart({
       autoSize: true,
       height: 460,
       layout: {
-        background: { color: "#02040a" },
+        background: { color: theme === "navy" ? "#07111f" : "#02040a" },
         textColor: "#cbd5e1",
       },
       grid: {
-        vertLines: { color: "#111827" },
-        horzLines: { color: "#111827" },
+        vertLines: { color: theme === "navy" ? "#1e293b" : "#111827" },
+        horzLines: { color: theme === "navy" ? "#1e293b" : "#111827" },
       },
       rightPriceScale: {
         borderColor: "#334155",
@@ -216,6 +218,7 @@ export default function StockChart({
     currencyRate,
     currencySymbol,
     displayCurrency,
+    theme,
   ]);
 
   const latestRaw = candles.length > 0 ? candles[candles.length - 1] : null;
@@ -236,8 +239,8 @@ export default function StockChart({
   )}&interval=D&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=1&details=1&hotlist=0&calendar=0`;
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-slate-800 bg-[#02040a]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[#060911] px-4 py-2.5">
+    <div className="w-full overflow-hidden rounded-xl border border-slate-800 bg-[var(--mtk-inset)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[var(--mtk-control)] px-4 py-2.5">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -245,7 +248,7 @@ export default function StockChart({
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeMode === "tradingview"
                 ? "bg-cyan-400 text-slate-950"
-                : "border border-slate-800 bg-[#02040a] text-slate-300 hover:border-cyan-400/60"
+                : "border border-slate-800 bg-[var(--mtk-inset)] text-slate-300 hover:border-cyan-400/60"
             }`}
           >
             TradingView
@@ -257,7 +260,7 @@ export default function StockChart({
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeMode === "converted"
                 ? "bg-emerald-400 text-slate-950"
-                : "border border-slate-800 bg-[#02040a] text-slate-300 hover:border-emerald-400/60"
+                : "border border-slate-800 bg-[var(--mtk-inset)] text-slate-300 hover:border-emerald-400/60"
             }`}
           >
             {convertible
@@ -355,13 +358,13 @@ export default function StockChart({
           <div ref={lwContainerRef} className="h-[460px] w-full" />
 
           {chartLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#02040a]/90 text-sm text-slate-300">
+            <div className="absolute inset-0 flex items-center justify-center bg-[var(--mtk-inset)]/90 text-sm text-slate-300">
               Loading {displayCurrency} candlestick chart...
             </div>
           )}
 
           {!chartLoading && chartError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#02040a]/95 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[var(--mtk-inset)]/95 text-center">
               <p className="text-sm text-red-400">{chartError}</p>
               <button
                 type="button"

@@ -1,8 +1,30 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-theme="oled"] {
   --background: #000000;
   --foreground: #ffffff;
+  --mtk-bg: #000000;
+  --mtk-header: rgba(0, 0, 0, 0.9);
+  --mtk-card: #070a10;
+  --mtk-inset: #02040a;
+  --mtk-panel: #03060c;
+  --mtk-control: #04070e;
+  --mtk-well: #06090f;
+  --mtk-active: #0b1220;
+}
+
+[data-theme="navy"] {
+  --background: #07111f;
+  --foreground: #ffffff;
+  --mtk-bg: #07111f;
+  --mtk-header: rgba(7, 17, 31, 0.85);
+  --mtk-card: #101e30;
+  --mtk-inset: #07111f;
+  --mtk-panel: #0b1628;
+  --mtk-control: #0d1c30;
+  --mtk-well: #091423;
+  --mtk-active: #14283d;
 }
 
 @theme inline {
@@ -20,4 +42,5 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  transition: background-color 0.25s ease;
 }

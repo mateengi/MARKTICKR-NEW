@@ -25,7 +25,7 @@ export default function LoadingSkeleton({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3, delay: index * 0.08 }}
-          className="animate-pulse overflow-hidden rounded-xl border border-slate-800/90 bg-[#070a10] p-5"
+          className="animate-pulse overflow-hidden rounded-xl border border-slate-800/90 bg-[var(--mtk-card)] p-5"
         >
           {type === "news" ? (
             <>
