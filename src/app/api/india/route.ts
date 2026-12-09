@@ -1,3 +1,8 @@
+import {
+  ANGEL_NSE_TOKENS,
+  fetchAngelOneNseQuotes,
+  isAngelOneConfigured,
+} from "@/lib/angelOne";
 import { getYahooAuth } from "@/lib/quantModel";
 import { NextResponse } from "next/server";
 
@@ -51,6 +56,7 @@ type IndiaMarketPayload = {
   stocks: IndiaStock[];
   updatedAt: string;
   marketState: string;
+  provider: "angel_one" | "yahoo";
   source: string;
   marketLensPortal: string;
 };
@@ -250,10 +256,19 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
     ...NSE_STOCKS.map((s) => s.yahooSymbol),
   ];
 
-  const [auth, batchQuotes] = await Promise.all([
+  const allTokens = allSymbols
+    .map((s) => ANGEL_NSE_TOKENS[s])
+    .filter((t): t is string => Boolean(t));
+
+  const [auth, batchQuotes, angelQuotes] = await Promise.all([
     getYahooAuth(false),
     fetchBatchV7Quotes(allSymbols),
+    isAngelOneConfigured()
+      ? fetchAngelOneNseQuotes(allTokens)
+      : Promise.resolve(new Map()),
   ]);
+
+  const usingAngel = angelQuotes.size > 0;
 
   // Warm D/E & exact ROE/Dividend cache without failing live pricing if slow
   await warmStaticFundamentals(
@@ -261,10 +276,28 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
     auth
   );
 
-  // Resolve Indices (batch first, parallel chart fallback for any missing)
+  // Resolve Indices (Angel One SmartAPI priority -> Yahoo batch -> chart fallback)
   const indexResults = await Promise.all(
     NSE_INDICES.map(async (idx): Promise<IndiaIndex | null> => {
+      const token = ANGEL_NSE_TOKENS[idx.symbol];
+      const aq = token ? angelQuotes.get(token) : undefined;
       const q = batchQuotes.get(idx.symbol.toUpperCase());
+
+      if (aq) {
+        return {
+          symbol: idx.symbol,
+          chartSymbol: idx.chartSymbol,
+          name: idx.name,
+          price: aq.ltp,
+          change: aq.netChange,
+          percentChange: aq.percentChange,
+          dayHigh: aq.high ?? toNum(q?.regularMarketDayHigh),
+          dayLow: aq.low ?? toNum(q?.regularMarketDayLow),
+          marketState:
+            typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+        };
+      }
+
       const qPrice = toNum(q?.regularMarketPrice);
       if (qPrice !== null) {
         return {
@@ -297,21 +330,29 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
   );
   const indices = indexResults.filter((x): x is IndiaIndex => x !== null);
 
-  // Resolve Stocks (batch first, parallel chart fallback for any missing)
+  // Resolve Stocks (Angel One SmartAPI priority -> Yahoo batch -> chart fallback)
   const stockResults = await Promise.all(
     NSE_STOCKS.map(async (item): Promise<IndiaStock | null> => {
+      const token = ANGEL_NSE_TOKENS[item.yahooSymbol];
+      const aq = token ? angelQuotes.get(token) : undefined;
       const q = batchQuotes.get(item.yahooSymbol.toUpperCase());
       const fund = fundamentalsCache.get(item.yahooSymbol);
 
-      let price = toNum(q?.regularMarketPrice);
-      let change = toNum(q?.regularMarketChange) ?? 0;
-      let percentChange = toNum(q?.regularMarketChangePercent) ?? 0;
-      let dayHigh = toNum(q?.regularMarketDayHigh);
-      let dayLow = toNum(q?.regularMarketDayLow);
-      let fiftyTwoWeekHigh = toNum(q?.fiftyTwoWeekHigh);
-      let fiftyTwoWeekLow = toNum(q?.fiftyTwoWeekLow);
+      let price = aq?.ltp ?? toNum(q?.regularMarketPrice);
+      let change = aq ? aq.netChange : (toNum(q?.regularMarketChange) ?? 0);
+      let percentChange = aq
+        ? aq.percentChange
+        : (toNum(q?.regularMarketChangePercent) ?? 0);
+      let dayHigh = aq?.high ?? toNum(q?.regularMarketDayHigh);
+      let dayLow = aq?.low ?? toNum(q?.regularMarketDayLow);
+      let fiftyTwoWeekHigh = aq?.week52High ?? toNum(q?.fiftyTwoWeekHigh);
+      let fiftyTwoWeekLow = aq?.week52Low ?? toNum(q?.fiftyTwoWeekLow);
       let marketState =
-        typeof q?.marketState === "string" ? q.marketState : undefined;
+        typeof q?.marketState === "string"
+          ? q.marketState
+          : aq
+            ? "REGULAR"
+            : undefined;
 
       if (price === null) {
         const fb = await fetchChartQuote(item.yahooSymbol);
@@ -390,7 +431,10 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
     stocks,
     updatedAt: new Date().toISOString(),
     marketState: overallState,
-    source: "NSE India Live Feed (Yahoo Finance Batch + Market Lens)",
+    provider: usingAngel ? "angel_one" : "yahoo",
+    source: usingAngel
+      ? "Angel One SmartAPI (Live NSE Exchange Feed) + Market Lens"
+      : "NSE India Live Feed (Yahoo Finance Batch + Market Lens)",
     marketLensPortal: "https://marketlens.nseindia.com",
   };
 }

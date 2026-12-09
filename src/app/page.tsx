@@ -330,6 +330,9 @@ export default function Home() {
   const [indiaStocks, setIndiaStocks] = useState<IndiaStock[]>([]);
   const [indiaUpdatedAt, setIndiaUpdatedAt] = useState("");
   const [indiaMarketState, setIndiaMarketState] = useState("");
+  const [indiaProvider, setIndiaProvider] = useState<"angel_one" | "yahoo">(
+    "yahoo"
+  );
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [metalWeight, setMetalWeight] = useState<
@@ -763,6 +766,9 @@ export default function Home() {
         setIndiaMarketState(
           typeof data.marketState === "string" ? data.marketState : ""
         );
+        if (data.provider === "angel_one" || data.provider === "yahoo") {
+          setIndiaProvider(data.provider);
+        }
       } catch (err) {
         if (!silent) {
           setIndiaError(
@@ -1563,6 +1569,7 @@ export default function Home() {
           error={indiaError}
           updatedAt={indiaUpdatedAt}
           marketState={indiaMarketState}
+          provider={indiaProvider}
           onRefresh={() => void loadIndiaMarkets(false, true)}
           displayCurrency={displayCurrency}
           displayRate={displayRate}

@@ -1,0 +1,258 @@
+import crypto from "node:crypto";
+
+export type AngelOneQuote = {
+  symbolToken: string;
+  tradingSymbol: string;
+  ltp: number;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  netChange: number;
+  percentChange: number;
+  week52High: number | null;
+  week52Low: number | null;
+};
+
+// Verified Angel One NSE Scrip Master tokens
+export const ANGEL_NSE_TOKENS: Record<string, string> = {
+  "^NSEI": "99926000",
+  "^CNXIT": "99926008",
+  "^NSEBANK": "99926009",
+  "^CNXPHARMA": "99926023",
+  "^CNXAUTO": "99926029",
+  "RELIANCE.NS": "2885",
+  "TCS.NS": "11536",
+  "HDFCBANK.NS": "1333",
+  "ICICIBANK.NS": "4963",
+  "INFY.NS": "1594",
+  "BHARTIARTL.NS": "10604",
+  "SBIN.NS": "3045",
+  "ITC.NS": "1660",
+  "LT.NS": "11483",
+  "HINDUNILVR.NS": "1394",
+  "BAJFINANCE.NS": "317",
+  "SUNPHARMA.NS": "3351",
+  "MARUTI.NS": "10999",
+  "AXISBANK.NS": "5900",
+  "WIPRO.NS": "3787",
+  "TATASTEEL.NS": "3499",
+  "ONGC.NS": "2475",
+  "NTPC.NS": "11630",
+  "M&M.NS": "2031",
+  "HCLTECH.NS": "7229",
+};
+
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function decodeBase32(secret: string): Buffer {
+  const cleaned = secret.toUpperCase().replace(/[\s=]/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(cleaned[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function generateTotp(secretBase32: string): string {
+  const key = decodeBase32(secretBase32);
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const msg = Buffer.alloc(8);
+  msg.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+  msg.writeUInt32BE(counter >>> 0, 4);
+
+  const hmac = crypto.createHmac("sha1", key).update(msg).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+
+  return String(code % 1_000_000).padStart(6, "0");
+}
+
+let cachedJwt: { token: string; expiresAt: number } | null = null;
+
+export function isAngelOneConfigured(): boolean {
+  const apiKey = process.env.ANGEL_API_KEY?.trim();
+  const directJwt = process.env.ANGEL_JWT_TOKEN?.trim();
+  const clientCode = process.env.ANGEL_CLIENT_CODE?.trim();
+  const password = process.env.ANGEL_PASSWORD?.trim();
+  const totpSecret = process.env.ANGEL_TOTP_SECRET?.trim();
+
+  return Boolean(
+    apiKey && (directJwt || (clientCode && password && totpSecret))
+  );
+}
+
+function buildAngelHeaders(apiKey: string, jwtToken?: string) {
+  const publicIp = process.env.ANGEL_CLIENT_PUBLIC_IP?.trim() || "127.0.0.1";
+  return {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "X-PrivateKey": apiKey,
+    "X-UserType": "USER",
+    "X-SourceID": "WEB",
+    "X-ClientLocalIP": "127.0.0.1",
+    "X-ClientPublicIP": publicIp,
+    "X-MACAddress": "00:00:00:00:00:00",
+    ...(jwtToken ? { Authorization: `Bearer ${jwtToken}` } : {}),
+  };
+}
+
+async function getAngelJwtToken(forceRefresh = false): Promise<string | null> {
+  const directJwt = process.env.ANGEL_JWT_TOKEN?.trim();
+  if (directJwt && !forceRefresh) return directJwt;
+
+  if (!forceRefresh && cachedJwt && Date.now() < cachedJwt.expiresAt) {
+    return cachedJwt.token;
+  }
+
+  const apiKey = process.env.ANGEL_API_KEY?.trim();
+  const clientCode = process.env.ANGEL_CLIENT_CODE?.trim();
+  const password = process.env.ANGEL_PASSWORD?.trim();
+  const totpSecret = process.env.ANGEL_TOTP_SECRET?.trim();
+
+  if (!apiKey || !clientCode || !password || !totpSecret) {
+    return null;
+  }
+
+  try {
+    const totp = generateTotp(totpSecret);
+    const res = await fetch(
+      "https://apiconnect.angelone.in/rest/auth/angelbroking/user/v1/loginByPassword",
+      {
+        method: "POST",
+        headers: buildAngelHeaders(apiKey),
+        body: JSON.stringify({
+          clientcode: clientCode,
+          password,
+          totp,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+
+    if (!res.ok) return null;
+    const json = await res.json();
+    const jwt = json?.data?.jwtToken;
+    if (!json?.status || typeof jwt !== "string" || !jwt) {
+      return null;
+    }
+
+    cachedJwt = {
+      token: jwt,
+      expiresAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
+    };
+    return jwt;
+  } catch {
+    return null;
+  }
+}
+
+function toFinite(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export async function fetchAngelOneNseQuotes(
+  tokens: string[]
+): Promise<Map<string, AngelOneQuote>> {
+  const result = new Map<string, AngelOneQuote>();
+  const apiKey = process.env.ANGEL_API_KEY?.trim();
+  if (!apiKey || !isAngelOneConfigured() || tokens.length === 0) {
+    return result;
+  }
+
+  const callQuoteEndpoint = async (jwt: string) => {
+    return fetch(
+      "https://apiconnect.angelone.in/rest/secure/angelbroking/market/v1/quote/",
+      {
+        method: "POST",
+        headers: buildAngelHeaders(apiKey, jwt),
+        body: JSON.stringify({
+          mode: "FULL",
+          exchangeTokens: {
+            NSE: tokens.slice(0, 50),
+          },
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+  };
+
+  try {
+    let jwt = await getAngelJwtToken(false);
+    if (!jwt) return result;
+
+    let res = await callQuoteEndpoint(jwt);
+    if (res.status === 401 || res.status === 403) {
+      jwt = await getAngelJwtToken(true);
+      if (!jwt) return result;
+      res = await callQuoteEndpoint(jwt);
+    }
+
+    if (!res.ok) return result;
+    const json = await res.json();
+    if (!json?.status && (json?.errorcode === "AB1010" || json?.errorcode === "AG8001")) {
+      jwt = await getAngelJwtToken(true);
+      if (!jwt) return result;
+      res = await callQuoteEndpoint(jwt);
+      if (!res.ok) return result;
+    }
+
+    const finalJson = res.bodyUsed ? json : await res.json();
+    const fetched: unknown[] = Array.isArray(finalJson?.data?.fetched)
+      ? finalJson.data.fetched
+      : [];
+
+    for (const raw of fetched) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const symbolToken =
+        typeof item.symbolToken === "string" ? item.symbolToken : "";
+      const ltp = toFinite(item.ltp);
+      if (!symbolToken || ltp === null) continue;
+
+      const close = toFinite(item.close);
+      const netChange =
+        toFinite(item.netChange) ?? (close !== null ? ltp - close : 0);
+      const percentChange =
+        toFinite(item.percentChange) ??
+        (close !== null && close > 0 ? (netChange / close) * 100 : 0);
+
+      result.set(symbolToken, {
+        symbolToken,
+        tradingSymbol:
+          typeof item.tradingSymbol === "string" ? item.tradingSymbol : "",
+        ltp,
+        open: toFinite(item.open),
+        high: toFinite(item.high),
+        low: toFinite(item.low),
+        close,
+        netChange,
+        percentChange,
+        week52High: toFinite(item["52WeekHigh"]),
+        week52Low: toFinite(item["52WeekLow"]),
+      });
+    }
+  } catch {
+    // Caller falls back cleanly to Yahoo Finance quotes
+  }
+
+  return result;
+}
