@@ -1,8 +1,8 @@
 import {
-  ANGEL_NSE_TOKENS,
   fetchAngelOneCandles,
   fetchAngelOneNseQuotes,
   isAngelOneConfigured,
+  resolveAngelNseToken,
 } from "@/lib/angelOne";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
@@ -331,7 +331,8 @@ async function getChartPerformance(
   }
 
   const job = (async (): Promise<ChartPerformance | null> => {
-    const token = ANGEL_NSE_TOKENS[yahooSymbol];
+    const token =
+      resolveAngelNseToken(symbol) ?? resolveAngelNseToken(yahooSymbol);
     let angelPerf: ChartPerformance | null = null;
 
     if (!preferYahoo && token && isAngelOneConfigured()) {
@@ -466,7 +467,11 @@ export async function GET(request: Request) {
     const requestPromise = pendingRequests.has(cacheKey)
       ? pendingRequests.get(cacheKey)!
       : (async (): Promise<CacheEntry["data"]> => {
-          if (ANGEL_NSE_TOKENS[yahooSymbol] && isAngelOneConfigured()) {
+          if (
+            (resolveAngelNseToken(symbol) ??
+              resolveAngelNseToken(yahooSymbol)) &&
+            isAngelOneConfigured()
+          ) {
             const angelCandles = await fetchAngelOneCandles(
               yahooSymbol,
               range,

@@ -1,3 +1,4 @@
+import { NSE_EQUITY_TOKENS } from "@/data/nseScripTokens";
 import crypto from "node:crypto";
 
 export type AngelOneQuote = {
@@ -18,34 +19,61 @@ export type AngelOneQuote = {
   upperCircuit: number | null;
 };
 
-// Verified Angel One NSE Scrip Master tokens
+// Verified Angel One NSE Index tokens (equities resolve via NSE_EQUITY_TOKENS universe)
 export const ANGEL_NSE_TOKENS: Record<string, string> = {
   "^NSEI": "99926000",
   "^CNXIT": "99926008",
   "^NSEBANK": "99926009",
   "^CNXPHARMA": "99926023",
   "^CNXAUTO": "99926029",
-  "RELIANCE.NS": "2885",
-  "TCS.NS": "11536",
-  "HDFCBANK.NS": "1333",
-  "ICICIBANK.NS": "4963",
-  "INFY.NS": "1594",
-  "BHARTIARTL.NS": "10604",
-  "SBIN.NS": "3045",
-  "ITC.NS": "1660",
-  "LT.NS": "11483",
-  "HINDUNILVR.NS": "1394",
-  "BAJFINANCE.NS": "317",
-  "SUNPHARMA.NS": "3351",
-  "MARUTI.NS": "10999",
-  "AXISBANK.NS": "5900",
-  "WIPRO.NS": "3787",
-  "TATASTEEL.NS": "3499",
-  "ONGC.NS": "2475",
-  "NTPC.NS": "11630",
-  "M&M.NS": "2031",
-  "HCLTECH.NS": "7229",
+  "NSE:NIFTY": "99926000",
+  "NSE:NIFTY50": "99926000",
+  "NSE:BANKNIFTY": "99926009",
+  "NSE:CNXIT": "99926008",
+  "NSE:CNXAUTO": "99926029",
+  "NSE:CNXPHARMA": "99926023",
 };
+
+export function resolveAngelNseToken(symbolOrYahoo: string): string | null {
+  const upper = symbolOrYahoo.trim().toUpperCase();
+  if (!upper) return null;
+  if (ANGEL_NSE_TOKENS[upper]) return ANGEL_NSE_TOKENS[upper];
+
+  let ticker = upper;
+  if (ticker.startsWith("NSE:")) {
+    ticker = ticker.slice(4);
+  }
+  if (ticker.endsWith(".NS")) {
+    ticker = ticker.slice(0, -3);
+  }
+  return NSE_EQUITY_TOKENS[ticker] || null;
+}
+
+export function searchAngelNseEquities(
+  rawQuery: string,
+  limit = 12
+): Array<{ ticker: string; token: string }> {
+  const q = rawQuery.trim().toUpperCase().replace(/^NSE:/, "").replace(/\.NS$/, "");
+  if (!q) return [];
+
+  const exact: Array<{ ticker: string; token: string }> = [];
+  const prefix: Array<{ ticker: string; token: string }> = [];
+  const contains: Array<{ ticker: string; token: string }> = [];
+
+  for (const [ticker, token] of Object.entries(NSE_EQUITY_TOKENS)) {
+    if (ticker === q) {
+      exact.push({ ticker, token });
+    } else if (ticker.startsWith(q)) {
+      prefix.push({ ticker, token });
+    } else if (ticker.includes(q)) {
+      contains.push({ ticker, token });
+    }
+  }
+
+  return [...exact, ...prefix, ...contains].slice(0, limit);
+}
+
+export const NSE_EQUITY_UNIVERSE_COUNT = Object.keys(NSE_EQUITY_TOKENS).length;
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -187,11 +215,12 @@ export async function fetchAngelOneNseQuotes(
 ): Promise<Map<string, AngelOneQuote>> {
   const result = new Map<string, AngelOneQuote>();
   const apiKey = process.env.ANGEL_API_KEY?.trim();
-  if (!apiKey || !isAngelOneConfigured() || tokens.length === 0) {
+  const uniqueTokens = Array.from(new Set(tokens.filter(Boolean)));
+  if (!apiKey || !isAngelOneConfigured() || uniqueTokens.length === 0) {
     return result;
   }
 
-  const callQuoteEndpoint = async (jwt: string) => {
+  const callQuoteEndpoint = async (jwt: string, batch: string[]) => {
     return fetch(
       "https://apiconnect.angelone.in/rest/secure/angelbroking/market/v1/quote/",
       {
@@ -200,7 +229,7 @@ export async function fetchAngelOneNseQuotes(
         body: JSON.stringify({
           mode: "FULL",
           exchangeTokens: {
-            NSE: tokens.slice(0, 50),
+            NSE: batch,
           },
         }),
         cache: "no-store",
@@ -213,80 +242,96 @@ export async function fetchAngelOneNseQuotes(
     let jwt = await getAngelJwtToken(false);
     if (!jwt) return result;
 
-    let res = await callQuoteEndpoint(jwt);
-    if (res.status === 401 || res.status === 403) {
-      jwt = await getAngelJwtToken(true);
-      if (!jwt) return result;
-      res = await callQuoteEndpoint(jwt);
-    }
-
-    if (!res.ok) {
-      lastAngelStatus = `quote_http_${res.status}`;
-      return result;
-    }
-    const json = await res.json();
-    if (!json?.status && (json?.errorcode === "AB1010" || json?.errorcode === "AG8001")) {
-      jwt = await getAngelJwtToken(true);
-      if (!jwt) return result;
-      res = await callQuoteEndpoint(jwt);
-      if (!res.ok) {
-        lastAngelStatus = `quote_retry_http_${res.status}`;
-        return result;
+    // Angel One accepts up to 50 tokens per /quote call (1 req/sec rate limit)
+    for (let i = 0; i < uniqueTokens.length; i += 50) {
+      if (i > 0) {
+        await new Promise((r) => setTimeout(r, 1050));
       }
-    }
+      const batch = uniqueTokens.slice(i, i + 50);
 
-    const finalJson = res.bodyUsed ? json : await res.json();
-    const fetched: unknown[] = Array.isArray(finalJson?.data?.fetched)
-      ? finalJson.data.fetched
-      : [];
-    if (fetched.length > 0) {
-      lastAngelStatus = "ok";
-    } else {
-      lastAngelStatus = `quote_empty_${finalJson?.errorcode || finalJson?.message || "0"}`;
-    }
+      let res = await callQuoteEndpoint(jwt, batch);
+      if (res.status === 401) {
+        jwt = await getAngelJwtToken(true);
+        if (!jwt) break;
+        res = await callQuoteEndpoint(jwt, batch);
+      } else if (res.status === 403) {
+        await new Promise((r) => setTimeout(r, 1050));
+        res = await callQuoteEndpoint(jwt, batch);
+      }
 
-    for (const raw of fetched) {
-      if (!raw || typeof raw !== "object") continue;
-      const item = raw as Record<string, unknown>;
-      const symbolToken =
-        typeof item.symbolToken === "string" ? item.symbolToken : "";
-      const ltp = toFinite(item.ltp);
-      if (!symbolToken || ltp === null) continue;
+      if (!res.ok) {
+        lastAngelStatus = `quote_http_${res.status}`;
+        continue;
+      }
 
-      const close = toFinite(item.close);
-      const netChange =
-        toFinite(item.netChange) ?? (close !== null ? ltp - close : 0);
-      const percentChange =
-        toFinite(item.percentChange) ??
-        (close !== null && close > 0 ? (netChange / close) * 100 : 0);
+      let finalJson = await res.json();
+      if (
+        !finalJson?.status &&
+        (finalJson?.errorcode === "AB1010" || finalJson?.errorcode === "AG8001")
+      ) {
+        jwt = await getAngelJwtToken(true);
+        if (!jwt) break;
+        res = await callQuoteEndpoint(jwt, batch);
+        if (!res.ok) {
+          lastAngelStatus = `quote_retry_http_${res.status}`;
+          continue;
+        }
+        finalJson = await res.json();
+      }
 
-      const week52High = toFinite(item["52WeekHigh"]);
-      const week52Low = toFinite(item["52WeekLow"]);
-      const volume = toFinite(item.tradeVolume);
-      const vwap = toFinite(item.avgPrice);
-      const lowerCircuit = toFinite(item.lowerCircuit);
-      const upperCircuit = toFinite(item.upperCircuit);
+      const fetched: unknown[] = Array.isArray(finalJson?.data?.fetched)
+        ? finalJson.data.fetched
+        : [];
+      if (fetched.length > 0) {
+        lastAngelStatus = "ok";
+      } else if (result.size === 0) {
+        lastAngelStatus = `quote_empty_${finalJson?.errorcode || finalJson?.message || "0"}`;
+      }
 
-      result.set(symbolToken, {
-        symbolToken,
-        tradingSymbol:
-          typeof item.tradingSymbol === "string" ? item.tradingSymbol : "",
-        ltp,
-        open: toFinite(item.open),
-        high: toFinite(item.high),
-        low: toFinite(item.low),
-        close,
-        netChange,
-        percentChange,
-        week52High: week52High !== null && week52High > 0 ? week52High : null,
-        week52Low: week52Low !== null && week52Low > 0 ? week52Low : null,
-        volume: volume !== null && volume > 0 ? volume : null,
-        vwap: vwap !== null && vwap > 0 ? vwap : null,
-        lowerCircuit:
-          lowerCircuit !== null && lowerCircuit > 0 ? lowerCircuit : null,
-        upperCircuit:
-          upperCircuit !== null && upperCircuit > 0 ? upperCircuit : null,
-      });
+      for (const raw of fetched) {
+        if (!raw || typeof raw !== "object") continue;
+        const item = raw as Record<string, unknown>;
+        const symbolToken =
+          typeof item.symbolToken === "string" ? item.symbolToken : "";
+        const ltp = toFinite(item.ltp);
+        if (!symbolToken || ltp === null) continue;
+
+        const close = toFinite(item.close);
+        const netChange =
+          toFinite(item.netChange) ?? (close !== null ? ltp - close : 0);
+        const percentChange =
+          toFinite(item.percentChange) ??
+          (close !== null && close > 0 ? (netChange / close) * 100 : 0);
+
+        const week52High = toFinite(item["52WeekHigh"]);
+        const week52Low = toFinite(item["52WeekLow"]);
+        const volume = toFinite(item.tradeVolume);
+        const vwap = toFinite(item.avgPrice);
+        const lowerCircuit = toFinite(item.lowerCircuit);
+        const upperCircuit = toFinite(item.upperCircuit);
+
+        result.set(symbolToken, {
+          symbolToken,
+          tradingSymbol:
+            typeof item.tradingSymbol === "string" ? item.tradingSymbol : "",
+          ltp,
+          open: toFinite(item.open),
+          high: toFinite(item.high),
+          low: toFinite(item.low),
+          close,
+          netChange,
+          percentChange,
+          week52High:
+            week52High !== null && week52High > 0 ? week52High : null,
+          week52Low: week52Low !== null && week52Low > 0 ? week52Low : null,
+          volume: volume !== null && volume > 0 ? volume : null,
+          vwap: vwap !== null && vwap > 0 ? vwap : null,
+          lowerCircuit:
+            lowerCircuit !== null && lowerCircuit > 0 ? lowerCircuit : null,
+          upperCircuit:
+            upperCircuit !== null && upperCircuit > 0 ? upperCircuit : null,
+        });
+      }
     }
   } catch {
     // Caller falls back cleanly to Yahoo Finance quotes
@@ -383,7 +428,7 @@ export async function fetchAngelOneCandles(
   range: string,
   interval = "1d"
 ): Promise<AngelCandle[] | null> {
-  const token = ANGEL_NSE_TOKENS[yahooSymbol];
+  const token = resolveAngelNseToken(yahooSymbol);
   const apiKey = process.env.ANGEL_API_KEY?.trim();
   if (!token || !apiKey || !isAngelOneConfigured()) {
     return null;

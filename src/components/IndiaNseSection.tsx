@@ -6,7 +6,7 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbButton from "@/components/RgbButton";
 import RgbCard from "@/components/RgbCard";
 import StockChart from "@/components/StockChart";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type IndiaNseSectionProps = {
   indices: IndiaIndex[];
@@ -109,8 +109,89 @@ export default function IndiaNseSection({
   const [selectedPreset, setSelectedPreset] = useState<LensPreset>("all");
   const [selectedSector, setSelectedSector] = useState("ALL");
   const [lensQuery, setLensQuery] = useState("");
+  const [remoteSearchState, setRemoteSearchState] = useState<{
+    query: string;
+    results: IndiaStock[];
+  }>({ query: "", results: [] });
+  const [remoteSearchLoading, setRemoteSearchLoading] = useState(false);
+  const [pinnedRemoteStocks, setPinnedRemoteStocks] = useState<IndiaStock[]>(
+    []
+  );
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [showAllIndia, setShowAllIndia] = useState(false);
+
+  const trimmedQuery = lensQuery.trim();
+  const lowerQuery = trimmedQuery.toLowerCase();
+  const isLensKeyword =
+    lowerQuery.includes("high roe") ||
+    lowerQuery.includes("low pe") ||
+    lowerQuery.includes("breakout") ||
+    lowerQuery.includes("dma") ||
+    lowerQuery.includes("low debt") ||
+    lowerQuery.includes("dividend") ||
+    lowerQuery.includes("income");
+  const canRemoteSearch = trimmedQuery.length >= 2 && !isLensKeyword;
+
+  // Live debounced search across all 2,826 NSE equities (Angel One Scrip Master)
+  useEffect(() => {
+    if (!canRemoteSearch) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      setRemoteSearchLoading(true);
+      try {
+        const res = await fetch(
+          `/api/india?q=${encodeURIComponent(trimmedQuery)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data?.results)) {
+          setRemoteSearchState({
+            query: trimmedQuery,
+            results: data.results as IndiaStock[],
+          });
+        }
+      } catch {
+        // Ignore aborts or transient search failures
+      } finally {
+        if (!cancelled) {
+          setRemoteSearchLoading(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [canRemoteSearch, trimmedQuery]);
+
+  const remoteSearchResults = useMemo(
+    () =>
+      canRemoteSearch && remoteSearchState.query === trimmedQuery
+        ? remoteSearchState.results
+        : [],
+    [canRemoteSearch, remoteSearchState, trimmedQuery]
+  );
+
+  const combinedStocks = useMemo(() => {
+    const bySymbol = new Map<string, IndiaStock>();
+    for (const s of stocks) {
+      bySymbol.set(s.symbol, s);
+    }
+    if (trimmedQuery) {
+      for (const r of remoteSearchResults) {
+        if (!bySymbol.has(r.symbol)) {
+          bySymbol.set(r.symbol, r);
+        }
+      }
+    }
+    return Array.from(bySymbol.values());
+  }, [stocks, remoteSearchResults, trimmedQuery]);
 
   const sectors = useMemo(() => {
     const set = new Set<string>();
@@ -126,7 +207,7 @@ export default function IndiaNseSection({
   const screenedStocks = useMemo(() => {
     const q = lensQuery.trim().toLowerCase();
 
-    let list = stocks.filter((stock) => {
+    let list = combinedStocks.filter((stock) => {
       if (selectedSector !== "ALL" && stock.sector !== selectedSector) {
         return false;
       }
@@ -200,7 +281,7 @@ export default function IndiaNseSection({
     }
 
     return list;
-  }, [stocks, selectedPreset, selectedSector, lensQuery]);
+  }, [combinedStocks, selectedPreset, selectedSector, lensQuery]);
 
   const displayedStocks =
     showAllIndia ||
@@ -221,9 +302,9 @@ export default function IndiaNseSection({
       ? 1
       : displayRate / Math.max(1, inrPerUsd);
 
-  const activeStockMeta = stocks.find(
-    (s) => s.chartSymbol === selectedChartSymbol
-  );
+  const activeStockMeta =
+    combinedStocks.find((s) => s.chartSymbol === selectedChartSymbol) ||
+    pinnedRemoteStocks.find((s) => s.chartSymbol === selectedChartSymbol);
   const activeIndexMeta = indices.find(
     (i) => i.chartSymbol === selectedChartSymbol
   );
@@ -234,16 +315,26 @@ export default function IndiaNseSection({
     "RELIANCE";
 
   const chartSelectOptions = useMemo(() => {
-    const opts: Array<{ symbol: string; label: string }> = [
-      ...indices.map((i) => ({
-        symbol: i.chartSymbol,
-        label: `${i.name} Index (${i.symbol})`,
-      })),
-      ...stocks.map((s) => ({
-        symbol: s.chartSymbol,
-        label: `${s.name} (NSE:${s.symbol})`,
-      })),
-    ];
+    const seen = new Set<string>();
+    const opts: Array<{ symbol: string; label: string }> = [];
+    for (const i of indices) {
+      if (!seen.has(i.chartSymbol)) {
+        seen.add(i.chartSymbol);
+        opts.push({
+          symbol: i.chartSymbol,
+          label: `${i.name} Index (${i.symbol})`,
+        });
+      }
+    }
+    for (const s of [...stocks, ...pinnedRemoteStocks, ...remoteSearchResults]) {
+      if (!seen.has(s.chartSymbol)) {
+        seen.add(s.chartSymbol);
+        opts.push({
+          symbol: s.chartSymbol,
+          label: `${s.name} (NSE:${s.symbol})`,
+        });
+      }
+    }
     if (opts.length === 0) {
       return [
         { symbol: "NSE:RELIANCE", label: "Reliance Industries (NSE:RELIANCE)" },
@@ -252,9 +343,19 @@ export default function IndiaNseSection({
       ];
     }
     return opts;
-  }, [indices, stocks]);
+  }, [indices, stocks, pinnedRemoteStocks, remoteSearchResults]);
 
   function handleSelectChart(chartSym: string) {
+    const matchedRemote = remoteSearchResults.find(
+      (s) => s.chartSymbol === chartSym
+    );
+    if (
+      matchedRemote &&
+      !stocks.some((s) => s.chartSymbol === chartSym) &&
+      !pinnedRemoteStocks.some((s) => s.chartSymbol === chartSym)
+    ) {
+      setPinnedRemoteStocks((prev) => [...prev, matchedRemote]);
+    }
     onSelectChartSymbol(chartSym);
     document
       .getElementById("india-nse-chart")
@@ -391,9 +492,18 @@ export default function IndiaNseSection({
               type="search"
               value={lensQuery}
               onChange={(e) => setLensQuery(e.target.value)}
-              placeholder='NSE Lens Query: "RELIANCE", "Technology", or try "high roe", "low pe", "breakout", "dividend"...'
+              placeholder='Search all 2,826 NSE stocks (e.g. HAL, SUZLON, DMART) or try "high roe", "low pe", "breakout"...'
               className="w-full rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-400"
             />
+            {lensQuery.trim().length >= 2 && (
+              <p className="mt-1 text-[11px] text-slate-400">
+                {remoteSearchLoading
+                  ? "Searching all 2,826 NSE equities via Angel One SmartAPI..."
+                  : remoteSearchResults.length > 0
+                    ? `Showing NIFTY 50 + ${remoteSearchResults.filter((r) => !stocks.some((s) => s.symbol === r.symbol)).length} additional NSE matches`
+                    : "Searching NIFTY 50 leaders"}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] p-1">
