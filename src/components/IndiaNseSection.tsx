@@ -264,7 +264,7 @@ export default function IndiaNseSection({
               🇮🇳 INDIA · NSE MARKET LENS
             </span>
             {stocks.length > 0 && (
-              <span className="rounded-full border border-slate-700 bg-[#0d1d2b] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+              <span className="rounded-full border border-slate-700 bg-[#04070e] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
                 Breadth:{" "}
                 <span className="font-bold text-emerald-400">
                   {advances} Adv
@@ -299,7 +299,7 @@ export default function IndiaNseSection({
             href="https://marketlens.nseindia.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-lg border border-amber-500/40 bg-[#101e30] px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/10"
+            className="rounded-lg border border-amber-500/40 bg-[#070a10] px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/10"
           >
             Official NSE Market Lens ↗
           </a>
@@ -307,7 +307,7 @@ export default function IndiaNseSection({
           <button
             type="button"
             onClick={onRefresh}
-            className="rounded-lg border border-emerald-500/40 bg-[#0d1d2b] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
+            className="rounded-lg border border-emerald-500/40 bg-[#04070e] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
           >
             Refresh NSE
           </button>
@@ -327,8 +327,8 @@ export default function IndiaNseSection({
                 onClick={() => handleSelectChart(idx.chartSymbol)}
                 className={`rounded-xl border p-3.5 text-left transition ${
                   isSelected
-                    ? "border-amber-400 bg-[#132336] shadow-[0_0_16px_rgba(245,158,11,0.22)]"
-                    : "border-slate-800 bg-[#0b1726] hover:border-amber-500/50"
+                    ? "border-amber-400 bg-[#0b1220] shadow-[0_0_16px_rgba(245,158,11,0.22)]"
+                    : "border-slate-800 bg-[#03060c] hover:border-amber-500/50"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -367,7 +367,7 @@ export default function IndiaNseSection({
       )}
 
       {/* Market Lens Screener Controls */}
-      <div className="mb-5 space-y-3 rounded-xl border border-slate-800 bg-[#091423] p-4">
+      <div className="mb-5 space-y-3 rounded-xl border border-slate-800 bg-[#06090f] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex-1 min-w-[240px]">
             <label htmlFor="nse-lens-search" className="sr-only">
@@ -379,11 +379,11 @@ export default function IndiaNseSection({
               value={lensQuery}
               onChange={(e) => setLensQuery(e.target.value)}
               placeholder='NSE Lens Query: "RELIANCE", "Technology", or try "high roe", "low pe", "breakout", "dividend"...'
-              className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-400"
+              className="w-full rounded-lg border border-slate-700 bg-[#02040a] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-400"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#07111f] p-1">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#02040a] p-1">
             <button
               type="button"
               onClick={() => setViewMode("cards")}
@@ -420,7 +420,7 @@ export default function IndiaNseSection({
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 selectedPreset === preset.id
                   ? "bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950"
-                  : "border border-slate-700 bg-[#0d1c30] text-slate-300 hover:border-amber-400/60"
+                  : "border border-slate-700 bg-[#04070e] text-slate-300 hover:border-amber-400/60"
               }`}
             >
               {preset.label}
@@ -444,7 +444,7 @@ export default function IndiaNseSection({
               className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                 selectedSector === sec
                   ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50"
-                  : "bg-[#0d1c30] text-slate-400 hover:text-slate-200"
+                  : "bg-[#04070e] text-slate-400 hover:text-slate-200"
               }`}
             >
               {sec === "ALL" ? "All Sectors" : sec}
@@ -459,7 +459,7 @@ export default function IndiaNseSection({
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-44 animate-pulse rounded-xl border border-slate-800 bg-[#0d192a] p-5"
+              className="h-44 animate-pulse rounded-xl border border-slate-800 bg-[#070a10] p-5"
             />
           ))}
         </div>
@@ -470,7 +470,7 @@ export default function IndiaNseSection({
       )}
 
       {!loading && !error && screenedStocks.length === 0 && (
-        <div className="rounded-xl border border-slate-800 bg-[#0b1726] p-6 text-center text-sm text-slate-400">
+        <div className="rounded-xl border border-slate-800 bg-[#03060c] p-6 text-center text-sm text-slate-400">
           No NSE stocks matched this Market Lens screen.{" "}
           <button
             type="button"
@@ -498,7 +498,7 @@ export default function IndiaNseSection({
               <RgbCard
                 key={stock.symbol}
                 variant="india"
-                className={`flex h-full flex-col justify-between bg-[#0f1d2e] p-4 ${
+                className={`flex h-full flex-col justify-between bg-[#070a10] p-4 ${
                   selected ? "ring-1 ring-amber-400/70" : ""
                 }`}
               >
@@ -551,7 +551,7 @@ export default function IndiaNseSection({
                   )}
 
                   {/* Market Lens Fundamental Snapshot */}
-                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-800 bg-[#08121f] p-2 text-[11px]">
+                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-800 bg-[#02040a] p-2 text-[11px]">
                     <div>
                       <span className="block text-[9px] text-slate-500">
                         P/E
@@ -600,7 +600,7 @@ export default function IndiaNseSection({
                         stock.yahooSymbol
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-md border border-blue-500/40 bg-[#0b1628] px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition hover:border-blue-400"
+                    className="inline-flex items-center gap-1 rounded-md border border-blue-500/40 bg-[#03060c] px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition hover:border-blue-400"
                   >
                     <GeminiSparkle className="h-3 w-3" />
                     <span>Ask AI</span>
@@ -629,9 +629,9 @@ export default function IndiaNseSection({
       )}
 
       {displayedStocks.length > 0 && viewMode === "table" && (
-        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#091423]">
+        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#06090f]">
           <table className="w-full min-w-[820px] text-left text-xs">
-            <thead className="border-b border-slate-800 bg-[#0c1a2d] text-[11px] uppercase tracking-wider text-slate-400">
+            <thead className="border-b border-slate-800 bg-[#04070e] text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-3.5 py-3">NSE Stock</th>
                 <th className="px-3 py-3">Sector</th>
@@ -653,7 +653,7 @@ export default function IndiaNseSection({
                 return (
                   <tr
                     key={s.symbol}
-                    className="transition hover:bg-[#102036]"
+                    className="transition hover:bg-[#0b1220]"
                   >
                     <td className="px-3.5 py-2.5">
                       <button
@@ -734,7 +734,7 @@ export default function IndiaNseSection({
                               s.yahooSymbol
                             )
                           }
-                          className="rounded border border-blue-500/40 bg-[#0b1628] px-2 py-1 text-[10px] font-semibold text-sky-300 hover:border-blue-400"
+                          className="rounded border border-blue-500/40 bg-[#03060c] px-2 py-1 text-[10px] font-semibold text-sky-300 hover:border-blue-400"
                         >
                           AI
                         </button>
@@ -797,7 +797,7 @@ export default function IndiaNseSection({
                 activeStockMeta?.yahooSymbol || activeIndexMeta?.symbol
               )
             }
-            className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+            className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
           >
             <GeminiSparkle className="h-3.5 w-3.5" />
             <span>Ask AI about {selectedChartSymbol.split(":").pop()}</span>
@@ -815,7 +815,7 @@ export default function IndiaNseSection({
             id="india-nse-chart-select"
             value={selectedChartSymbol}
             onChange={(e) => onSelectChartSymbol(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-amber-400"
+            className="rounded-lg border border-slate-700 bg-[#070a10] px-4 py-3 text-white outline-none focus:border-amber-400"
           >
             {chartSelectOptions.map((opt) => (
               <option key={opt.symbol} value={opt.symbol}>

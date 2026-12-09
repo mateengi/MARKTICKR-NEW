@@ -903,7 +903,7 @@ export default function Home() {
       <RgbCard
         key={`${article.url}-${index}`}
         outerClassName="h-full"
-        className="h-full bg-[#101e30] p-5"
+        className="h-full bg-[#070a10] p-5"
       >
         <article className="h-full">
           {showImage && article.urlToImage && (
@@ -960,13 +960,13 @@ export default function Home() {
             interactiveSpotlight={false}
             variant="gemini"
             outerClassName="mt-4"
-            className="bg-[#07111f] p-[1px]"
+            className="bg-[#02040a] p-[1px]"
           >
             <button
               type="button"
               onClick={() => analyzeNews(article)}
               disabled={analyzingNews !== ""}
-              className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#07111f] px-4 py-3 font-semibold text-cyan-200 transition hover:bg-[#14283d] disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#02040a] px-4 py-3 font-semibold text-cyan-200 transition hover:bg-[#0b1220] disabled:opacity-50"
             >
               <GeminiSparkle className="h-4 w-4" />
               <span>
@@ -982,7 +982,7 @@ export default function Home() {
               hoverable={false}
               variant="gemini"
               outerClassName="mt-4"
-              className="bg-[#07111f] p-4 text-sm text-slate-200"
+              className="bg-[#02040a] p-4 text-sm text-slate-200"
             >
               <p className="mb-2 flex items-center gap-2 font-semibold">
                 <GeminiSparkle className="h-4 w-4" />
@@ -1005,8 +1005,8 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-[#07111f] text-white">
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#07111f]/85 px-6 py-4 backdrop-blur-md">
+    <main className="min-h-screen bg-[#000000] text-white">
+      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[#000000]/90 px-6 py-4 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <a
             href="#"
@@ -1088,7 +1088,7 @@ export default function Home() {
               value={displayCurrency}
               onChange={(e) => setDisplayCurrency(e.target.value)}
               aria-label="Global display currency"
-              className="rounded-lg border border-emerald-500/50 bg-[#0d1d2b] px-3 py-1.5 text-xs font-semibold text-emerald-300 outline-none transition hover:border-emerald-400 focus:border-emerald-400"
+              className="rounded-lg border border-emerald-500/50 bg-[#04070e] px-3 py-1.5 text-xs font-semibold text-emerald-300 outline-none transition hover:border-emerald-400 focus:border-emerald-400"
             >
               {currencyOptions.map((code) => (
                 <option key={code} value={code}>
@@ -1102,7 +1102,7 @@ export default function Home() {
 
       <div className="mx-auto max-w-7xl px-6 py-10">
         <section className="mb-12">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#0d1c30] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#04070e] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
             <span>Multi-Asset Financial Intelligence Terminal</span>
           </div>
@@ -1123,44 +1123,44 @@ export default function Home() {
           <div className="mt-6 flex flex-wrap gap-3">
             <a
               href="#markets"
-              className="rounded-full border border-cyan-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:-translate-y-0.5 hover:border-cyan-400 hover:shadow-[0_0_14px_rgba(34,211,238,0.25)]"
+              className="rounded-full border border-cyan-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:-translate-y-0.5 hover:border-cyan-400 hover:shadow-[0_0_14px_rgba(34,211,238,0.25)]"
             >
               Stocks ({workingStocks.length})
             </a>
             <a
               href="#crypto"
-              className="rounded-full border border-purple-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-purple-300 transition hover:-translate-y-0.5 hover:border-purple-400 hover:shadow-[0_0_14px_rgba(192,132,252,0.25)]"
+              className="rounded-full border border-purple-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-purple-300 transition hover:-translate-y-0.5 hover:border-purple-400 hover:shadow-[0_0_14px_rgba(192,132,252,0.25)]"
             >
               Crypto ({workingCrypto.length})
             </a>
             <a
               href="#metals"
-              className="rounded-full border border-amber-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-[0_0_14px_rgba(245,158,11,0.25)]"
+              className="rounded-full border border-amber-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-[0_0_14px_rgba(245,158,11,0.25)]"
             >
               Metals ({workingMetals.length})
             </a>
             <a
               href="#energy"
-              className="rounded-full border border-sky-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)]"
+              className="rounded-full border border-sky-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)]"
             >
               Energy ({workingEnergy.length})
             </a>
             <a
               href="#forex"
-              className="rounded-full border border-emerald-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-[0_0_14px_rgba(16,185,129,0.25)]"
+              className="rounded-full border border-emerald-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-[0_0_14px_rgba(16,185,129,0.25)]"
             >
               Forex ({workingForex.length})
             </a>
             <a
               href="#analyst"
-              className="flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-[#101e30] px-4 py-2 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              className="flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-[#070a10] px-4 py-2 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
             >
               <GeminiSparkle className="h-3.5 w-3.5" />
               <span>Ask Gemini AI</span>
             </a>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-[#0c1a28] px-4 py-3">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-[#04070e] px-4 py-3">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
                 View Currency
@@ -1174,7 +1174,7 @@ export default function Home() {
                     className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                       displayCurrency === code
                         ? "bg-emerald-400 text-slate-950"
-                        : "border border-slate-700 bg-[#07111f] text-slate-300 hover:border-emerald-400/60"
+                        : "border border-slate-700 bg-[#02040a] text-slate-300 hover:border-emerald-400/60"
                     }`}
                   >
                     {CURRENCY_SYMBOLS[code]} {code}
@@ -1198,7 +1198,7 @@ export default function Home() {
                 id="global-currency-select"
                 value={displayCurrency}
                 onChange={(e) => setDisplayCurrency(e.target.value)}
-                className="rounded-lg border border-emerald-500/50 bg-[#07111f] px-3 py-2 text-sm font-medium text-white outline-none focus:border-emerald-400"
+                className="rounded-lg border border-emerald-500/50 bg-[#02040a] px-3 py-2 text-sm font-medium text-white outline-none focus:border-emerald-400"
               >
                 {currencyOptions.map((code) => (
                   <option key={code} value={code}>
@@ -1227,13 +1227,13 @@ export default function Home() {
                   value={stockSearch}
                   onChange={(e) => setStockSearch(e.target.value)}
                   placeholder="Search stocks..."
-                  className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
+                  className="rounded-lg border border-slate-700 bg-[#070a10] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
                 />
                 <button
                   type="button"
                   onClick={() => void loadMarkets()}
                   disabled={marketLoading}
-                  className="rounded-lg border border-cyan-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-cyan-300 transition hover:bg-cyan-400 hover:text-slate-950 disabled:opacity-50"
+                  className="rounded-lg border border-cyan-500/50 bg-[#070a10] px-3 py-2 text-sm font-medium text-cyan-300 transition hover:bg-cyan-400 hover:text-slate-950 disabled:opacity-50"
                 >
                   {marketLoading ? "Refreshing..." : "Refresh"}
                 </button>
@@ -1279,8 +1279,8 @@ export default function Home() {
                         outerClassName="h-full"
                         className={`relative h-full p-5 ${
                           selectedSymbol === stockChartSymbol
-                            ? "bg-[#14283d]"
-                            : "bg-[#101e30]"
+                            ? "bg-[#0b1220]"
+                            : "bg-[#070a10]"
                         }`}
                       >
                         <button
@@ -1342,7 +1342,7 @@ export default function Home() {
                             className={`h-8 w-8 rounded-full text-xl font-semibold ${
                               added
                                 ? "bg-green-950 text-green-400"
-                                : "bg-[#101e30] text-cyan-400"
+                                : "bg-[#070a10] text-cyan-400"
                             }`}
                             onClick={() =>
                               added
@@ -1390,7 +1390,7 @@ export default function Home() {
                       `Analyze ${selectedSymbol.split(":").pop()} stock outlook, fundamentals, and key risks.`
                     )
                   }
-                  className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                  className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
                 >
                   <GeminiSparkle className="h-3.5 w-3.5" />
                   <span>Ask AI about {selectedSymbol.split(":").pop()}</span>
@@ -1409,7 +1409,7 @@ export default function Home() {
                   id="stock-chart-select"
                   value={selectedSymbol}
                   onChange={(e) => setSelectedSymbol(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-cyan-400"
+                  className="rounded-lg border border-slate-700 bg-[#070a10] px-4 py-3 text-white outline-none focus:border-cyan-400"
                 >
                   {chartStocks.map((stock) => (
                     <option key={stock.symbol} value={stock.symbol}>
@@ -1475,13 +1475,13 @@ export default function Home() {
                 value={cryptoSearch}
                 onChange={(e) => setCryptoSearch(e.target.value)}
                 placeholder="Search crypto..."
-                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-purple-400"
+                className="rounded-lg border border-slate-700 bg-[#070a10] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-purple-400"
               />
               <button
                 type="button"
                 onClick={() => void loadCrypto()}
                 disabled={cryptoLoading}
-                className="rounded-lg border border-purple-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-purple-300 transition hover:bg-purple-400 hover:text-slate-950 disabled:opacity-50"
+                className="rounded-lg border border-purple-500/50 bg-[#070a10] px-3 py-2 text-sm font-medium text-purple-300 transition hover:bg-purple-400 hover:text-slate-950 disabled:opacity-50"
               >
                 {cryptoLoading ? "Refreshing..." : "Refresh"}
               </button>
@@ -1524,7 +1524,7 @@ export default function Home() {
                       className={`relative h-full p-5 ${
                         selectedCryptoSymbol === tradingSymbol
                           ? "bg-[#1c1b38]"
-                          : "bg-[#101e30]"
+                          : "bg-[#070a10]"
                       }`}
                     >
                       <button
@@ -1594,7 +1594,7 @@ export default function Home() {
                           className={`h-8 w-8 rounded-full text-xl font-semibold ${
                             added
                               ? "bg-green-950 text-green-400"
-                              : "bg-[#101e30] text-purple-400"
+                              : "bg-[#070a10] text-purple-400"
                           }`}
                           onClick={() =>
                             added
@@ -1642,7 +1642,7 @@ export default function Home() {
                     `Analyze ${selectedCryptoSymbol.split(":").pop()} cryptocurrency trend, adoption catalysts, and key risks.`
                   )
                 }
-                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
               >
                 <GeminiSparkle className="h-3.5 w-3.5" />
                 <span>
@@ -1663,7 +1663,7 @@ export default function Home() {
                 id="crypto-chart-select"
                 value={selectedCryptoSymbol}
                 onChange={(e) => setSelectedCryptoSymbol(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-[#101e30] px-4 py-3 text-white outline-none focus:border-purple-400"
+                className="rounded-lg border border-slate-700 bg-[#070a10] px-4 py-3 text-white outline-none focus:border-purple-400"
               >
                 {chartCrypto.map((coin) => (
                   <option key={coin.symbol} value={coin.symbol}>
@@ -1874,7 +1874,7 @@ export default function Home() {
                     `Analyze ${selectedMetalSymbol.split(":").pop()} commodity price drivers, macro outlook, and risks.`
                   )
                 }
-                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
               >
                 <GeminiSparkle className="h-3.5 w-3.5" />
                 <span>
@@ -2062,7 +2062,7 @@ export default function Home() {
                     `Analyze ${selectedEnergySymbol.split(":").pop()} energy market supply, demand, and key catalysts.`
                   )
                 }
-                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
               >
                 <GeminiSparkle className="h-3.5 w-3.5" />
                 <span>
@@ -2108,13 +2108,13 @@ export default function Home() {
                 value={forexSearch}
                 onChange={(e) => setForexSearch(e.target.value)}
                 placeholder="Search pairs (e.g. INR)..."
-                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-emerald-400"
+                className="rounded-lg border border-slate-700 bg-[#070a10] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-emerald-400"
               />
               <button
                 type="button"
                 onClick={() => void loadForex()}
                 disabled={forexLoading}
-                className="rounded-lg border border-emerald-500/50 bg-[#101e30] px-3 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950 disabled:opacity-50"
+                className="rounded-lg border border-emerald-500/50 bg-[#070a10] px-3 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950 disabled:opacity-50"
               >
                 {forexLoading ? "Refreshing..." : "Refresh Rates"}
               </button>
@@ -2136,7 +2136,7 @@ export default function Home() {
                 >
                   Amount ({CURRENCY_SYMBOLS[fxFrom] || fxFrom})
                 </label>
-                <div className="flex items-center rounded-lg border border-slate-700 bg-[#07111f] focus-within:border-emerald-400">
+                <div className="flex items-center rounded-lg border border-slate-700 bg-[#02040a] focus-within:border-emerald-400">
                   <span className="pl-3.5 text-sm font-semibold text-emerald-300">
                     {CURRENCY_SYMBOLS[fxFrom] || fxFrom}
                   </span>
@@ -2163,7 +2163,7 @@ export default function Home() {
                   id="fx-from"
                   value={fxFrom}
                   onChange={(e) => setFxFrom(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                  className="w-full rounded-lg border border-slate-700 bg-[#02040a] px-4 py-3 text-white outline-none focus:border-emerald-400"
                 >
                   {(availableCurrencies.length > 0
                     ? availableCurrencies
@@ -2184,7 +2184,7 @@ export default function Home() {
                   setFxFrom(fxTo);
                   setFxTo(fxFrom);
                 }}
-                className="flex h-[46px] items-center justify-center rounded-lg border border-emerald-500/50 bg-[#07111f] px-4 text-lg font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
+                className="flex h-[46px] items-center justify-center rounded-lg border border-emerald-500/50 bg-[#02040a] px-4 text-lg font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
               >
                 ⇄
               </button>
@@ -2200,7 +2200,7 @@ export default function Home() {
                   id="fx-to"
                   value={fxTo}
                   onChange={(e) => setFxTo(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-[#07111f] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                  className="w-full rounded-lg border border-slate-700 bg-[#02040a] px-4 py-3 text-white outline-none focus:border-emerald-400"
                 >
                   {(availableCurrencies.length > 0
                     ? availableCurrencies
@@ -2249,7 +2249,7 @@ export default function Home() {
                     `Analyze the ${fxFrom}/${fxTo} currency exchange rate outlook, central bank interest rate drivers, and key risks.`
                   )
                 }
-                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#07111f] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#02040a] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
               >
                 <GeminiSparkle className="h-3.5 w-3.5" />
                 <span>
@@ -2401,7 +2401,7 @@ export default function Home() {
                     `Analyze ${selectedForexSymbol.split(":").pop()} forex trend, interest rate differentials, and macro catalysts.`
                   )
                 }
-                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#101e30] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+                className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[#070a10] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
               >
                 <GeminiSparkle className="h-3.5 w-3.5" />
                 <span>
@@ -2424,7 +2424,7 @@ export default function Home() {
           hoverable={false}
           variant="gemini"
           outerClassName="mb-12"
-          className="bg-[#101e30] p-6"
+          className="bg-[#070a10] p-6"
         >
           <section id="analyst">
             <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -2455,7 +2455,7 @@ export default function Home() {
                   id="analyst-ticker-select"
                   value={analystTicker}
                   onChange={(e) => setAnalystTicker(e.target.value)}
-                  className="rounded-lg border border-blue-500/40 bg-[#07111f] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-blue-400"
+                  className="rounded-lg border border-blue-500/40 bg-[#02040a] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-blue-400"
                 >
                   <option value="AUTO">Auto-detect from prompt</option>
                   <option value="AAPL">Apple (AAPL)</option>
@@ -2493,7 +2493,7 @@ export default function Home() {
                   type="button"
                   onClick={() => void askAnalyst(preset)}
                   disabled={loading}
-                  className="rounded-full border border-blue-500/40 bg-[#07111f] px-3.5 py-1.5 text-xs font-medium text-sky-200 transition hover:border-blue-400 hover:bg-[#11233b] disabled:opacity-50"
+                  className="rounded-full border border-blue-500/40 bg-[#02040a] px-3.5 py-1.5 text-xs font-medium text-sky-200 transition hover:border-blue-400 hover:bg-[#0b1220] disabled:opacity-50"
                 >
                   {preset}
                 </button>
@@ -2515,7 +2515,7 @@ export default function Home() {
                 }
               }}
               placeholder="Ask about a company, stock, market or financial concept... (Ctrl+Enter to submit)"
-              className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#07111f] p-4 text-white outline-none focus:border-blue-400 focus:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+              className="min-h-28 w-full rounded-lg border border-slate-700 bg-[#02040a] p-4 text-white outline-none focus:border-blue-400 focus:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
             />
 
             <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
@@ -2528,13 +2528,13 @@ export default function Home() {
                 hoverable={false}
                 interactiveSpotlight={false}
                 variant="gemini"
-                className="bg-[#07111f] p-[1px]"
+                className="bg-[#02040a] p-[1px]"
               >
                 <button
                   type="button"
                   onClick={() => void askAnalyst()}
                   disabled={loading || !question.trim()}
-                  className="flex items-center gap-2 rounded-[10px] bg-[#07111f] px-6 py-3 font-semibold text-sky-200 transition hover:bg-[#14283d] disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-[10px] bg-[#02040a] px-6 py-3 font-semibold text-sky-200 transition hover:bg-[#0b1220] disabled:opacity-50"
                 >
                   <GeminiSparkle className="h-4 w-4" />
                   <span>{loading ? "Analysing..." : "Ask MARKTICKR AI"}</span>
@@ -2578,13 +2578,13 @@ export default function Home() {
                   hoverable={false}
                   variant="gemini"
                   outerClassName="mt-6"
-                  className="bg-[#07111f] p-5 text-slate-200"
+                  className="bg-[#02040a] p-5 text-slate-200"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                     <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
                       Full AI Analyst Report · Plain-English Breakdown
                     </span>
-                    <span className="rounded-full border border-blue-500/30 bg-[#0b1628] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
+                    <span className="rounded-full border border-blue-500/30 bg-[#03060c] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
                       Beginner-Friendly Summary Included
                     </span>
                   </div>
@@ -2613,7 +2613,7 @@ export default function Home() {
                 hoverable={false}
                 interactiveSpotlight={false}
                 outerClassName="rounded-full"
-                className="rounded-full bg-[#07111f] px-4 py-2 text-sm text-slate-300"
+                className="rounded-full bg-[#02040a] px-4 py-2 text-sm text-slate-300"
               >
                 {watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}
               </RgbCard>
@@ -2649,7 +2649,7 @@ export default function Home() {
                   className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                     watchlistFilter === tab.id
                       ? "bg-cyan-400 text-slate-950"
-                      : "border border-slate-700 bg-[#101e30] text-slate-300 hover:border-cyan-500/60"
+                      : "border border-slate-700 bg-[#070a10] text-slate-300 hover:border-cyan-500/60"
                   }`}
                 >
                   {tab.label}
@@ -2659,7 +2659,7 @@ export default function Home() {
           )}
 
           {watchlist.length === 0 ? (
-            <RgbCard hoverable={false} className="bg-[#101e30] p-8 text-center">
+            <RgbCard hoverable={false} className="bg-[#070a10] p-8 text-center">
               <div className="border border-dashed border-slate-700 rounded-[10px] p-2">
                 <p className="text-3xl text-cyan-400">＋</p>
 
@@ -2811,7 +2811,7 @@ export default function Home() {
                           ? "india"
                           : commodity?.theme || "rgb"
                     }
-                    className="bg-[#101e30] p-5"
+                    className="bg-[#070a10] p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -2940,18 +2940,18 @@ export default function Home() {
                 value={newsSearch}
                 onChange={(e) => setNewsSearch(e.target.value)}
                 placeholder="Filter news..."
-                className="rounded-lg border border-slate-700 bg-[#101e30] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
+                className="rounded-lg border border-slate-700 bg-[#070a10] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
               />
               <RgbCard
                 hoverable={false}
                 interactiveSpotlight={false}
-                className="bg-[#07111f] p-[1px]"
+                className="bg-[#02040a] p-[1px]"
               >
                 <button
                   type="button"
                   onClick={() => loadNews(true)}
                   disabled={newsLoading}
-                  className="rounded-[10px] bg-[#07111f] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#14283d] disabled:opacity-50"
+                  className="rounded-[10px] bg-[#02040a] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[#0b1220] disabled:opacity-50"
                 >
                   {newsLoading ? "Refreshing..." : "Refresh News"}
                 </button>

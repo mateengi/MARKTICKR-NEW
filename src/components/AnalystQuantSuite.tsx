@@ -231,7 +231,7 @@ function SemicircularGauge({
       >
         <polygon points="174,172 180,108 186,172" fill="#e2e8f0" />
         <circle cx="180" cy="172" r="10" fill="#e2e8f0" />
-        <circle cx="180" cy="172" r="4.5" fill="#07111f" />
+        <circle cx="180" cy="172" r="4.5" fill="#02040a" />
       </motion.g>
     </svg>
   );
@@ -338,7 +338,7 @@ export default function AnalystQuantSuite({
       {/* Header & Section Tabs */}
       <motion.div
         {...cardMotion(0)}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-[#07111f] px-4 py-3"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/30 bg-[#02040a] px-4 py-3"
       >
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
@@ -390,7 +390,7 @@ export default function AnalystQuantSuite({
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 activeTab === tab.id
                   ? "bg-sky-400 text-slate-950"
-                  : "border border-slate-700 bg-[#0d1c30] text-slate-300 hover:border-sky-400/60"
+                  : "border border-slate-700 bg-[#04070e] text-slate-300 hover:border-sky-400/60"
               }`}
             >
               {tab.label}
@@ -405,10 +405,10 @@ export default function AnalystQuantSuite({
           {...cardMotion(0.06)}
           className={`grid gap-5 rounded-xl border p-5 lg:grid-cols-[1.02fr_1.15fr] ${
             verdict.stance === "BULLISH"
-              ? "border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-[#07111f] to-[#07111f]"
+              ? "border-emerald-500/40 bg-gradient-to-br from-emerald-950/35 via-[#02040a] to-[#02040a]"
               : verdict.stance === "BEARISH"
-                ? "border-rose-500/40 bg-gradient-to-br from-rose-950/35 via-[#07111f] to-[#07111f]"
-                : "border-amber-500/40 bg-gradient-to-br from-amber-950/25 via-[#07111f] to-[#07111f]"
+                ? "border-rose-500/40 bg-gradient-to-br from-rose-950/35 via-[#02040a] to-[#02040a]"
+                : "border-amber-500/40 bg-gradient-to-br from-amber-950/25 via-[#02040a] to-[#02040a]"
           }`}
         >
           {/* Left: Bullish / Bearish Semicircular Gauge */}
@@ -439,7 +439,7 @@ export default function AnalystQuantSuite({
                   </h3>
                 </div>
               </div>
-              <span className="rounded-full border border-slate-700 bg-[#0d1c30] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+              <span className="rounded-full border border-slate-700 bg-[#04070e] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
                 Scale 0–100
               </span>
             </div>
@@ -470,7 +470,7 @@ export default function AnalystQuantSuite({
                   </span>
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-left">
-                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-3 py-2">
+                  <div className="rounded-lg border border-slate-800 bg-[#03060c] px-3 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       Overall Direction
                     </p>
@@ -486,7 +486,7 @@ export default function AnalystQuantSuite({
                       {verdict.stance}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-3 py-2">
+                  <div className="rounded-lg border border-slate-800 bg-[#03060c] px-3 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       Signal Conviction
                     </p>
@@ -500,7 +500,7 @@ export default function AnalystQuantSuite({
           </div>
 
           {/* Right: Plain-English Takeaway & 5-Signal Scorecard */}
-          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#0b1628]/90 p-4">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#03060c]/90 p-4">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
@@ -533,7 +533,7 @@ export default function AnalystQuantSuite({
                     initial={reduceMotion ? undefined : { opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3, delay: 0.15 + sIdx * 0.05 }}
-                    className="rounded-lg border border-slate-800 bg-[#07111f] px-3 py-2"
+                    className="rounded-lg border border-slate-800 bg-[#02040a] px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
@@ -576,7 +576,7 @@ export default function AnalystQuantSuite({
           className="grid gap-5 lg:grid-cols-[1fr_1.15fr]"
         >
           {/* PREDICTION OF THE DAY */}
-          <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#07111f] p-5">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#02040a] p-5">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -605,7 +605,7 @@ export default function AnalystQuantSuite({
               </p>
 
               {/* Daily 1-Sigma Expected Range Bar */}
-              <div className="mt-4 rounded-lg border border-slate-800 bg-[#0b1628] p-3.5">
+              <div className="mt-4 rounded-lg border border-slate-800 bg-[#03060c] p-3.5">
                 <div className="mb-2 flex items-center justify-between text-[11px]">
                   <span className="text-slate-400">
                     Projected 1σ Intraday Range (±{dayPred.expectedMovePct}%)
@@ -666,7 +666,7 @@ export default function AnalystQuantSuite({
 
             {/* Key Daily Technical Levels */}
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] p-2.5">
                 <p className="text-[10px] uppercase tracking-wider text-slate-400">
                   RSI (14D)
                 </p>
@@ -682,7 +682,7 @@ export default function AnalystQuantSuite({
                   {dayPred.rsi14}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] p-2.5">
                 <p className="text-[10px] uppercase tracking-wider text-slate-400">
                   20D Support
                 </p>
@@ -695,7 +695,7 @@ export default function AnalystQuantSuite({
                   )}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] p-2.5">
                 <p className="text-[10px] uppercase tracking-wider text-slate-400">
                   20D Resistance
                 </p>
@@ -708,7 +708,7 @@ export default function AnalystQuantSuite({
                   )}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-2.5">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] p-2.5">
                 <p className="text-[10px] uppercase tracking-wider text-slate-400">
                   20D / 50D SMA
                 </p>
@@ -734,7 +734,7 @@ export default function AnalystQuantSuite({
           </div>
 
           {/* BUY & SELL RECOMMENDATIONS BY BIG GIANTS */}
-          <div className="rounded-xl border border-slate-800 bg-[#07111f] p-5">
+          <div className="rounded-xl border border-slate-800 bg-[#02040a] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-sky-400">
@@ -760,7 +760,7 @@ export default function AnalystQuantSuite({
             </div>
 
             {/* Buy / Hold / Sell Distribution Bar */}
-            <div className="mt-4 rounded-lg border border-slate-800 bg-[#0b1628] p-3">
+            <div className="mt-4 rounded-lg border border-slate-800 bg-[#03060c] p-3">
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                 {buySharePct > 0 && (
                   <motion.div
@@ -861,7 +861,7 @@ export default function AnalystQuantSuite({
               {giants.firmCalls.map((call) => (
                 <div
                   key={call.firm}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#03060c] px-3 py-2"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-white">
@@ -895,7 +895,7 @@ export default function AnalystQuantSuite({
       {(activeTab === "all" || activeTab === "risk") && (
         <motion.div
           {...cardMotion(0.24)}
-          className="grid gap-5 rounded-xl border border-slate-800 bg-[#07111f] p-5 lg:grid-cols-[1.05fr_1fr]"
+          className="grid gap-5 rounded-xl border border-slate-800 bg-[#02040a] p-5 lg:grid-cols-[1.05fr_1fr]"
         >
           <div className="flex flex-col items-center justify-between">
             <div className="flex w-full items-center justify-between">
@@ -907,7 +907,7 @@ export default function AnalystQuantSuite({
                   Credit &amp; Quantitative Risk Score
                 </h3>
               </div>
-              <span className="rounded-full border border-slate-700 bg-[#0d1c30] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+              <span className="rounded-full border border-slate-700 bg-[#04070e] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
                 Scale 300–850
               </span>
             </div>
@@ -929,7 +929,7 @@ export default function AnalystQuantSuite({
                   </span>
                 </p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-left">
-                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                  <div className="rounded-lg border border-slate-800 bg-[#03060c] px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       1Y Stress Proxy
                     </p>
@@ -937,7 +937,7 @@ export default function AnalystQuantSuite({
                       {quant.riskModel.pd1YrPct.toFixed(2)}%
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                  <div className="rounded-lg border border-slate-800 bg-[#03060c] px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       95% Daily VaR
                     </p>
@@ -945,7 +945,7 @@ export default function AnalystQuantSuite({
                       -{quant.var95Pct.toFixed(2)}%
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800 bg-[#0b1729] px-2.5 py-2">
+                  <div className="rounded-lg border border-slate-800 bg-[#03060c] px-2.5 py-2">
                     <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                       95% CVaR
                     </p>
@@ -959,7 +959,7 @@ export default function AnalystQuantSuite({
           </div>
 
           {/* Gradient-Boosted Risk Feature Attributions */}
-          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#0b1628] p-4">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-[#03060c] p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
                 Gradient-Boosted Risk Factor Attribution
@@ -1026,7 +1026,7 @@ export default function AnalystQuantSuite({
       {(activeTab === "all" || activeTab === "dcf") && (
         <motion.div
           {...cardMotion(0.32)}
-          className="rounded-xl border border-slate-800 bg-[#07111f] p-5"
+          className="rounded-xl border border-slate-800 bg-[#02040a] p-5"
         >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -1039,7 +1039,7 @@ export default function AnalystQuantSuite({
             </div>
 
             <div className="flex flex-wrap gap-3 text-right">
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] px-3 py-2">
                 <p className="text-[11px] uppercase text-slate-400">
                   Enterprise Value
                 </p>
@@ -1055,7 +1055,7 @@ export default function AnalystQuantSuite({
                 </p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-[#0b1628] px-3 py-2">
+              <div className="rounded-lg border border-slate-800 bg-[#03060c] px-3 py-2">
                 <p className="text-[11px] uppercase text-slate-400">
                   Implied Equity Value
                 </p>
@@ -1098,7 +1098,7 @@ export default function AnalystQuantSuite({
           </div>
 
           {/* Interactive Assumption Sliders */}
-          <div className="mb-5 grid gap-4 rounded-xl border border-slate-800 bg-[#0b1628] p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-5 grid gap-4 rounded-xl border border-slate-800 bg-[#03060c] p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <div className="mb-1 flex justify-between text-xs">
                 <label htmlFor="dcf-rev-growth" className="text-slate-300">
@@ -1319,7 +1319,7 @@ export default function AnalystQuantSuite({
             </div>
 
             {/* WACC x Terminal Growth Sensitivity Matrix */}
-            <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#03060c] p-3">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
                 DCF Sensitivity (WACC × Terminal g)
               </p>
@@ -1392,7 +1392,7 @@ export default function AnalystQuantSuite({
       {(activeTab === "all" || activeTab === "montecarlo") && (
         <motion.div
           {...cardMotion(0.4)}
-          className="rounded-xl border border-slate-800 bg-[#07111f] p-5"
+          className="rounded-xl border border-slate-800 bg-[#02040a] p-5"
         >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -1432,7 +1432,7 @@ export default function AnalystQuantSuite({
             ).map((item) => (
               <div
                 key={item.label}
-                className="rounded-lg border border-slate-800 bg-[#0b1628] p-3"
+                className="rounded-lg border border-slate-800 bg-[#03060c] p-3"
               >
                 <p className="text-[11px] text-slate-400">{item.label}</p>
                 <p className={`mt-1 text-sm font-bold ${item.cls}`}>
@@ -1448,7 +1448,7 @@ export default function AnalystQuantSuite({
           </div>
 
           {/* Histogram Distribution Chart */}
-          <div className="rounded-lg border border-slate-800 bg-[#0b1628] p-4">
+          <div className="rounded-lg border border-slate-800 bg-[#03060c] p-4">
             <div className="flex h-36 items-end gap-2">
               {quant.monteCarlo.buckets.map((bucket, idx) => {
                 const heightPct = Math.max(6, (bucket.pct / maxBucketPct) * 100);
