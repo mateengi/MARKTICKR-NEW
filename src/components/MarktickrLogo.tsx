@@ -8,6 +8,57 @@ type MarktickrLogoProps = {
   showTagline?: boolean;
 };
 
+function buildRoundedHexPath(
+  cx: number,
+  cy: number,
+  r: number,
+  cornerRadius: number
+): string {
+  const anglesDeg = [-90, -30, 30, 90, 150, 210];
+  const pts = anglesDeg.map((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  });
+
+  const segments: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[(i - 1 + pts.length) % pts.length];
+    const curr = pts[i];
+    const next = pts[(i + 1) % pts.length];
+
+    const v1x = prev.x - curr.x;
+    const v1y = prev.y - curr.y;
+    const len1 = Math.hypot(v1x, v1y) || 1;
+    const pStart = {
+      x: curr.x + (v1x / len1) * cornerRadius,
+      y: curr.y + (v1y / len1) * cornerRadius,
+    };
+
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const len2 = Math.hypot(v2x, v2y) || 1;
+    const pEnd = {
+      x: curr.x + (v2x / len2) * cornerRadius,
+      y: curr.y + (v2y / len2) * cornerRadius,
+    };
+
+    segments.push(
+      i === 0
+        ? `M ${pStart.x.toFixed(2)} ${pStart.y.toFixed(2)}`
+        : `L ${pStart.x.toFixed(2)} ${pStart.y.toFixed(2)}`
+    );
+    segments.push(
+      `Q ${curr.x.toFixed(2)} ${curr.y.toFixed(2)} ${pEnd.x.toFixed(2)} ${pEnd.y.toFixed(2)}`
+    );
+  }
+  segments.push("Z");
+  return segments.join(" ");
+}
+
+const OUTER_GLASS_HEX = buildRoundedHexPath(32, 32, 29.2, 4.4);
+const NEON_RIM_HEX = buildRoundedHexPath(32, 32, 25.8, 3.8);
+const INNER_BEVEL_HEX = buildRoundedHexPath(32, 32, 22.0, 3.2);
+
 export default function MarktickrLogo({
   size = "md",
   showTagline = false,
@@ -15,10 +66,12 @@ export default function MarktickrLogo({
   const uid = useId();
   const reduceMotion = useReducedMotion();
   const rimId = `prism-rim-${uid}`;
-  const accentId = `prism-accent-${uid}`;
-  const glowId = `prism-glow-${uid}`;
-  const candleId = `candle-glow-${uid}`;
-  const iconSize = size === "sm" ? "h-9 w-9" : "h-11 w-11";
+  const hotCoreId = `prism-core-${uid}`;
+  const candleLeftId = `candle-left-${uid}`;
+  const candleRightId = `candle-right-${uid}`;
+  const neonGlowId = `neon-glow-${uid}`;
+  const softBloomId = `soft-bloom-${uid}`;
+  const iconSize = size === "sm" ? "h-10 w-10" : "h-12 w-12 sm:h-13 sm:w-13";
 
   return (
     <span className="inline-flex items-center gap-3 select-none">
@@ -28,13 +81,13 @@ export default function MarktickrLogo({
             ? undefined
             : {
                 filter: [
-                  "drop-shadow(0 0 8px rgba(34, 211, 238, 0.72)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.52))",
-                  "drop-shadow(0 0 12px rgba(251, 191, 36, 0.72)) drop-shadow(0 0 22px rgba(34, 211, 238, 0.58))",
-                  "drop-shadow(0 0 8px rgba(34, 211, 238, 0.72)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.52))",
+                  "drop-shadow(0 0 8px rgba(34, 211, 238, 0.7)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.5))",
+                  "drop-shadow(0 0 12px rgba(192, 132, 252, 0.78)) drop-shadow(0 0 22px rgba(251, 191, 36, 0.55))",
+                  "drop-shadow(0 0 8px rgba(34, 211, 238, 0.7)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.5))",
                 ],
               }
         }
-        transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+        transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
         whileHover={reduceMotion ? undefined : { scale: 1.07 }}
         className={`relative inline-flex ${iconSize} items-center justify-center`}
       >
@@ -45,44 +98,68 @@ export default function MarktickrLogo({
           className="h-full w-full overflow-visible"
         >
           <defs>
+            {/* Cyan -> Purple -> Gold perimeter gradient matching reference */}
             <linearGradient
               id={rimId}
-              x1="6"
-              y1="8"
-              x2="58"
-              y2="56"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="#22d3ee" />
-              <stop offset="45%" stopColor="#a855f7" />
-              <stop offset="80%" stopColor="#f472b6" />
-              <stop offset="100%" stopColor="#fbbf24" />
-            </linearGradient>
-            <linearGradient
-              id={accentId}
-              x1="34"
-              y1="20"
-              x2="50"
-              y2="44"
+              x1="10"
+              y1="10"
+              x2="54"
+              y2="54"
               gradientUnits="userSpaceOnUse"
             >
               <stop offset="0%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#fbbf24" />
+              <stop offset="28%" stopColor="#22d3ee" />
+              <stop offset="62%" stopColor="#a855f7" />
+              <stop offset="86%" stopColor="#f472b6" />
+              <stop offset="100%" stopColor="#fde047" />
             </linearGradient>
+
+            {/* Bright inner white-pastel core over the neon rim */}
             <linearGradient
-              id={candleId}
-              x1="28"
-              y1="37"
-              x2="37"
-              y2="48"
+              id={hotCoreId}
+              x1="10"
+              y1="10"
+              x2="54"
+              y2="54"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#bae6fd" />
+              <stop offset="50%" stopColor="#e9d5ff" />
+              <stop offset="100%" stopColor="#fef08a" />
+            </linearGradient>
+
+            <linearGradient
+              id={candleLeftId}
+              x1="40"
+              y1="30"
+              x2="44"
+              y2="38"
               gradientUnits="userSpaceOnUse"
             >
               <stop offset="0%" stopColor="#22d3ee" />
-              <stop offset="55%" stopColor="#f8fafc" />
+              <stop offset="50%" stopColor="#f8fafc" />
               <stop offset="100%" stopColor="#fbbf24" />
             </linearGradient>
-            <filter id={glowId} x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="2.6" result="blur" />
+
+            <linearGradient
+              id={candleRightId}
+              x1="45"
+              y1="28"
+              x2="49"
+              y2="36"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="60%" stopColor="#f8fafc" />
+              <stop offset="100%" stopColor="#fde047" />
+            </linearGradient>
+
+            <filter id={softBloomId} x="-45%" y="-45%" width="190%" height="190%">
+              <feGaussianBlur stdDeviation="3.4" />
+            </filter>
+
+            <filter id={neonGlowId} x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="1.4" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
                 <feMergeNode in="SourceGraphic" />
@@ -90,64 +167,111 @@ export default function MarktickrLogo({
             </filter>
           </defs>
 
-          {/* Outer luminous neon halo ring */}
+          {/* Outer dark glass hexagon housing */}
           <path
-            d="M32 4.5L55.5 18V46L32 59.5L8.5 46V18L32 4.5Z"
+            d={OUTER_GLASS_HEX}
+            fill="#0d1726"
+            fillOpacity="0.92"
+            stroke="rgba(148, 163, 184, 0.28)"
+            strokeWidth="1.05"
+          />
+
+          {/* Wide ambient neon border halo */}
+          <path
+            d={NEON_RIM_HEX}
             fill="none"
             stroke={`url(#${rimId})`}
-            strokeWidth="4.6"
-            strokeOpacity="0.65"
-            strokeLinejoin="round"
-            filter={`url(#${glowId})`}
+            strokeWidth="4.4"
+            strokeOpacity="0.72"
+            filter={`url(#${softBloomId})`}
           />
 
-          {/* Crisp outer dark obsidian rounded hexagon */}
+          {/* Sharp glowing neon tube border */}
           <path
-            d="M32 4.5L55.5 18V46L32 59.5L8.5 46V18L32 4.5Z"
-            fill="#091322"
+            d={NEON_RIM_HEX}
+            fill="none"
             stroke={`url(#${rimId})`}
-            strokeWidth="2.6"
-            strokeLinejoin="round"
+            strokeWidth="2.1"
+            filter={`url(#${neonGlowId})`}
           />
 
-          {/* Subtle inner bevel */}
+          {/* White-hot center filament inside the neon border */}
           <path
-            d="M32 9.2L51.4 20.4V43.6L32 54.8L12.6 43.6V20.4L32 9.2Z"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="1"
-            strokeLinejoin="round"
+            d={NEON_RIM_HEX}
+            fill="none"
+            stroke={`url(#${hotCoreId})`}
+            strokeWidth="0.75"
+            strokeOpacity="0.9"
           />
 
-          {/* Bold geometric M */}
+          {/* Subtle recessed inner hexagon card */}
           <path
-            d="M15.5 36.2V22.4H19.1L22.2 28.8L25.3 22.4H28.9V36.2H25.7V27.9L22.2 34.4L18.7 27.9V36.2H15.5Z"
+            d={INNER_BEVEL_HEX}
+            fill="#0f1b2c"
+            stroke="rgba(255, 255, 255, 0.1)"
+            strokeWidth="0.9"
+          />
+
+          {/* Geometric M */}
+          <path
+            d="M15.0 39.0V25.0H17.8L20.3 32.0L22.8 25.0H25.6V39.0H23.0V29.6L20.3 36.8L17.6 29.6V39.0H15.0Z"
             fill="#FFFFFF"
           />
 
-          {/* Bold geometric T */}
+          {/* Geometric T */}
           <path
-            d="M29.8 22.4H38.6V25.5H35.8V36.2H32.6V25.5H29.8V22.4Z"
+            d="M26.0 25.0H32.4V27.5H30.5V39.0H27.9V27.5H26.0V25.0Z"
             fill="#FFFFFF"
           />
 
-          {/* Bold geometric K added after MT */}
+          {/* Geometric K */}
           <path
-            d="M39.6 22.4H42.7V28.4L46.4 22.4H49.9L45.4 29.2L50.1 36.2H46.5L42.7 30.2V36.2H39.6V22.4Z"
+            d="M33.0 25.0H35.6V31.2L40.6 25.0H43.8L38.0 32.0L42.4 39.0H39.2L35.6 33.2V39.0H33.0V25.0Z"
             fill="#FFFFFF"
           />
 
-          {/* Twin glowing candlesticks */}
-          <rect x="28.3" y="38.2" width="1.1" height="9.2" rx="0.55" fill="#38bdf8" />
-          <rect x="26.8" y="40.3" width="4.1" height="5.2" rx="1" fill={`url(#${candleId})`} />
+          {/* Twin glowing cyan-to-gold candlesticks tucked beside the right side of K */}
+          <g filter={`url(#${neonGlowId})`}>
+            <rect
+              x="42.4"
+              y="29.0"
+              width="0.95"
+              height="9.2"
+              rx="0.45"
+              fill="#fde047"
+            />
+            <rect
+              x="41.2"
+              y="30.8"
+              width="3.3"
+              height="5.2"
+              rx="0.8"
+              fill={`url(#${candleLeftId})`}
+            />
 
-          <rect x="35.3" y="36.8" width="1.1" height="10.2" rx="0.55" fill="#fbbf24" />
-          <rect x="33.8" y="38.8" width="4.1" height="6.2" rx="1" fill={`url(#${accentId})`} />
+            <rect
+              x="46.8"
+              y="26.8"
+              width="0.95"
+              height="9.2"
+              rx="0.45"
+              fill="#38bdf8"
+            />
+            <rect
+              x="45.6"
+              y="28.6"
+              width="3.3"
+              height="5.2"
+              rx="0.8"
+              fill={`url(#${candleRightId})`}
+            />
+          </g>
         </svg>
       </motion.span>
 
       <span className="flex flex-col leading-none">
         <span
-          className={`font-bold tracking-wider ${
+          className={`font-bold tracking-[0.14em] ${
             size === "sm" ? "text-lg" : "text-xl sm:text-2xl"
           }`}
         >

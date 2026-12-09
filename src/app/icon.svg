@@ -1,17 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="prism-rim" x1="6" y1="8" x2="58" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22d3ee" />
-      <stop offset="45%" stop-color="#a855f7" />
-      <stop offset="80%" stop-color="#f472b6" />
-      <stop offset="100%" stop-color="#fbbf24" />
-    </linearGradient>
-    <linearGradient id="bar-glow" x1="28" y1="36" x2="40" y2="48" gradientUnits="userSpaceOnUse">
+    <linearGradient id="prism-rim" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#fbbf24" />
+      <stop offset="30%" stop-color="#22d3ee" />
+      <stop offset="65%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#fde047" />
     </linearGradient>
-    <filter id="prism-glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="2.4" result="blur" />
+    <linearGradient id="candle-grad" x1="40" y1="28" x2="48" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="55%" stop-color="#f8fafc" />
+      <stop offset="100%" stop-color="#fde047" />
+    </linearGradient>
+    <filter id="prism-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.6" result="blur" />
       <feMerge>
         <feMergeNode in="blur" />
         <feMergeNode in="SourceGraphic" />
@@ -19,39 +20,34 @@
     </filter>
   </defs>
   <path
-    d="M32 4L56 17.8V46.2L32 60L8 46.2V17.8L32 4Z"
-    fill="none"
+    d="M32 3L57 17.5V46.5L32 61L7 46.5V17.5L32 3Z"
+    fill="#0d1726"
+    stroke="rgba(148,163,184,0.28)"
+    stroke-width="1.2"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 6.2L54.3 19.1V44.9L32 57.8L9.7 44.9V19.1L32 6.2Z"
+    fill="#0f1b2c"
     stroke="url(#prism-rim)"
-    stroke-width="4.5"
-    stroke-opacity="0.6"
+    stroke-width="2.4"
     stroke-linejoin="round"
     filter="url(#prism-glow)"
   />
   <path
-    d="M32 4L56 17.8V46.2L32 60L8 46.2V17.8L32 4Z"
-    fill="#091322"
-    stroke="url(#prism-rim)"
-    stroke-width="2.8"
-    stroke-linejoin="round"
-  />
-  <!-- Geometric M -->
-  <path
-    d="M15.5 36.2V22.4H19.1L22.2 28.8L25.3 22.4H28.9V36.2H25.7V27.9L22.2 34.4L18.7 27.9V36.2H15.5Z"
+    d="M15.0 39.0V25.0H17.8L20.3 32.0L22.8 25.0H25.6V39.0H23.0V29.6L20.3 36.8L17.6 29.6V39.0H15.0Z"
     fill="#FFFFFF"
   />
-  <!-- Geometric T -->
   <path
-    d="M29.8 22.4H38.6V25.5H35.8V36.2H32.6V25.5H29.8V22.4Z"
+    d="M26.0 25.0H32.4V27.5H30.5V39.0H27.9V27.5H26.0V25.0Z"
     fill="#FFFFFF"
   />
-  <!-- Geometric K -->
   <path
-    d="M39.6 22.4H42.7V28.4L46.4 22.4H49.9L45.4 29.2L50.1 36.2H46.5L42.7 30.2V36.2H39.6V22.4Z"
+    d="M33.0 25.0H35.6V31.2L40.6 25.0H43.8L38.0 32.0L42.4 39.0H39.2L35.6 33.2V39.0H33.0V25.0Z"
     fill="#FFFFFF"
   />
-  <!-- Glowing Candlesticks -->
-  <rect x="28.3" y="38.2" width="1.2" height="9" rx="0.6" fill="#38bdf8" />
-  <rect x="26.8" y="40.3" width="4.2" height="5" rx="1" fill="#38bdf8" />
-  <rect x="35.3" y="36.8" width="1.2" height="10" rx="0.6" fill="#fbbf24" />
-  <rect x="33.8" y="38.8" width="4.2" height="6" rx="1" fill="url(#bar-glow)" />
+  <rect x="42.4" y="29.0" width="1" height="9.2" rx="0.5" fill="#fde047" />
+  <rect x="41.2" y="30.8" width="3.3" height="5.2" rx="0.8" fill="url(#candle-grad)" />
+  <rect x="46.8" y="26.8" width="1" height="9.2" rx="0.5" fill="#38bdf8" />
+  <rect x="45.6" y="28.6" width="3.3" height="5.2" rx="0.8" fill="url(#candle-grad)" />
 </svg>
