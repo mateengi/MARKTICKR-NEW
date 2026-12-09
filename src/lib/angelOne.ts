@@ -12,6 +12,10 @@ export type AngelOneQuote = {
   percentChange: number;
   week52High: number | null;
   week52Low: number | null;
+  volume: number | null;
+  vwap: number | null;
+  lowerCircuit: number | null;
+  upperCircuit: number | null;
 };
 
 // Verified Angel One NSE Scrip Master tokens
@@ -256,6 +260,13 @@ export async function fetchAngelOneNseQuotes(
         toFinite(item.percentChange) ??
         (close !== null && close > 0 ? (netChange / close) * 100 : 0);
 
+      const week52High = toFinite(item["52WeekHigh"]);
+      const week52Low = toFinite(item["52WeekLow"]);
+      const volume = toFinite(item.tradeVolume);
+      const vwap = toFinite(item.avgPrice);
+      const lowerCircuit = toFinite(item.lowerCircuit);
+      const upperCircuit = toFinite(item.upperCircuit);
+
       result.set(symbolToken, {
         symbolToken,
         tradingSymbol:
@@ -267,8 +278,14 @@ export async function fetchAngelOneNseQuotes(
         close,
         netChange,
         percentChange,
-        week52High: toFinite(item["52WeekHigh"]),
-        week52Low: toFinite(item["52WeekLow"]),
+        week52High: week52High !== null && week52High > 0 ? week52High : null,
+        week52Low: week52Low !== null && week52Low > 0 ? week52Low : null,
+        volume: volume !== null && volume > 0 ? volume : null,
+        vwap: vwap !== null && vwap > 0 ? vwap : null,
+        lowerCircuit:
+          lowerCircuit !== null && lowerCircuit > 0 ? lowerCircuit : null,
+        upperCircuit:
+          upperCircuit !== null && upperCircuit > 0 ? upperCircuit : null,
       });
     }
   } catch {

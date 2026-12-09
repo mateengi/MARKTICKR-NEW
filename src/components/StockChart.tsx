@@ -33,6 +33,22 @@ type Candle = {
   close: number;
 };
 
+type ChartPerformance = {
+  currentPrice: number | null;
+  todayLow: number | null;
+  todayHigh: number | null;
+  week52Low: number | null;
+  week52High: number | null;
+  open: number | null;
+  prevClose: number | null;
+  volume: number | null;
+  lowerCircuit: number | null;
+  upperCircuit: number | null;
+  vwap: number | null;
+  vwapIsOfficial: boolean;
+  source: string;
+};
+
 type IntervalId = "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "1d" | "1wk";
 type ChartStyle = "bars" | "candles" | "hollow" | "area" | "line";
 
@@ -221,6 +237,9 @@ export default function StockChart({
   const [chartLoading, setChartLoading] = useState(false);
   const [chartError, setChartError] = useState("");
   const [hoveredCandle, setHoveredCandle] = useState<Candle | null>(null);
+  const [performance, setPerformance] = useState<ChartPerformance | null>(null);
+  const [perfLoading, setPerfLoading] = useState(false);
+  const [perfInfoOpen, setPerfInfoOpen] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
 
   const effectiveMode = hideTradingView ? "converted" : activeMode;
@@ -253,6 +272,41 @@ export default function StockChart({
     };
   }, []);
 
+  // Fetch Performance stats in TradingView iframe mode so every chart has Performance metrics
+  useEffect(() => {
+    if (effectiveMode !== "tradingview") return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function loadPerformance() {
+      setPerfLoading(true);
+      try {
+        const response = await fetch(
+          `/api/chart?symbol=${encodeURIComponent(symbol)}&statsOnly=1`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!cancelled && data?.performance) {
+          setPerformance(data.performance);
+        }
+      } catch {
+        // Silently ignore abort or transient metadata error
+      } finally {
+        if (!cancelled) {
+          setPerfLoading(false);
+        }
+      }
+    }
+
+    void loadPerformance();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [symbol, effectiveMode]);
+
   // Fetch OHLC candles when in Converted / Candles mode
   useEffect(() => {
     if (effectiveMode !== "converted") return;
@@ -263,6 +317,7 @@ export default function StockChart({
     async function loadCandles() {
       setChartLoading(true);
       setChartError("");
+      setPerfLoading(true);
 
       try {
         const response = await fetch(
@@ -280,6 +335,9 @@ export default function StockChart({
         if (!cancelled) {
           setCandles(Array.isArray(data.candles) ? data.candles : []);
           setChartSource(typeof data.source === "string" ? data.source : "");
+          if (data?.performance) {
+            setPerformance(data.performance);
+          }
           setHoveredCandle(null);
         }
       } catch (error) {
@@ -292,6 +350,7 @@ export default function StockChart({
       } finally {
         if (!cancelled) {
           setChartLoading(false);
+          setPerfLoading(false);
         }
       }
     }
@@ -839,7 +898,7 @@ export default function StockChart({
       </div>
 
       {effectiveMode === "tradingview" && !hideTradingView ? (
-        <div key="tradingview-panel" className="w-full overflow-hidden rounded-b-xl">
+        <div key="tradingview-panel" className="w-full overflow-hidden">
           <iframe
             key={symbol}
             src={tradingViewSrc}
@@ -853,7 +912,7 @@ export default function StockChart({
       ) : (
         <div
           key="lightweight-panel"
-          className="relative h-[480px] w-full overflow-hidden rounded-b-xl p-2"
+          className="relative h-[480px] w-full overflow-hidden p-2"
         >
           <div ref={lwContainerRef} className="h-[460px] w-full" />
 
@@ -887,6 +946,395 @@ export default function StockChart({
           )}
         </div>
       )}
+
+      {/* Performance Summary Panel (matches Groww Performance layout across all charts) */}
+      <ChartPerformancePanel
+        symbol={symbol}
+        performance={performance}
+        loading={perfLoading}
+        currencyRate={currencyRate}
+        currencySymbol={currencySymbol}
+        displayCurrency={displayCurrency}
+        convertible={convertible}
+        infoOpen={perfInfoOpen}
+        onToggleInfo={() => setPerfInfoOpen((prev) => !prev)}
+      />
+    </div>
+  );
+}
+
+function formatPerfPrice(
+  value: number | null | undefined,
+  currencyRate: number,
+  currencySymbol: string,
+  displayCurrency: string,
+  convertible: boolean
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "—";
+  }
+  return formatConvertedPrice(
+    value * currencyRate,
+    currencySymbol,
+    displayCurrency,
+    convertible
+  );
+}
+
+function formatPerfVolume(volume: number | null | undefined, isNse: boolean): string {
+  if (volume === null || volume === undefined || !Number.isFinite(volume) || volume <= 0) {
+    return "—";
+  }
+  if (volume >= 1_000_000_000) {
+    return `${(volume / 1_000_000_000).toFixed(2)}B`;
+  }
+  return Math.round(volume).toLocaleString(isNse ? "en-IN" : "en-US");
+}
+
+function computeRangePercent(
+  low: number | null | undefined,
+  high: number | null | undefined,
+  current: number | null | undefined
+): number {
+  if (
+    low === null ||
+    low === undefined ||
+    high === null ||
+    high === undefined ||
+    current === null ||
+    current === undefined ||
+    high <= low
+  ) {
+    return 50;
+  }
+  return Math.max(2, Math.min(98, ((current - low) / (high - low)) * 100));
+}
+
+function ChartPerformancePanel({
+  symbol,
+  performance,
+  loading,
+  currencyRate,
+  currencySymbol,
+  displayCurrency,
+  convertible,
+  infoOpen,
+  onToggleInfo,
+}: {
+  symbol: string;
+  performance: ChartPerformance | null;
+  loading: boolean;
+  currencyRate: number;
+  currencySymbol: string;
+  displayCurrency: string;
+  convertible: boolean;
+  infoOpen: boolean;
+  onToggleInfo: () => void;
+}) {
+  const isNse = symbol.toUpperCase().startsWith("NSE:");
+  const todayPct = computeRangePercent(
+    performance?.todayLow,
+    performance?.todayHigh,
+    performance?.currentPrice
+  );
+  const week52Pct = computeRangePercent(
+    performance?.week52Low,
+    performance?.week52High,
+    performance?.currentPrice
+  );
+
+  const hasCircuits =
+    performance?.lowerCircuit !== null &&
+    performance?.lowerCircuit !== undefined &&
+    performance.lowerCircuit > 0 &&
+    performance?.upperCircuit !== null &&
+    performance?.upperCircuit !== undefined &&
+    performance.upperCircuit > 0;
+
+  const dayChange =
+    performance?.currentPrice !== null &&
+    performance?.currentPrice !== undefined &&
+    performance?.prevClose !== null &&
+    performance?.prevClose !== undefined &&
+    performance.prevClose > 0
+      ? performance.currentPrice - performance.prevClose
+      : null;
+
+  const dayChangePct =
+    dayChange !== null && performance?.prevClose
+      ? (dayChange / performance.prevClose) * 100
+      : null;
+
+  const daySpread =
+    performance?.todayHigh !== null &&
+    performance?.todayHigh !== undefined &&
+    performance?.todayLow !== null &&
+    performance?.todayLow !== undefined
+      ? Math.max(0, performance.todayHigh - performance.todayLow)
+      : null;
+
+  return (
+    <div className="rounded-b-xl border-t border-slate-800/90 bg-[var(--mtk-card)] px-5 py-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="relative flex items-center gap-2">
+          <h4 className="text-lg font-bold tracking-tight text-white">
+            Performance
+          </h4>
+          <button
+            type="button"
+            onClick={onToggleInfo}
+            aria-label="About Performance metrics"
+            className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-600 text-[11px] font-semibold text-slate-400 transition hover:border-slate-400 hover:text-white"
+          >
+            i
+          </button>
+
+          {infoOpen && (
+            <div className="absolute left-0 top-full z-30 mt-2 w-72 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs leading-relaxed text-slate-300 shadow-2xl">
+              White triangle (▲) marks where the live price sits between{" "}
+              <strong className="text-white">Today&apos;s Low/High</strong> and{" "}
+              <strong className="text-white">52 Week Low/High</strong>. NSE
+              equities also display official exchange circuit limits and VWAP.
+            </div>
+          )}
+        </div>
+
+        {performance?.source ? (
+          <span className="text-[11px] text-slate-500">
+            {performance.source}
+          </span>
+        ) : loading ? (
+          <span className="text-[11px] text-slate-500">Updating stats...</span>
+        ) : null}
+      </div>
+
+      {/* Today's Low / High Range Bar */}
+      <div className="mb-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-slate-400">Today&apos;s Low</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-white">
+              {formatPerfPrice(
+                performance?.todayLow,
+                currencyRate,
+                currencySymbol,
+                displayCurrency,
+                convertible
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-slate-400">Today&apos;s High</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-white">
+              {formatPerfPrice(
+                performance?.todayHigh,
+                currencyRate,
+                currencySymbol,
+                displayCurrency,
+                convertible
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="relative mt-2.5">
+          <div className="h-1 w-full rounded-full bg-slate-700/80" />
+          {performance?.todayLow !== null &&
+            performance?.todayLow !== undefined &&
+            performance?.todayHigh !== null &&
+            performance?.todayHigh !== undefined &&
+            performance.todayHigh > performance.todayLow && (
+              <div
+                className="mt-1 -translate-x-1/2 transition-all duration-300"
+                style={{ marginLeft: `${todayPct}%`, width: "fit-content" }}
+              >
+                <svg
+                  viewBox="0 0 12 8"
+                  className="h-2.5 w-3 text-white"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M6 0L12 8H0L6 0Z" />
+                </svg>
+              </div>
+            )}
+        </div>
+      </div>
+
+      {/* 52 Week Low / High Range Bar */}
+      <div className="mb-5 border-b border-slate-800/80 pb-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-slate-400">52 Week Low</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-white">
+              {formatPerfPrice(
+                performance?.week52Low,
+                currencyRate,
+                currencySymbol,
+                displayCurrency,
+                convertible
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-slate-400">52 Week High</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-white">
+              {formatPerfPrice(
+                performance?.week52High,
+                currencyRate,
+                currencySymbol,
+                displayCurrency,
+                convertible
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="relative mt-2.5">
+          <div className="h-1 w-full rounded-full bg-slate-700/80" />
+          {performance?.week52Low !== null &&
+            performance?.week52Low !== undefined &&
+            performance?.week52High !== null &&
+            performance?.week52High !== undefined &&
+            performance.week52High > performance.week52Low && (
+              <div
+                className="mt-1 -translate-x-1/2 transition-all duration-300"
+                style={{ marginLeft: `${week52Pct}%`, width: "fit-content" }}
+              >
+                <svg
+                  viewBox="0 0 12 8"
+                  className="h-2.5 w-3 text-white"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M6 0L12 8H0L6 0Z" />
+                </svg>
+              </div>
+            )}
+        </div>
+      </div>
+
+      {/* Key Metrics Grid: Open | Prev. Close | Volume + Circuits / VWAP */}
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+        <div>
+          <p className="text-xs text-slate-400">Open</p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfPrice(
+              performance?.open,
+              currencyRate,
+              currencySymbol,
+              displayCurrency,
+              convertible
+            )}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs text-slate-400">Prev. Close</p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfPrice(
+              performance?.prevClose,
+              currencyRate,
+              currencySymbol,
+              displayCurrency,
+              convertible
+            )}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs text-slate-400">Volume</p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfVolume(performance?.volume, isNse)}
+          </p>
+        </div>
+
+        {hasCircuits ? (
+          <>
+            <div>
+              <p className="text-xs text-slate-400">Lower circuit</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-white">
+                {formatPerfPrice(
+                  performance?.lowerCircuit,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  convertible
+                )}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs text-slate-400">Upper circuit</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-white">
+                {formatPerfPrice(
+                  performance?.upperCircuit,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  convertible
+                )}
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <p className="text-xs text-slate-400">Day Change</p>
+              <p
+                className={`mt-1 text-base font-bold tabular-nums ${
+                  dayChange === null
+                    ? "text-white"
+                    : dayChange >= 0
+                      ? "text-emerald-400"
+                      : "text-red-400"
+                }`}
+              >
+                {dayChange === null
+                  ? "—"
+                  : `${dayChange >= 0 ? "+" : "-"}${formatConvertedPrice(
+                      Math.abs(dayChange) * currencyRate,
+                      currencySymbol,
+                      displayCurrency,
+                      convertible
+                    )}${
+                      dayChangePct !== null
+                        ? ` (${dayChangePct >= 0 ? "+" : ""}${dayChangePct.toFixed(2)}%)`
+                        : ""
+                    }`}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs text-slate-400">Day Range</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-white">
+                {formatPerfPrice(
+                  daySpread,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  convertible
+                )}
+              </p>
+            </div>
+          </>
+        )}
+
+        <div>
+          <p className="text-xs text-slate-400">
+            {performance?.vwapIsOfficial ? "VWAP" : "Day Avg"}
+          </p>
+          <p className="mt-1 text-base font-bold tabular-nums text-white">
+            {formatPerfPrice(
+              performance?.vwap,
+              currencyRate,
+              currencySymbol,
+              displayCurrency,
+              convertible
+            )}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

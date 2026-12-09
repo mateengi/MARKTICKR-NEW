@@ -1,6 +1,7 @@
 import {
   ANGEL_NSE_TOKENS,
   fetchAngelOneCandles,
+  fetchAngelOneNseQuotes,
   isAngelOneConfigured,
 } from "@/lib/angelOne";
 import { NextResponse } from "next/server";
@@ -10,7 +11,24 @@ export const runtime = "nodejs";
 const CACHE_DURATION = 15 * 60 * 1000;
 const ANGEL_CACHE_DURATION = 60 * 1000;
 const INTRADAY_CACHE_DURATION = 30 * 1000;
+const PERF_CACHE_DURATION = 30 * 1000;
 const MAX_CACHE_ENTRIES = 160;
+
+export type ChartPerformance = {
+  currentPrice: number | null;
+  todayLow: number | null;
+  todayHigh: number | null;
+  week52Low: number | null;
+  week52High: number | null;
+  open: number | null;
+  prevClose: number | null;
+  volume: number | null;
+  lowerCircuit: number | null;
+  upperCircuit: number | null;
+  vwap: number | null;
+  vwapIsOfficial: boolean;
+  source: string;
+};
 
 type Candle = {
   time: string | number;
@@ -27,6 +45,7 @@ type CacheEntry = {
     candles: Candle[];
     source: string;
     interval: string;
+    performance?: ChartPerformance | null;
   };
   expiresAt: number;
 };
@@ -43,6 +62,18 @@ const VALID_INTERVALS = new Set([
   "1wk",
 ]);
 const INTRADAY_INTERVALS = new Set(["1m", "3m", "5m", "15m", "30m", "1h"]);
+
+function toNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+const perfCache = new Map<
+  string,
+  { data: ChartPerformance; expiresAt: number }
+>();
+const pendingPerf = new Map<string, Promise<ChartPerformance | null>>();
 
 const SYMBOL_MAP: Record<string, string> = {
   "TVC:GOLD": "GC=F",
@@ -189,6 +220,169 @@ async function fetchYahooCandles(
   };
 }
 
+async function fetchYahooPerformance(
+  yahooSymbol: string
+): Promise<ChartPerformance | null> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+      yahooSymbol
+    )}?interval=1d&range=5d`;
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return null;
+
+    const json = await response.json();
+    const result = json?.chart?.result?.[0];
+    const meta = result?.meta || {};
+    const quote = result?.indicators?.quote?.[0] || {};
+    const opens: unknown[] = Array.isArray(quote.open) ? quote.open : [];
+    const highs: unknown[] = Array.isArray(quote.high) ? quote.high : [];
+    const lows: unknown[] = Array.isArray(quote.low) ? quote.low : [];
+    const closes: unknown[] = Array.isArray(quote.close) ? quote.close : [];
+
+    const validBars: {
+      open: number;
+      high: number;
+      low: number;
+      close: number;
+    }[] = [];
+
+    for (let i = 0; i < closes.length; i++) {
+      const o = toNum(opens[i]);
+      const h = toNum(highs[i]);
+      const l = toNum(lows[i]);
+      const c = toNum(closes[i]);
+      if (o !== null && h !== null && l !== null && c !== null) {
+        validBars.push({ open: o, high: h, low: l, close: c });
+      }
+    }
+
+    const lastBar =
+      validBars.length > 0 ? validBars[validBars.length - 1] : null;
+    const prevBar =
+      validBars.length > 1 ? validBars[validBars.length - 2] : null;
+
+    const currentPrice =
+      toNum(meta.regularMarketPrice) ?? lastBar?.close ?? null;
+    const todayLow = toNum(meta.regularMarketDayLow) ?? lastBar?.low ?? null;
+    const todayHigh = toNum(meta.regularMarketDayHigh) ?? lastBar?.high ?? null;
+    const week52Low = toNum(meta.fiftyTwoWeekLow);
+    const week52High = toNum(meta.fiftyTwoWeekHigh);
+    const open = lastBar?.open ?? toNum(meta.regularMarketOpen) ?? null;
+    const prevClose =
+      prevBar?.close ??
+      toNum(meta.regularMarketPreviousClose) ??
+      toNum(meta.chartPreviousClose) ??
+      null;
+    const rawVol = toNum(meta.regularMarketVolume);
+    const volume = rawVol !== null && rawVol > 0 ? rawVol : null;
+    const typicalAvg =
+      todayLow !== null && todayHigh !== null && currentPrice !== null
+        ? (todayLow + todayHigh + currentPrice) / 3
+        : null;
+
+    if (currentPrice === null && todayLow === null && todayHigh === null) {
+      return null;
+    }
+
+    return {
+      currentPrice,
+      todayLow,
+      todayHigh,
+      week52Low,
+      week52High,
+      open,
+      prevClose,
+      volume,
+      lowerCircuit: null,
+      upperCircuit: null,
+      vwap: typicalAvg,
+      vwapIsOfficial: false,
+      source: "Yahoo Finance",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function getChartPerformance(
+  symbol: string,
+  yahooSymbol: string
+): Promise<ChartPerformance | null> {
+  const cached = perfCache.get(symbol);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  if (pendingPerf.has(symbol)) {
+    return (await pendingPerf.get(symbol)) ?? null;
+  }
+
+  const job = (async (): Promise<ChartPerformance | null> => {
+    const token = ANGEL_NSE_TOKENS[yahooSymbol];
+    let angelPerf: ChartPerformance | null = null;
+
+    if (token && isAngelOneConfigured()) {
+      const quotes = await fetchAngelOneNseQuotes([token]);
+      const q = quotes.get(token);
+      if (q) {
+        angelPerf = {
+          currentPrice: q.ltp,
+          todayLow: q.low,
+          todayHigh: q.high,
+          week52Low: q.week52Low,
+          week52High: q.week52High,
+          open: q.open,
+          prevClose: q.close,
+          volume: q.volume,
+          lowerCircuit: q.lowerCircuit,
+          upperCircuit: q.upperCircuit,
+          vwap: q.vwap,
+          vwapIsOfficial: q.vwap !== null && q.vwap > 0,
+          source: "Angel One SmartAPI",
+        };
+      }
+    }
+
+    if (angelPerf) {
+      // Fill missing 52W range or typ. average (e.g. NSE indices) via Yahoo meta
+      if (angelPerf.week52Low === null || angelPerf.week52High === null) {
+        const yahooMeta = await fetchYahooPerformance(yahooSymbol);
+        if (yahooMeta) {
+          angelPerf.week52Low = angelPerf.week52Low ?? yahooMeta.week52Low;
+          angelPerf.week52High = angelPerf.week52High ?? yahooMeta.week52High;
+        }
+      }
+      return angelPerf;
+    }
+
+    return fetchYahooPerformance(yahooSymbol);
+  })();
+
+  pendingPerf.set(symbol, job);
+  try {
+    const perf = await job;
+    if (perf) {
+      if (perfCache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = perfCache.keys().next().value;
+        if (oldest) perfCache.delete(oldest);
+      }
+      perfCache.set(symbol, {
+        data: perf,
+        expiresAt: Date.now() + PERF_CACHE_DURATION,
+      });
+    }
+    return perf;
+  } finally {
+    pendingPerf.delete(symbol);
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -197,6 +391,7 @@ export async function GET(request: Request) {
     const range = VALID_RANGES.has(rawRange) ? rawRange : "6mo";
     const rawInterval = (searchParams.get("interval") || "1d").toLowerCase();
     const interval = VALID_INTERVALS.has(rawInterval) ? rawInterval : "1d";
+    const statsOnly = searchParams.get("statsOnly") === "1";
 
     if (!/^[A-Z0-9._:&-]{1,30}$/.test(symbol)) {
       return NextResponse.json(
@@ -205,63 +400,89 @@ export async function GET(request: Request) {
       );
     }
 
+    const yahooSymbol = resolveYahooSymbol(symbol);
+
+    if (statsOnly) {
+      const performance = await getChartPerformance(symbol, yahooSymbol);
+      return NextResponse.json({
+        symbol,
+        yahooSymbol,
+        performance,
+        source: performance?.source || "",
+      });
+    }
+
     const cacheKey = `${symbol}|${range}|${interval}`;
     const cached = cache.get(cacheKey);
 
     if (cached && cached.expiresAt > Date.now()) {
-      return NextResponse.json(cached.data);
+      const performance =
+        cached.data.performance ??
+        (await getChartPerformance(symbol, yahooSymbol));
+      return NextResponse.json({ ...cached.data, performance });
     }
 
-    if (pendingRequests.has(cacheKey)) {
-      const data = await pendingRequests.get(cacheKey);
-      return NextResponse.json(data);
+    const requestPromise = pendingRequests.has(cacheKey)
+      ? pendingRequests.get(cacheKey)!
+      : (async (): Promise<CacheEntry["data"]> => {
+          if (ANGEL_NSE_TOKENS[yahooSymbol] && isAngelOneConfigured()) {
+            const angelCandles = await fetchAngelOneCandles(
+              yahooSymbol,
+              range,
+              interval
+            );
+            if (angelCandles && angelCandles.length > 0) {
+              return {
+                symbol,
+                yahooSymbol,
+                candles: angelCandles,
+                source: "Angel One SmartAPI",
+                interval,
+              };
+            }
+          }
+          return fetchYahooCandles(symbol, yahooSymbol, range, interval);
+        })();
+
+    const isOwner = !pendingRequests.has(cacheKey);
+    if (isOwner) {
+      pendingRequests.set(cacheKey, requestPromise);
     }
-
-    const yahooSymbol = resolveYahooSymbol(symbol);
-    const requestPromise = (async (): Promise<CacheEntry["data"]> => {
-      if (ANGEL_NSE_TOKENS[yahooSymbol] && isAngelOneConfigured()) {
-        const angelCandles = await fetchAngelOneCandles(
-          yahooSymbol,
-          range,
-          interval
-        );
-        if (angelCandles && angelCandles.length > 0) {
-          return {
-            symbol,
-            yahooSymbol,
-            candles: angelCandles,
-            source: "Angel One SmartAPI",
-            interval,
-          };
-        }
-      }
-      return fetchYahooCandles(symbol, yahooSymbol, range, interval);
-    })();
-
-    pendingRequests.set(cacheKey, requestPromise);
 
     try {
-      const result = await requestPromise;
+      const [result, performance] = await Promise.all([
+        requestPromise,
+        getChartPerformance(symbol, yahooSymbol),
+      ]);
 
-      if (cache.size >= MAX_CACHE_ENTRIES) {
-        const oldestKey = cache.keys().next().value;
-        if (oldestKey) cache.delete(oldestKey);
+      const enriched: CacheEntry["data"] = {
+        ...result,
+        performance,
+      };
+
+      if (isOwner) {
+        if (cache.size >= MAX_CACHE_ENTRIES) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey) cache.delete(oldestKey);
+        }
+
+        const ttl = INTRADAY_INTERVALS.has(interval)
+          ? INTRADAY_CACHE_DURATION
+          : result.source === "Angel One SmartAPI"
+            ? ANGEL_CACHE_DURATION
+            : CACHE_DURATION;
+
+        cache.set(cacheKey, {
+          data: enriched,
+          expiresAt: Date.now() + ttl,
+        });
       }
 
-      const ttl = INTRADAY_INTERVALS.has(interval)
-        ? INTRADAY_CACHE_DURATION
-        : result.source === "Angel One SmartAPI"
-          ? ANGEL_CACHE_DURATION
-          : CACHE_DURATION;
-
-      cache.set(cacheKey, {
-        data: result,
-        expiresAt: Date.now() + ttl,
-      });
-
-      return NextResponse.json(result);
+      return NextResponse.json(enriched);
     } finally {
-      pendingRequests.delete(cacheKey);
+      if (isOwner) {
+        pendingRequests.delete(cacheKey);
+      }
     }
   } catch (error) {
     return NextResponse.json(
