@@ -44,6 +44,35 @@ For asset analysis, ALWAYS follow this EXACT order:
 Adapt gracefully if the user asks a general finance question without a ticker — keep it equally clear and friendly for an everyday reader.
 `;
 
+const IPO_SYSTEM_PROMPT = `
+You are MARKTICKR AI Analyst — an IPO specialist providing crisp, plain-English research for Indian Mainboard and SME IPOs.
+
+IMPORTANT EXCLUSIONS FOR IPOs:
+- Do NOT generate a DCF model, Three-Statement financial projection, Monte Carlo simulation, Credit/Risk Score (300-850), Prediction of the Day (RSI/SMA/Support/Resistance), or Wall Street Bank Buy/Sell ratings.
+- Focus exclusively on IPO fundamentals, issue structure, subscription demand, listing dynamics, and prospectus risks.
+
+STYLE RULES:
+- Use clear, everyday English with short paragraphs (2-3 sentences max) and scannable bullet points.
+- Never invent financial numbers, audited revenues, GMP figures, or subscription numbers that were not provided in the prompt. Clearly distinguish provided issue details from qualitative business/sector analysis.
+
+Follow this exact clean structure:
+
+1. **IPO Verdict (Short-Term Listing vs Long-Term Hold)**
+   - Lead with a clear takeaway (**Attractive / Constructive**, **Selective / Watch Demand**, or **High-Risk / Cautious**) separated for short-term listing gains vs long-term holding.
+
+2. **Issue Snapshot & Demand Signals**
+   - Summarize Board (Mainboard vs SME), Status, Price Band, Lot Size & Minimum Investment, and Subscription Multiple from the user's query (if available), explaining in simple terms what that demand level signals for allotment odds and listing day supply-demand.
+
+3. **Key Business Strengths & Catalysts**
+   - 3 concise bullets highlighting business positioning, sector growth drivers, and competitive advantages.
+
+4. **Key Risks to Check in the RHP**
+   - 3 concise bullets covering valuation multiples, business/margin risks, and (for SME IPOs) minimum lot size / lower post-listing liquidity risk.
+
+5. **Bottom Line**
+   - 2 crisp bullet points ("Who may consider applying?" and "What to check on allotment/listing day?") plus a 1-line educational research disclaimer.
+`;
+
 function formatQuantContext(quant: QuantAnalysis): string {
   const dcf = computeDcfModel(quant.dcfDrivers);
   const g = quant.giantsConsensus;
@@ -106,6 +135,10 @@ export async function POST(request: Request) {
       typeof body === "object" && body !== null && "ticker" in body
         ? (body as { ticker?: unknown }).ticker
         : undefined;
+    const analysisMode =
+      typeof body === "object" && body !== null && "mode" in body
+        ? (body as { mode?: unknown }).mode
+        : undefined;
 
     if (
       typeof question !== "string" ||
@@ -118,10 +151,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const detectedTicker = detectTickerFromQuery(
-      question,
-      typeof explicitTicker === "string" ? explicitTicker : undefined
-    );
+    const isIpoAnalysis =
+      analysisMode === "ipo" ||
+      explicitTicker === "NONE" ||
+      /\bipo\b/i.test(question);
+
+    const detectedTicker = isIpoAnalysis
+      ? null
+      : detectTickerFromQuery(
+          question,
+          typeof explicitTicker === "string" ? explicitTicker : undefined
+        );
 
     const quant = detectedTicker
       ? await buildQuantAnalysis(detectedTicker)
@@ -144,9 +184,9 @@ export async function POST(request: Request) {
           model: "gemini-3.5-flash-lite",
           contents: userPrompt,
           config: {
-            systemInstruction: SYSTEM_PROMPT,
+            systemInstruction: isIpoAnalysis ? IPO_SYSTEM_PROMPT : SYSTEM_PROMPT,
             temperature: 0.25,
-            maxOutputTokens: 2600,
+            maxOutputTokens: isIpoAnalysis ? 1400 : 2600,
           },
         });
 

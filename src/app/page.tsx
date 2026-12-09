@@ -991,15 +991,22 @@ export default function Home() {
     }
   }
 
-  async function askAnalyst(overrideQuestion?: string, overrideTicker?: string) {
+  async function askAnalyst(
+    overrideQuestion?: string,
+    overrideTicker?: string,
+    mode?: "default" | "ipo"
+  ) {
     const promptText = (overrideQuestion ?? question).trim();
     if (!promptText || loading) return;
+
+    const effectiveMode =
+      mode ?? (/\bipo\b/i.test(promptText) ? "ipo" : "default");
 
     if (overrideQuestion !== undefined) {
       setQuestion(overrideQuestion);
     }
     if (overrideTicker !== undefined) {
-      setAnalystTicker(overrideTicker);
+      setAnalystTicker(overrideTicker === "NONE" ? "AUTO" : overrideTicker);
     }
 
     setLoading(true);
@@ -1013,7 +1020,11 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: promptText,
-          ticker: overrideTicker ?? analystTicker,
+          ticker:
+            effectiveMode === "ipo"
+              ? "NONE"
+              : (overrideTicker ?? analystTicker),
+          mode: effectiveMode,
         }),
       });
 
@@ -1034,11 +1045,15 @@ export default function Home() {
     }
   }
 
-  function askAboutAsset(promptText: string, explicitSymbol?: string) {
+  function askAboutAsset(
+    promptText: string,
+    explicitSymbol?: string,
+    mode?: "default" | "ipo"
+  ) {
     document.getElementById("analyst")?.scrollIntoView({
       behavior: "smooth",
     });
-    void askAnalyst(promptText, explicitSymbol ?? "AUTO");
+    void askAnalyst(promptText, explicitSymbol ?? "AUTO", mode);
   }
 
   async function analyzeNews(article: NewsArticle) {
@@ -1737,7 +1752,7 @@ export default function Home() {
           displayRate={displayRate}
           displaySymbol={displaySymbol}
           inrPerUsd={usdRates.INR || 85}
-          onAskAi={(prompt) => askAboutAsset(prompt)}
+          onAskAi={(prompt) => askAboutAsset(prompt, "NONE", "ipo")}
         />
 
         <section id="crypto" className="mb-12">
@@ -2988,7 +3003,9 @@ export default function Home() {
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                     <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                      Full AI Analyst Report · Plain-English Breakdown
+                      {!quantResult && /\bipo\b/i.test(question)
+                        ? "IPO AI Research Report · Plain-English Breakdown"
+                        : "Full AI Analyst Report · Plain-English Breakdown"}
                     </span>
                     <span className="rounded-full border border-blue-500/30 bg-[var(--mtk-panel)] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
                       Beginner-Friendly Summary Included
