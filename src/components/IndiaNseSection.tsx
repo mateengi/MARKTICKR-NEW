@@ -1,6 +1,7 @@
 "use client";
 
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
+import AnimatedNumber from "@/components/AnimatedNumber";
 import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbButton from "@/components/RgbButton";
 import RgbCard from "@/components/RgbCard";
@@ -13,6 +14,7 @@ type IndiaNseSectionProps = {
   loading: boolean;
   error: string;
   updatedAt?: string;
+  marketState?: string;
   onRefresh: () => void;
   displayCurrency: string;
   displayRate: number;
@@ -89,6 +91,7 @@ export default function IndiaNseSection({
   loading,
   error,
   updatedAt,
+  marketState,
   onRefresh,
   displayCurrency,
   displayRate,
@@ -265,6 +268,10 @@ export default function IndiaNseSection({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
               🇮🇳 INDIA · NSE MARKET LENS
             </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              {marketState === "REGULAR" ? "LIVE NSE · 15s AUTO" : "NSE FEED · 15s AUTO"}
+            </span>
             {stocks.length > 0 && (
               <span className="rounded-full border border-slate-700 bg-[var(--mtk-control)] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
                 Breadth:{" "}
@@ -276,11 +283,12 @@ export default function IndiaNseSection({
               </span>
             )}
             {updatedAt && (
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-400">
                 Updated{" "}
                 {new Date(updatedAt).toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
+                  second: "2-digit",
                 })}
               </span>
             )}
@@ -349,10 +357,7 @@ export default function IndiaNseSection({
                   </span>
                 </div>
                 <p className="mt-1.5 text-lg font-extrabold text-white">
-                  {idx.price.toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+                  <AnimatedNumber value={idx.price} decimals={2} />
                 </p>
                 <p
                   className={`text-xs ${
@@ -533,22 +538,40 @@ export default function IndiaNseSection({
                     </span>
                   </div>
 
-                  <p className="mt-3 text-xl font-extrabold text-white">
-                    {formatConvertedInrPrice(
-                      stock.price,
-                      displayCurrency,
-                      displayRate,
-                      displaySymbol,
-                      inrPerUsd
-                    )}
-                  </p>
+                  <div className="mt-3 flex items-baseline justify-between gap-2">
+                    <p className="text-xl font-extrabold text-white">
+                      <AnimatedNumber
+                        value={stock.price}
+                        prefix="₹"
+                        decimals={2}
+                      />
+                    </p>
+                    <span
+                      className={`text-xs font-semibold ${
+                        isPositive ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {isPositive ? "+" : ""}
+                      ₹{stock.change.toFixed(2)}
+                    </span>
+                  </div>
                   {displayCurrency !== "INR" && (
                     <p className="text-[11px] text-slate-400">
-                      NSE Spot: ₹
-                      {stock.price.toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                      ≈{" "}
+                      {formatConvertedInrPrice(
+                        stock.price,
+                        displayCurrency,
+                        displayRate,
+                        displaySymbol,
+                        inrPerUsd
+                      )}{" "}
+                      {displayCurrency}
+                    </p>
+                  )}
+                  {stock.dayLow !== null && stock.dayHigh !== null && (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      Day L: ₹{stock.dayLow.toFixed(2)} · H: ₹
+                      {stock.dayHigh.toFixed(2)}
                     </p>
                   )}
 
@@ -637,7 +660,7 @@ export default function IndiaNseSection({
               <tr>
                 <th className="px-3.5 py-3">NSE Stock</th>
                 <th className="px-3 py-3">Sector</th>
-                <th className="px-3 py-3 text-right">Price ({displayCurrency})</th>
+                <th className="px-3 py-3 text-right">Live Price (₹)</th>
                 <th className="px-3 py-3 text-right">Day %</th>
                 <th className="px-3 py-3 text-right">M.Cap (₹ Cr)</th>
                 <th className="px-3 py-3 text-right">P/E</th>
@@ -671,16 +694,21 @@ export default function IndiaNseSection({
                     </td>
                     <td className="px-3 py-2.5 text-slate-300">{s.sector}</td>
                     <td className="px-3 py-2.5 text-right font-semibold text-white">
-                      {formatConvertedInrPrice(
-                        s.price,
-                        displayCurrency,
-                        displayRate,
-                        displaySymbol,
-                        inrPerUsd
-                      )}
+                      ₹
+                      {s.price.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                       {displayCurrency !== "INR" && (
                         <span className="block text-[10px] font-normal text-slate-400">
-                          ₹{s.price.toLocaleString("en-IN")}
+                          ≈{" "}
+                          {formatConvertedInrPrice(
+                            s.price,
+                            displayCurrency,
+                            displayRate,
+                            displaySymbol,
+                            inrPerUsd
+                          )}
                         </span>
                       )}
                     </td>

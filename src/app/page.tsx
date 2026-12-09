@@ -329,6 +329,7 @@ export default function Home() {
   const [indiaIndices, setIndiaIndices] = useState<IndiaIndex[]>([]);
   const [indiaStocks, setIndiaStocks] = useState<IndiaStock[]>([]);
   const [indiaUpdatedAt, setIndiaUpdatedAt] = useState("");
+  const [indiaMarketState, setIndiaMarketState] = useState("");
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [forexPairs, setForexPairs] = useState<ForexPair[]>([]);
@@ -707,31 +708,47 @@ export default function Home() {
     }
   }, []);
 
-  const loadIndiaMarkets = useCallback(async () => {
-    setIndiaLoading(true);
-    setIndiaError("");
-
-    try {
-      const response = await fetch("/api/india");
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "NSE India data unavailable");
+  const loadIndiaMarkets = useCallback(
+    async (silent = false, forceRefresh = false) => {
+      if (!silent) {
+        setIndiaLoading(true);
+        setIndiaError("");
       }
 
-      setIndiaIndices(Array.isArray(data.indices) ? data.indices : []);
-      setIndiaStocks(Array.isArray(data.stocks) ? data.stocks : []);
-      setIndiaUpdatedAt(
-        typeof data.updatedAt === "string" ? data.updatedAt : ""
-      );
-    } catch (err) {
-      setIndiaError(
-        err instanceof Error ? err.message : "Unable to load NSE India market data"
-      );
-    } finally {
-      setIndiaLoading(false);
-    }
-  }, []);
+      try {
+        const response = await fetch(
+          forceRefresh ? "/api/india?refresh=1" : "/api/india"
+        );
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "NSE India data unavailable");
+        }
+
+        setIndiaIndices(Array.isArray(data.indices) ? data.indices : []);
+        setIndiaStocks(Array.isArray(data.stocks) ? data.stocks : []);
+        setIndiaUpdatedAt(
+          typeof data.updatedAt === "string" ? data.updatedAt : ""
+        );
+        setIndiaMarketState(
+          typeof data.marketState === "string" ? data.marketState : ""
+        );
+      } catch (err) {
+        if (!silent) {
+          setIndiaError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load NSE India market data"
+          );
+        }
+      } finally {
+        if (!silent) {
+          setIndiaLoading(false);
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     loadMarkets();
@@ -741,6 +758,16 @@ export default function Home() {
     loadForex();
     loadNews();
   }, [loadMarkets, loadIndiaMarkets, loadCrypto, loadCommodities, loadForex, loadNews]);
+
+  // Poll live NSE prices every 15s while page is visible
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadIndiaMarkets(true, false);
+      }
+    }, 15000);
+    return () => clearInterval(id);
+  }, [loadIndiaMarkets]);
 
   function triggerFaaaahMeme(symbol: string) {
     try {
@@ -1505,7 +1532,8 @@ export default function Home() {
           loading={indiaLoading}
           error={indiaError}
           updatedAt={indiaUpdatedAt}
-          onRefresh={() => void loadIndiaMarkets()}
+          marketState={indiaMarketState}
+          onRefresh={() => void loadIndiaMarkets(false, true)}
           displayCurrency={displayCurrency}
           displayRate={displayRate}
           displaySymbol={displaySymbol}

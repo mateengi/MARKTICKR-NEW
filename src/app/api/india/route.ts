@@ -4,8 +4,8 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_DURATION = 5 * 60 * 1000;
-const CHUNK_SIZE = 5;
+const CACHE_DURATION = 15 * 1000; // 15s live market cache
+const FUNDAMENTALS_TTL = 30 * 60 * 1000; // 30m cache for static debt/equity & exact ROE
 
 export type IndiaIndex = {
   symbol: string;
@@ -16,6 +16,7 @@ export type IndiaIndex = {
   percentChange: number;
   dayHigh: number | null;
   dayLow: number | null;
+  marketState?: string;
 };
 
 export type IndiaStock = {
@@ -27,6 +28,9 @@ export type IndiaStock = {
   price: number;
   change: number;
   percentChange: number;
+  marketState?: string;
+  dayHigh: number | null;
+  dayLow: number | null;
   marketCapCr: number | null;
   pe: number | null;
   pb: number | null;
@@ -46,6 +50,7 @@ type IndiaMarketPayload = {
   indices: IndiaIndex[];
   stocks: IndiaStock[];
   updatedAt: string;
+  marketState: string;
   source: string;
   marketLensPortal: string;
 };
@@ -86,213 +91,316 @@ const NSE_STOCKS: Array<{
   { yahooSymbol: "HCLTECH.NS", symbol: "HCLTECH", name: "HCL Technologies", fallbackSector: "Technology" },
 ];
 
+type StaticFundamental = {
+  sector?: string;
+  roePct?: number | null;
+  debtToEquity?: number | null;
+  divYieldPct?: number | null;
+  expiresAt: number;
+};
+
 let cachedPayload: { data: IndiaMarketPayload; expiresAt: number } | null = null;
 let pendingFetch: Promise<IndiaMarketPayload> | null = null;
+const fundamentalsCache = new Map<string, StaticFundamental>();
 
 function toNum(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : null;
 }
 
-async function fetchChartFallback(symbol: string) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-    symbol
-  )}?interval=1d&range=2d`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) return null;
-  const json = await res.json();
-  const meta = json?.chart?.result?.[0]?.meta;
-  const price = toNum(meta?.regularMarketPrice);
-  const prevClose = toNum(meta?.chartPreviousClose);
-  if (price === null) return null;
-  const change = prevClose !== null ? price - prevClose : 0;
-  const percentChange =
-    prevClose !== null && prevClose > 0 ? (change / prevClose) * 100 : 0;
-  return {
-    price,
-    change,
-    percentChange,
-    dayHigh: toNum(meta?.regularMarketDayHigh),
-    dayLow: toNum(meta?.regularMarketDayLow),
-    fiftyTwoWeekHigh: toNum(meta?.fiftyTwoWeekHigh),
-    fiftyTwoWeekLow: toNum(meta?.fiftyTwoWeekLow),
-  };
-}
-
-async function fetchQuoteSummary(
-  symbol: string,
-  auth: { cookie: string; crumb: string } | null
-) {
-  if (!auth) return null;
+async function fetchChartQuote(symbol: string) {
   try {
-    const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
       symbol
-    )}?modules=price,summaryDetail,defaultKeyStatistics,financialData,assetProfile&crumb=${encodeURIComponent(
-      auth.crumb
-    )}`;
+    )}?interval=1m&range=1d`;
     const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0",
-        ...(auth.cookie ? { Cookie: auth.cookie } : {}),
-      },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)" },
       cache: "no-store",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     const json = await res.json();
-    return json?.quoteSummary?.result?.[0] ?? null;
+    const meta = json?.chart?.result?.[0]?.meta;
+    const price = toNum(meta?.regularMarketPrice);
+    const prevClose = toNum(meta?.chartPreviousClose);
+    if (price === null) return null;
+    const change = prevClose !== null ? price - prevClose : 0;
+    const percentChange =
+      prevClose !== null && prevClose > 0 ? (change / prevClose) * 100 : 0;
+    return {
+      price,
+      change,
+      percentChange,
+      dayHigh: toNum(meta?.regularMarketDayHigh),
+      dayLow: toNum(meta?.regularMarketDayLow),
+      fiftyTwoWeekHigh: toNum(meta?.fiftyTwoWeekHigh),
+      fiftyTwoWeekLow: toNum(meta?.fiftyTwoWeekLow),
+      marketState:
+        typeof meta?.marketState === "string" ? meta.marketState : undefined,
+    };
   } catch {
     return null;
   }
 }
 
-async function fetchIndiaIndex(
-  item: (typeof NSE_INDICES)[number],
-  auth: { cookie: string; crumb: string } | null
-): Promise<IndiaIndex | null> {
-  const qs = await fetchQuoteSummary(item.symbol, auth);
-  const priceObj = qs?.price;
-  const sumObj = qs?.summaryDetail;
+async function fetchBatchV7Quotes(
+  symbols: string[]
+): Promise<Map<string, Record<string, unknown>>> {
+  const resultMap = new Map<string, Record<string, unknown>>();
+  try {
+    let auth = await getYahooAuth(false);
+    if (!auth) return resultMap;
 
-  const qsPrice = toNum(priceObj?.regularMarketPrice?.raw);
-  if (qsPrice !== null) {
-    const qsChange = toNum(priceObj?.regularMarketChange?.raw) ?? 0;
-    const qsPctRaw = toNum(priceObj?.regularMarketChangePercent?.raw);
-    return {
-      symbol: item.symbol,
-      chartSymbol: item.chartSymbol,
-      name: item.name,
-      price: qsPrice,
-      change: qsChange,
-      percentChange: qsPctRaw !== null ? qsPctRaw * 100 : 0,
-      dayHigh: toNum(sumObj?.dayHigh?.raw),
-      dayLow: toNum(sumObj?.dayLow?.raw),
+    const runBatch = async (cookie: string, crumb: string) => {
+      const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(
+        symbols.join(",")
+      )}&crumb=${encodeURIComponent(crumb)}`;
+      return fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
     };
-  }
 
-  const fb = await fetchChartFallback(item.symbol);
-  if (!fb) return null;
-  return {
-    symbol: item.symbol,
-    chartSymbol: item.chartSymbol,
-    name: item.name,
-    price: fb.price,
-    change: fb.change,
-    percentChange: fb.percentChange,
-    dayHigh: fb.dayHigh,
-    dayLow: fb.dayLow,
-  };
+    let res = await runBatch(auth.cookie, auth.crumb);
+    if (res.status === 401) {
+      auth = await getYahooAuth(true);
+      if (!auth) return resultMap;
+      res = await runBatch(auth.cookie, auth.crumb);
+    }
+
+    if (!res.ok) return resultMap;
+    const json = await res.json();
+    const items = json?.quoteResponse?.result;
+    if (Array.isArray(items)) {
+      for (const item of items) {
+        if (item && typeof item.symbol === "string") {
+          resultMap.set(item.symbol.toUpperCase(), item as Record<string, unknown>);
+        }
+      }
+    }
+  } catch {
+    // Fallback handled cleanly per-symbol via fetchChartQuote
+  }
+  return resultMap;
 }
 
-async function fetchIndiaStock(
-  item: (typeof NSE_STOCKS)[number],
+async function warmStaticFundamentals(
+  symbolsToWarm: string[],
   auth: { cookie: string; crumb: string } | null
-): Promise<IndiaStock | null> {
-  const qs = await fetchQuoteSummary(item.yahooSymbol, auth);
-  const p = qs?.price;
-  const sd = qs?.summaryDetail;
-  const ks = qs?.defaultKeyStatistics;
-  const fd = qs?.financialData;
-  const ap = qs?.assetProfile;
+) {
+  if (!auth || symbolsToWarm.length === 0) return;
+  const now = Date.now();
+  const stale = symbolsToWarm.filter((s) => {
+    const cached = fundamentalsCache.get(s);
+    return !cached || now >= cached.expiresAt;
+  });
+  if (stale.length === 0) return;
 
-  let price = toNum(p?.regularMarketPrice?.raw);
-  let change = toNum(p?.regularMarketChange?.raw) ?? 0;
-  const pctRaw = toNum(p?.regularMarketChangePercent?.raw);
-  let percentChange = pctRaw !== null ? pctRaw * 100 : 0;
-  let fiftyTwoWeekHigh = toNum(sd?.fiftyTwoWeekHigh?.raw);
-  let fiftyTwoWeekLow = toNum(sd?.fiftyTwoWeekLow?.raw);
-
-  if (price === null) {
-    const fb = await fetchChartFallback(item.yahooSymbol);
-    if (!fb) return null;
-    price = fb.price;
-    change = fb.change;
-    percentChange = fb.percentChange;
-    fiftyTwoWeekHigh = fiftyTwoWeekHigh ?? fb.fiftyTwoWeekHigh;
-    fiftyTwoWeekLow = fiftyTwoWeekLow ?? fb.fiftyTwoWeekLow;
-  }
-
-  const mktCapInr = toNum(p?.marketCap?.raw);
-  const marketCapCr = mktCapInr !== null ? Math.round(mktCapInr / 1e7) : null;
-  const pe = toNum(sd?.trailingPE?.raw);
-  const pb = toNum(ks?.priceToBook?.raw);
-  const eps = toNum(ks?.trailingEps?.raw);
-  const divYieldRaw = toNum(sd?.dividendYield?.raw);
-  const divYieldPct =
-    divYieldRaw !== null ? Number((divYieldRaw * 100).toFixed(2)) : null;
-  const roeRaw = toNum(fd?.returnOnEquity?.raw);
-  const roePct = roeRaw !== null ? Number((roeRaw * 100).toFixed(1)) : null;
-  const debtToEquity = toNum(fd?.debtToEquity?.raw);
-  const fiftyDayAvg = toNum(sd?.fiftyDayAverage?.raw);
-  const twoHundredDayAvg = toNum(sd?.twoHundredDayAverage?.raw);
-
-  return {
-    symbol: item.symbol,
-    yahooSymbol: item.yahooSymbol,
-    chartSymbol: `NSE:${item.symbol}`,
-    name:
-      typeof p?.shortName === "string" && p.shortName.trim()
-        ? p.shortName.replace(/\s+LIMITED$/i, "").trim()
-        : item.name,
-    sector:
-      typeof ap?.sector === "string" && ap.sector.trim()
-        ? ap.sector.trim()
-        : item.fallbackSector,
-    price,
-    change,
-    percentChange,
-    marketCapCr,
-    pe: pe !== null ? Number(pe.toFixed(1)) : null,
-    pb: pb !== null ? Number(pb.toFixed(2)) : null,
-    eps: eps !== null ? Number(eps.toFixed(2)) : null,
-    divYieldPct,
-    roePct,
-    debtToEquity:
-      debtToEquity !== null ? Number(debtToEquity.toFixed(1)) : null,
-    fiftyDayAvg,
-    twoHundredDayAvg,
-    fiftyTwoWeekHigh,
-    fiftyTwoWeekLow,
-    above50Dma: fiftyDayAvg !== null ? price >= fiftyDayAvg : false,
-    above200Dma: twoHundredDayAvg !== null ? price >= twoHundredDayAvg : false,
-  };
+  // Fetch up to 20 lightweight financialData + assetProfile modules concurrently
+  await Promise.all(
+    stale.map(async (sym) => {
+      try {
+        const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(
+          sym
+        )}?modules=summaryDetail,financialData,assetProfile&crumb=${encodeURIComponent(
+          auth.crumb
+        )}`;
+        const res = await fetch(url, {
+          headers: {
+            "User-Agent": "Mozilla/5.0",
+            ...(auth.cookie ? { Cookie: auth.cookie } : {}),
+          },
+          cache: "no-store",
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const r = json?.quoteSummary?.result?.[0];
+        if (!r) return;
+        const roeRaw = toNum(r?.financialData?.returnOnEquity?.raw);
+        const deRaw = toNum(r?.financialData?.debtToEquity?.raw);
+        const divRaw = toNum(r?.summaryDetail?.dividendYield?.raw);
+        const sector =
+          typeof r?.assetProfile?.sector === "string"
+            ? r.assetProfile.sector.trim()
+            : undefined;
+        fundamentalsCache.set(sym, {
+          sector,
+          roePct: roeRaw !== null ? Number((roeRaw * 100).toFixed(1)) : null,
+          debtToEquity: deRaw !== null ? Number(deRaw.toFixed(1)) : null,
+          divYieldPct:
+            divRaw !== null ? Number((divRaw * 100).toFixed(2)) : null,
+          expiresAt: Date.now() + FUNDAMENTALS_TTL,
+        });
+      } catch {
+        // Non-blocking enrichment
+      }
+    })
+  );
 }
 
 async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
-  const auth = await getYahooAuth(false);
+  const allSymbols = [
+    ...NSE_INDICES.map((i) => i.symbol),
+    ...NSE_STOCKS.map((s) => s.yahooSymbol),
+  ];
 
+  const [auth, batchQuotes] = await Promise.all([
+    getYahooAuth(false),
+    fetchBatchV7Quotes(allSymbols),
+  ]);
+
+  // Warm D/E & exact ROE/Dividend cache without failing live pricing if slow
+  await warmStaticFundamentals(
+    NSE_STOCKS.map((s) => s.yahooSymbol),
+    auth
+  );
+
+  // Resolve Indices (batch first, parallel chart fallback for any missing)
   const indexResults = await Promise.all(
-    NSE_INDICES.map((idx) => fetchIndiaIndex(idx, auth))
+    NSE_INDICES.map(async (idx): Promise<IndiaIndex | null> => {
+      const q = batchQuotes.get(idx.symbol.toUpperCase());
+      const qPrice = toNum(q?.regularMarketPrice);
+      if (qPrice !== null) {
+        return {
+          symbol: idx.symbol,
+          chartSymbol: idx.chartSymbol,
+          name: idx.name,
+          price: qPrice,
+          change: toNum(q?.regularMarketChange) ?? 0,
+          percentChange: toNum(q?.regularMarketChangePercent) ?? 0,
+          dayHigh: toNum(q?.regularMarketDayHigh),
+          dayLow: toNum(q?.regularMarketDayLow),
+          marketState:
+            typeof q?.marketState === "string" ? q.marketState : undefined,
+        };
+      }
+      const fb = await fetchChartQuote(idx.symbol);
+      if (!fb) return null;
+      return {
+        symbol: idx.symbol,
+        chartSymbol: idx.chartSymbol,
+        name: idx.name,
+        price: fb.price,
+        change: fb.change,
+        percentChange: fb.percentChange,
+        dayHigh: fb.dayHigh,
+        dayLow: fb.dayLow,
+        marketState: fb.marketState,
+      };
+    })
   );
   const indices = indexResults.filter((x): x is IndiaIndex => x !== null);
 
-  const stocks: IndiaStock[] = [];
-  for (let i = 0; i < NSE_STOCKS.length; i += CHUNK_SIZE) {
-    const chunk = NSE_STOCKS.slice(i, i + CHUNK_SIZE);
-    const results = await Promise.all(
-      chunk.map((item) => fetchIndiaStock(item, auth))
-    );
-    for (const r of results) {
-      if (r) stocks.push(r);
-    }
-  }
+  // Resolve Stocks (batch first, parallel chart fallback for any missing)
+  const stockResults = await Promise.all(
+    NSE_STOCKS.map(async (item): Promise<IndiaStock | null> => {
+      const q = batchQuotes.get(item.yahooSymbol.toUpperCase());
+      const fund = fundamentalsCache.get(item.yahooSymbol);
+
+      let price = toNum(q?.regularMarketPrice);
+      let change = toNum(q?.regularMarketChange) ?? 0;
+      let percentChange = toNum(q?.regularMarketChangePercent) ?? 0;
+      let dayHigh = toNum(q?.regularMarketDayHigh);
+      let dayLow = toNum(q?.regularMarketDayLow);
+      let fiftyTwoWeekHigh = toNum(q?.fiftyTwoWeekHigh);
+      let fiftyTwoWeekLow = toNum(q?.fiftyTwoWeekLow);
+      let marketState =
+        typeof q?.marketState === "string" ? q.marketState : undefined;
+
+      if (price === null) {
+        const fb = await fetchChartQuote(item.yahooSymbol);
+        if (!fb) return null;
+        price = fb.price;
+        change = fb.change;
+        percentChange = fb.percentChange;
+        dayHigh = dayHigh ?? fb.dayHigh;
+        dayLow = dayLow ?? fb.dayLow;
+        fiftyTwoWeekHigh = fiftyTwoWeekHigh ?? fb.fiftyTwoWeekHigh;
+        fiftyTwoWeekLow = fiftyTwoWeekLow ?? fb.fiftyTwoWeekLow;
+        marketState = marketState ?? fb.marketState;
+      }
+
+      const mktCapRaw = toNum(q?.marketCap);
+      const marketCapCr =
+        mktCapRaw !== null ? Math.round(mktCapRaw / 1e7) : null;
+      const pe = toNum(q?.trailingPE);
+      const pb = toNum(q?.priceToBook);
+      const eps = toNum(q?.epsTrailingTwelveMonths);
+      const fiftyDayAvg = toNum(q?.fiftyDayAverage);
+      const twoHundredDayAvg = toNum(q?.twoHundredDayAverage);
+
+      const trailDivRaw = toNum(q?.trailingAnnualDividendYield);
+      const v7DivYield =
+        trailDivRaw !== null && trailDivRaw > 0
+          ? Number((trailDivRaw * 100).toFixed(2))
+          : null;
+      const divYieldPct = fund?.divYieldPct ?? v7DivYield;
+
+      // Derived ROE proxy from EPS / BVPS (= EPS * P/B / Price) if summary ROE unavailable
+      const derivedRoe =
+        eps !== null && pb !== null && price > 0
+          ? Number((((eps * pb) / price) * 100).toFixed(1))
+          : null;
+      const roePct = fund?.roePct ?? derivedRoe;
+
+      return {
+        symbol: item.symbol,
+        yahooSymbol: item.yahooSymbol,
+        chartSymbol: `NSE:${item.symbol}`,
+        name:
+          typeof q?.shortName === "string" && q.shortName.trim()
+            ? q.shortName.replace(/\s+(LIMITED|LTD\.?)$/i, "").trim()
+            : item.name,
+        sector: fund?.sector || item.fallbackSector,
+        price,
+        change,
+        percentChange,
+        marketState,
+        dayHigh,
+        dayLow,
+        marketCapCr,
+        pe: pe !== null ? Number(pe.toFixed(1)) : null,
+        pb: pb !== null ? Number(pb.toFixed(2)) : null,
+        eps: eps !== null ? Number(eps.toFixed(2)) : null,
+        divYieldPct,
+        roePct,
+        debtToEquity: fund?.debtToEquity ?? null,
+        fiftyDayAvg,
+        twoHundredDayAvg,
+        fiftyTwoWeekHigh,
+        fiftyTwoWeekLow,
+        above50Dma: fiftyDayAvg !== null ? price >= fiftyDayAvg : false,
+        above200Dma: twoHundredDayAvg !== null ? price >= twoHundredDayAvg : false,
+      };
+    })
+  );
+  const stocks = stockResults.filter((x): x is IndiaStock => x !== null);
+
+  const overallState =
+    indices[0]?.marketState || stocks[0]?.marketState || "LIVE";
 
   return {
     indices,
     stocks,
     updatedAt: new Date().toISOString(),
-    source: "NSE India Market Lens Screener (Live .NS Exchange Feed)",
+    marketState: overallState,
+    source: "NSE India Live Feed (Yahoo Finance Batch + Market Lens)",
     marketLensPortal: "https://marketlens.nseindia.com",
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    if (cachedPayload && Date.now() < cachedPayload.expiresAt) {
+    const { searchParams } = new URL(request.url);
+    const forceRefresh = searchParams.get("refresh") === "1";
+
+    if (!forceRefresh && cachedPayload && Date.now() < cachedPayload.expiresAt) {
       return NextResponse.json(cachedPayload.data);
     }
 
