@@ -333,8 +333,11 @@ export default function Home() {
   const [crypto, setCrypto] = useState<Crypto[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [metalWeight, setMetalWeight] = useState<
-    "spot" | "1g" | "10g" | "100g" | "1kg"
-  >("spot");
+    "1g" | "10g" | "100g" | "1kg" | null
+  >(null);
+  const [metalCardUnits, setMetalCardUnits] = useState<
+    Record<string, "base" | "gm" | undefined>
+  >({});
   const [forexPairs, setForexPairs] = useState<ForexPair[]>([]);
   const [usdRates, setUsdRates] = useState<Record<string, number>>({ USD: 1 });
   const [news, setNews] = useState<NewsArticle[]>([]);
@@ -502,14 +505,17 @@ export default function Home() {
     return amount * displayRate;
   }
 
-  function getMetalWeightFactor(baseUnit: string): number {
-    if (metalWeight === "spot") return 1;
+  function getMetalWeightFactor(
+    baseUnit: string,
+    mode: "base" | "gm" | "1g" | "10g" | "100g" | "1kg"
+  ): number {
+    if (mode === "base") return 1;
     const targetGrams =
-      metalWeight === "1g"
+      mode === "gm" || mode === "1g"
         ? 1
-        : metalWeight === "10g"
+        : mode === "10g"
           ? 10
-          : metalWeight === "100g"
+          : mode === "100g"
             ? 100
             : 1000;
     const baseGrams =
@@ -521,14 +527,6 @@ export default function Home() {
             ? 1_000_000
             : 1;
     return targetGrams / baseGrams;
-  }
-
-  function getMetalUnitLabel(baseUnit: string): string {
-    if (metalWeight === "1g") return "1 gm";
-    if (metalWeight === "10g") return "10 gm";
-    if (metalWeight === "100g") return "100 gm";
-    if (metalWeight === "1kg") return "1 kg";
-    return baseUnit;
   }
 
   function getConvertedDecimals(convertedValue: number, baseDecimals = 2): number {
@@ -1840,7 +1838,6 @@ export default function Home() {
               >
                 {(
                   [
-                    { id: "spot", label: "Spot" },
                     { id: "1g", label: "1 gm" },
                     { id: "10g", label: "10 gm" },
                     { id: "100g", label: "100 gm" },
@@ -1850,7 +1847,10 @@ export default function Home() {
                   <button
                     key={w.id}
                     type="button"
-                    onClick={() => setMetalWeight(w.id)}
+                    onClick={() => {
+                      setMetalCardUnits({});
+                      setMetalWeight((prev) => (prev === w.id ? null : w.id));
+                    }}
                     aria-pressed={metalWeight === w.id}
                     className={`rounded-md px-2.5 py-1 transition ${
                       metalWeight === w.id
@@ -1904,8 +1904,31 @@ export default function Home() {
                       commodity.symbol,
                       "commodity"
                     );
-                    const factor = getMetalWeightFactor(commodity.unit);
-                    const unitLabel = getMetalUnitLabel(commodity.unit);
+                    const cardOverride = metalCardUnits[commodity.symbol];
+                    const effectiveMode:
+                      | "base"
+                      | "gm"
+                      | "1g"
+                      | "10g"
+                      | "100g"
+                      | "1kg" =
+                      cardOverride !== undefined
+                        ? cardOverride
+                        : metalWeight !== null
+                          ? metalWeight
+                          : "base";
+                    const factor = getMetalWeightFactor(
+                      commodity.unit,
+                      effectiveMode
+                    );
+                    const gmButtonLabel =
+                      effectiveMode === "10g"
+                        ? "10 gm"
+                        : effectiveMode === "100g"
+                          ? "100 gm"
+                          : effectiveMode === "1kg"
+                            ? "1 kg"
+                            : "gm";
                     const convertedPrice = convertUsd(
                       Number(commodity.price) * factor
                     );
@@ -1948,34 +1971,82 @@ export default function Home() {
                           <h3 className="mt-2 text-lg font-semibold">
                             {commodity.name}
                           </h3>
+                        </button>
 
-                          <p className="mt-3 flex items-baseline gap-1.5 text-2xl font-bold">
+                        <div className="mt-3 flex flex-wrap items-baseline gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedMetalSymbol(commodity.chartSymbol)
+                            }
+                            className="text-left text-2xl font-bold"
+                          >
                             <AnimatedNumber
                               value={convertedPrice}
                               prefix={displayPrefix}
                               decimals={decimals}
                             />
-                            <span className="text-xs font-normal text-slate-400">
-                              / {unitLabel}
-                            </span>
-                          </p>
+                          </button>
 
-                          <p
-                            className={`mt-2 text-sm ${
-                              Number(commodity.change) >= 0
-                                ? "text-green-400"
-                                : "text-red-400"
-                            }`}
+                          <div
+                            role="group"
+                            aria-label={`${commodity.name} unit selector`}
+                            className="inline-flex items-center overflow-hidden rounded-md border border-slate-700/70 bg-[var(--mtk-control)] text-[11px] font-semibold"
                           >
-                            {convertedChange >= 0 ? "+" : ""}
-                            {convertedChange.toFixed(decimals)}
-                            {" ("}
-                            {Number(commodity.percent_change) >= 0
-                              ? "+"
-                              : ""}
-                            {Number(commodity.percent_change).toFixed(2)}%
-                            {")"}
-                          </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMetalCardUnits((prev) => ({
+                                  ...prev,
+                                  [commodity.symbol]: "base",
+                                }))
+                              }
+                              aria-pressed={effectiveMode === "base"}
+                              className={`px-1.5 py-0.5 transition ${
+                                effectiveMode === "base"
+                                  ? "bg-amber-400/20 text-amber-300"
+                                  : "text-slate-400 hover:text-white"
+                              }`}
+                            >
+                              / {commodity.unit}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMetalCardUnits((prev) => ({
+                                  ...prev,
+                                  [commodity.symbol]: "gm",
+                                }))
+                              }
+                              aria-pressed={effectiveMode !== "base"}
+                              className={`border-l border-slate-700/70 px-1.5 py-0.5 transition ${
+                                effectiveMode !== "base"
+                                  ? "bg-amber-400/20 text-amber-300"
+                                  : "text-slate-400 hover:text-white"
+                              }`}
+                            >
+                              {gmButtonLabel}
+                            </button>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedMetalSymbol(commodity.chartSymbol)
+                          }
+                          className={`mt-2 block w-full text-left text-sm ${
+                            Number(commodity.change) >= 0
+                              ? "text-green-400"
+                              : "text-red-400"
+                          }`}
+                        >
+                          {convertedChange >= 0 ? "+" : ""}
+                          {convertedChange.toFixed(decimals)}
+                          {" ("}
+                          {Number(commodity.percent_change) >= 0 ? "+" : ""}
+                          {Number(commodity.percent_change).toFixed(2)}%
+                          {")"}
                         </button>
 
                         <div className="absolute right-4 top-4">
