@@ -360,6 +360,30 @@ export default function Home() {
   }, [bgTheme]);
 
   const [showAllStocks, setShowAllStocks] = useState(false);
+  const [stocksMenuOpen, setStocksMenuOpen] = useState(false);
+  const stocksMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleOutside(event: MouseEvent) {
+      if (
+        stocksMenuRef.current &&
+        !stocksMenuRef.current.contains(event.target as Node)
+      ) {
+        setStocksMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setStocksMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
   const [showAllCrypto, setShowAllCrypto] = useState(false);
   const [showAllCommodities, setShowAllCommodities] = useState(false);
   const [showAllForex, setShowAllForex] = useState(false);
@@ -1167,18 +1191,72 @@ export default function Home() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-1 border-t border-slate-800/60 pt-1.5 text-xs text-slate-300 sm:text-sm">
-            <a
-              href="#markets"
-              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            <div
+              ref={stocksMenuRef}
+              onMouseEnter={() => setStocksMenuOpen(true)}
+              onMouseLeave={() => setStocksMenuOpen(false)}
+              className="relative"
             >
-              Stocks
-            </a>
-            <a
-              href="#india-nse"
-              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
-            >
-              India (NSE)
-            </a>
+              <button
+                type="button"
+                onClick={() => setStocksMenuOpen((prev) => !prev)}
+                aria-expanded={stocksMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-1 rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300 focus:outline-none"
+              >
+                <span>Stocks</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  className={`h-3 w-3 transition-transform duration-150 ${
+                    stocksMenuOpen
+                      ? "rotate-180 text-cyan-300"
+                      : "text-slate-400"
+                  }`}
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 6l4 4 4-4"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+
+              {stocksMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full z-50 pt-1.5"
+                >
+                  <div className="w-52 rounded-xl border border-slate-700/80 bg-[var(--mtk-panel)] p-1.5 shadow-2xl backdrop-blur-md">
+                    <a
+                      role="menuitem"
+                      href="#india-nse"
+                      onClick={() => setStocksMenuOpen(false)}
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800/90 hover:text-amber-300"
+                    >
+                      <span>Indian (NSE)</span>
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                        INR
+                      </span>
+                    </a>
+                    <a
+                      role="menuitem"
+                      href="#markets"
+                      onClick={() => setStocksMenuOpen(false)}
+                      className="mt-0.5 flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800/90 hover:text-cyan-300"
+                    >
+                      <span>US Market</span>
+                      <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                        USD
+                      </span>
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
             <a
               href="#crypto"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-purple-300"
