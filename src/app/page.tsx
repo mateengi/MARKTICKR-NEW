@@ -1058,8 +1058,8 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-3.5 backdrop-blur-md transition-colors duration-300">
-        <div className="mx-auto max-w-7xl space-y-2.5">
+      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
+        <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
               href="#"
@@ -1103,7 +1103,7 @@ export default function Home() {
             </div>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1.5 border-t border-slate-800/60 pt-2 text-xs text-slate-300 sm:text-sm">
+          <nav className="flex flex-wrap items-center gap-1 border-t border-slate-800/60 pt-1.5 text-xs text-slate-300 sm:text-sm">
             <a
               href="#markets"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"

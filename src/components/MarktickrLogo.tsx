@@ -13,10 +13,11 @@ export default function MarktickrLogo({
   showTagline = false,
 }: MarktickrLogoProps) {
   const reduceMotion = useReducedMotion();
-  const iconSize = size === "sm" ? "h-10 w-10" : "h-12 w-12 sm:h-13 sm:w-13";
+  const iconSize =
+    size === "sm" ? "h-9 w-8" : "h-11 w-[39px] sm:h-12 sm:w-[43px]";
 
   return (
-    <span className="inline-flex items-center gap-3 select-none">
+    <span className="inline-flex items-center gap-2 select-none">
       <motion.span
         animate={
           reduceMotion
@@ -36,8 +37,8 @@ export default function MarktickrLogo({
         <Image
           src="/marktickr-emblem.png"
           alt="MARKTICKR emblem"
-          width={96}
-          height={96}
+          width={86}
+          height={98}
           priority
           className="h-full w-full object-contain"
         />
