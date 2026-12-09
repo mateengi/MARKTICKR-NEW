@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 const CACHE_DURATION = 15 * 60 * 1000;
 const ANGEL_CACHE_DURATION = 60 * 1000;
 const INTRADAY_CACHE_DURATION = 30 * 1000;
-const PERF_CACHE_DURATION = 30 * 1000;
+const PERF_CACHE_DURATION = 4 * 1000;
 const MAX_CACHE_ENTRIES = 160;
 
 export type ChartPerformance = {

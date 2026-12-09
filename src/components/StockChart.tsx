@@ -211,6 +211,35 @@ function formatCandleTimestamp(
   return String(time);
 }
 
+function isNseMarketOpenIst(): boolean {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+
+  const weekday = parts.find((p) => p.type === "weekday")?.value || "";
+  if (weekday === "Sat" || weekday === "Sun") return false;
+
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? -1);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? -1);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return false;
+
+  const totalMins = hour * 60 + minute;
+  return totalMins >= 9 * 60 + 15 && totalMins <= 15 * 60 + 30;
+}
+
+function formatLiveTime(): string {
+  return new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
 export default function StockChart({
   symbol = "NASDAQ:AAPL",
   displayCurrency = "USD",
@@ -223,6 +252,10 @@ export default function StockChart({
 }: StockChartProps) {
   const lwContainerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
+  const latestRawCandleRef = useRef<Candle | null>(null);
+  const prevPriceRef = useRef<number | null>(null);
+  const tickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [activeMode, setActiveMode] = useState<"tradingview" | "converted">(
     hideTradingView ? "converted" : defaultMode
@@ -240,6 +273,8 @@ export default function StockChart({
   const [performance, setPerformance] = useState<ChartPerformance | null>(null);
   const [perfLoading, setPerfLoading] = useState(false);
   const [perfInfoOpen, setPerfInfoOpen] = useState(false);
+  const [tickDirection, setTickDirection] = useState<"up" | "down" | null>(null);
+  const [lastUpdated, setLastUpdated] = useState("");
   const [retryTick, setRetryTick] = useState(0);
 
   const effectiveMode = hideTradingView ? "converted" : activeMode;
@@ -272,15 +307,77 @@ export default function StockChart({
     };
   }, []);
 
-  // Fetch Performance stats in TradingView iframe mode so every chart has Performance metrics
+  // Live polling for Performance metrics (and live last-bar tick updates in Candles mode)
   useEffect(() => {
-    if (effectiveMode !== "tradingview") return;
-
-    const controller = new AbortController();
     let cancelled = false;
+    let activeController: AbortController | null = null;
 
-    async function loadPerformance() {
-      setPerfLoading(true);
+    const applyLivePerformance = (nextPerf: ChartPerformance) => {
+      const nextPrice = nextPerf.currentPrice;
+      if (nextPrice !== null) {
+        const prev = prevPriceRef.current;
+        if (prev !== null && nextPrice !== prev) {
+          setTickDirection(nextPrice > prev ? "up" : "down");
+          if (tickTimerRef.current) clearTimeout(tickTimerRef.current);
+          tickTimerRef.current = setTimeout(() => {
+            setTickDirection(null);
+          }, 900);
+        }
+        prevPriceRef.current = nextPrice;
+
+        // Live-update latest series bar in-place without resetting zoom/pan
+        if (seriesRef.current && latestRawCandleRef.current) {
+          const base = latestRawCandleRef.current;
+          const updatedClose = nextPrice;
+          const updatedHigh = Math.max(base.high, updatedClose);
+          const updatedLow = Math.min(base.low, updatedClose);
+          latestRawCandleRef.current = {
+            ...base,
+            high: updatedHigh,
+            low: updatedLow,
+            close: updatedClose,
+          };
+
+          const seriesTime = (
+            typeof base.time === "number"
+              ? (base.time as UTCTimestamp)
+              : base.time
+          ) as Time;
+
+          try {
+            if (chartStyle === "area" || chartStyle === "line") {
+              seriesRef.current.update({
+                time: seriesTime,
+                value: updatedClose * currencyRate,
+              });
+            } else {
+              seriesRef.current.update({
+                time: seriesTime,
+                open: base.open * currencyRate,
+                high: updatedHigh * currencyRate,
+                low: updatedLow * currencyRate,
+                close: updatedClose * currencyRate,
+              });
+            }
+          } catch {
+            // Ignore if series was torn down concurrently
+          }
+        }
+      }
+
+      setPerformance(nextPerf);
+      setLastUpdated(formatLiveTime());
+    };
+
+    async function pollPerformance(isInitial: boolean) {
+      if (typeof document !== "undefined" && document.hidden && !isInitial) {
+        return;
+      }
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      if (isInitial) setPerfLoading(true);
+
       try {
         const response = await fetch(
           `/api/chart?symbol=${encodeURIComponent(symbol)}&statsOnly=1`,
@@ -289,23 +386,40 @@ export default function StockChart({
         if (!response.ok) return;
         const data = await response.json();
         if (!cancelled && data?.performance) {
-          setPerformance(data.performance);
+          applyLivePerformance(data.performance as ChartPerformance);
         }
       } catch {
-        // Silently ignore abort or transient metadata error
+        // Silently ignore abort or transient network error
       } finally {
-        if (!cancelled) {
+        if (!cancelled && isInitial) {
           setPerfLoading(false);
         }
       }
     }
 
-    void loadPerformance();
+    if (effectiveMode === "tradingview") {
+      void pollPerformance(true);
+    }
+
+    const pollMs = symbol.toUpperCase().startsWith("NSE:")
+      ? isNseMarketOpenIst()
+        ? 6000
+        : 15000
+      : 6000;
+
+    const timer = window.setInterval(() => {
+      void pollPerformance(false);
+    }, pollMs);
+
     return () => {
       cancelled = true;
-      controller.abort();
+      activeController?.abort();
+      window.clearInterval(timer);
+      if (tickTimerRef.current) {
+        clearTimeout(tickTimerRef.current);
+      }
     };
-  }, [symbol, effectiveMode]);
+  }, [symbol, effectiveMode, chartStyle, currencyRate]);
 
   // Fetch OHLC candles when in Converted / Candles mode
   useEffect(() => {
@@ -333,10 +447,18 @@ export default function StockChart({
         }
 
         if (!cancelled) {
-          setCandles(Array.isArray(data.candles) ? data.candles : []);
+          const loadedCandles = Array.isArray(data.candles) ? data.candles : [];
+          setCandles(loadedCandles);
+          latestRawCandleRef.current =
+            loadedCandles.length > 0
+              ? loadedCandles[loadedCandles.length - 1]
+              : null;
           setChartSource(typeof data.source === "string" ? data.source : "");
           if (data?.performance) {
-            setPerformance(data.performance);
+            const perf = data.performance as ChartPerformance;
+            setPerformance(perf);
+            prevPriceRef.current = perf.currentPrice;
+            setLastUpdated(formatLiveTime());
           }
           setHoveredCandle(null);
         }
@@ -501,6 +623,10 @@ export default function StockChart({
       series.setData(convertedCandles);
     }
 
+    seriesRef.current = series;
+    latestRawCandleRef.current =
+      candles.length > 0 ? candles[candles.length - 1] : null;
+
     chart.timeScale().fitContent();
 
     chart.subscribeCrosshairMove((param) => {
@@ -515,6 +641,7 @@ export default function StockChart({
     });
 
     return () => {
+      seriesRef.current = null;
       try {
         chart.remove();
       } catch {
@@ -952,6 +1079,8 @@ export default function StockChart({
         symbol={symbol}
         performance={performance}
         loading={perfLoading}
+        tickDirection={tickDirection}
+        lastUpdated={lastUpdated}
         currencyRate={currencyRate}
         currencySymbol={currencySymbol}
         displayCurrency={displayCurrency}
@@ -1014,6 +1143,8 @@ function ChartPerformancePanel({
   symbol,
   performance,
   loading,
+  tickDirection,
+  lastUpdated,
   currencyRate,
   currencySymbol,
   displayCurrency,
@@ -1024,6 +1155,8 @@ function ChartPerformancePanel({
   symbol: string;
   performance: ChartPerformance | null;
   loading: boolean;
+  tickDirection: "up" | "down" | null;
+  lastUpdated: string;
   currencyRate: number;
   currencySymbol: string;
   displayCurrency: string;
@@ -1032,6 +1165,7 @@ function ChartPerformancePanel({
   onToggleInfo: () => void;
 }) {
   const isNse = symbol.toUpperCase().startsWith("NSE:");
+  const nseClosed = isNse && !isNseMarketOpenIst();
   const todayPct = computeRangePercent(
     performance?.todayLow,
     performance?.todayHigh,
@@ -1075,7 +1209,7 @@ function ChartPerformancePanel({
 
   return (
     <div className="rounded-b-xl border-t border-slate-800/90 bg-[var(--mtk-card)] px-5 py-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex items-center gap-2">
           <h4 className="text-lg font-bold tracking-tight text-white">
             Performance
@@ -1093,19 +1227,54 @@ function ChartPerformancePanel({
             <div className="absolute left-0 top-full z-30 mt-2 w-72 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs leading-relaxed text-slate-300 shadow-2xl">
               White triangle (▲) marks where the live price sits between{" "}
               <strong className="text-white">Today&apos;s Low/High</strong> and{" "}
-              <strong className="text-white">52 Week Low/High</strong>. NSE
-              equities also display official exchange circuit limits and VWAP.
+              <strong className="text-white">52 Week Low/High</strong>. Refreshes
+              live automatically every few seconds during active trading hours.
             </div>
           )}
         </div>
 
-        {performance?.source ? (
-          <span className="text-[11px] text-slate-500">
-            {performance.source}
-          </span>
-        ) : loading ? (
-          <span className="text-[11px] text-slate-500">Updating stats...</span>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {performance?.currentPrice !== null &&
+            performance?.currentPrice !== undefined && (
+              <span
+                className={`rounded-md border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors duration-300 ${
+                  tickDirection === "up"
+                    ? "border-emerald-400/70 bg-emerald-500/20 text-emerald-300"
+                    : tickDirection === "down"
+                      ? "border-red-400/70 bg-red-500/20 text-red-300"
+                      : "border-slate-700/80 bg-[var(--mtk-inset)] text-white"
+                }`}
+              >
+                Live:{" "}
+                {formatPerfPrice(
+                  performance.currentPrice,
+                  currencyRate,
+                  currencySymbol,
+                  displayCurrency,
+                  convertible
+                )}
+              </span>
+            )}
+
+          {nseClosed ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-300">
+              NSE Closed · Opens 09:15 IST
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              LIVE{lastUpdated ? ` · ${lastUpdated}` : ""}
+            </span>
+          )}
+
+          {performance?.source ? (
+            <span className="text-[11px] text-slate-500">
+              {performance.source}
+            </span>
+          ) : loading ? (
+            <span className="text-[11px] text-slate-500">Updating...</span>
+          ) : null}
+        </div>
       </div>
 
       {/* Today's Low / High Range Bar */}
@@ -1138,14 +1307,25 @@ function ChartPerformancePanel({
         </div>
 
         <div className="relative mt-2.5">
-          <div className="h-1 w-full rounded-full bg-slate-700/80" />
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-700/80">
+            {performance?.todayLow !== null &&
+              performance?.todayLow !== undefined &&
+              performance?.todayHigh !== null &&
+              performance?.todayHigh !== undefined &&
+              performance.todayHigh > performance.todayLow && (
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/60 to-emerald-400/90 transition-all duration-500 ease-out"
+                  style={{ width: `${todayPct}%` }}
+                />
+              )}
+          </div>
           {performance?.todayLow !== null &&
             performance?.todayLow !== undefined &&
             performance?.todayHigh !== null &&
             performance?.todayHigh !== undefined &&
             performance.todayHigh > performance.todayLow && (
               <div
-                className="mt-1 -translate-x-1/2 transition-all duration-300"
+                className="mt-1 -translate-x-1/2 transition-all duration-500 ease-out"
                 style={{ marginLeft: `${todayPct}%`, width: "fit-content" }}
               >
                 <svg
@@ -1191,14 +1371,25 @@ function ChartPerformancePanel({
         </div>
 
         <div className="relative mt-2.5">
-          <div className="h-1 w-full rounded-full bg-slate-700/80" />
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-700/80">
+            {performance?.week52Low !== null &&
+              performance?.week52Low !== undefined &&
+              performance?.week52High !== null &&
+              performance?.week52High !== undefined &&
+              performance.week52High > performance.week52Low && (
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400/60 to-emerald-400/90 transition-all duration-500 ease-out"
+                  style={{ width: `${week52Pct}%` }}
+                />
+              )}
+          </div>
           {performance?.week52Low !== null &&
             performance?.week52Low !== undefined &&
             performance?.week52High !== null &&
             performance?.week52High !== undefined &&
             performance.week52High > performance.week52Low && (
               <div
-                className="mt-1 -translate-x-1/2 transition-all duration-300"
+                className="mt-1 -translate-x-1/2 transition-all duration-500 ease-out"
                 style={{ marginLeft: `${week52Pct}%`, width: "fit-content" }}
               >
                 <svg
