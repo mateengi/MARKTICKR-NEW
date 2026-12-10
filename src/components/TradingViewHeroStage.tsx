@@ -534,24 +534,12 @@ export function TradingViewSuperchartWorkbench({
 }: TradingViewSuperchartWorkbenchProps) {
   const reduceMotion = useReducedMotion();
   const [activeTool, setActiveTool] = useState<string>("crosshair");
-  const [watchlistFilter, setWatchlistFilter] = useState("");
 
   const activeRow = useMemo(
     () =>
       tickerItems.find((item) => item.chartSymbol === selectedSymbol) ?? null,
     [tickerItems, selectedSymbol]
   );
-
-  const filteredWatchlist = useMemo(() => {
-    const q = watchlistFilter.trim().toLowerCase();
-    if (!q) return tickerItems;
-    return tickerItems.filter(
-      (item) =>
-        item.symbol.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q) ||
-        item.market.toLowerCase().includes(q)
-    );
-  }, [tickerItems, watchlistFilter]);
 
   const cleanSym = selectedSymbol.split(":").pop() || selectedSymbol;
 
@@ -635,8 +623,8 @@ export function TradingViewSuperchartWorkbench({
           </div>
         </div>
 
-        {/* 3-Column Workbench: Left Tool Rail | Live Superchart | Live Multi-Asset Watchlist */}
-        <div className="grid grid-cols-1 lg:grid-cols-[46px_1fr_260px]">
+        {/* Workbench: Left Tool Rail | Live Superchart */}
+        <div className="grid grid-cols-1 lg:grid-cols-[46px_1fr]">
           <div className="hidden flex-col items-center gap-2 border-r border-slate-800/80 bg-[#0b1019] py-3 lg:flex">
             {DRAWING_TOOLS.map((tool) => {
               const active = activeTool === tool.id;
@@ -679,80 +667,6 @@ export function TradingViewSuperchartWorkbench({
               theme={theme}
             />
           </div>
-
-          <aside className="flex flex-col border-t border-slate-800/80 bg-[#0b1019] lg:border-l lg:border-t-0">
-            <div className="border-b border-slate-800/80 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Quick Market Feed
-                </span>
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  {tickerItems.length} Live
-                </span>
-              </div>
-              <input
-                type="text"
-                value={watchlistFilter}
-                onChange={(e) => setWatchlistFilter(e.target.value)}
-                placeholder="Filter symbol..."
-                className="w-full rounded-lg border border-slate-800 bg-[#06090f] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-[#2962FF]"
-              />
-            </div>
-
-            <div className="max-h-[430px] flex-1 space-y-1 overflow-y-auto p-2">
-              {filteredWatchlist.map((row) => {
-                const isSelected = row.chartSymbol === selectedSymbol;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => onSelectSymbol(row.chartSymbol)}
-                    className={`relative flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
-                      isSelected
-                        ? "text-white"
-                        : "text-slate-300 hover:bg-slate-800/60"
-                    }`}
-                  >
-                    {isSelected && (
-                      <motion.span
-                        layoutId="home-tv-watchlist-active"
-                        transition={{
-                          type: "spring",
-                          stiffness: 380,
-                          damping: 30,
-                        }}
-                        className="absolute inset-0 rounded-lg border border-[#2962FF]/60 bg-[#2962FF]/15"
-                      />
-                    )}
-                    <div className="relative z-10 min-w-0 pr-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold">{row.symbol}</span>
-                        <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">
-                          {row.market}
-                        </span>
-                      </div>
-                      <p className="truncate text-[10px] text-slate-400">
-                        {row.name}
-                      </p>
-                    </div>
-                    <div className="relative z-10 text-right tabular-nums">
-                      <p className="text-xs font-semibold text-white">
-                        {row.priceText}
-                      </p>
-                      <p
-                        className={`text-[10px] font-bold ${
-                          row.pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                        }`}
-                      >
-                        {row.pct >= 0 ? "+" : ""}
-                        {row.pct.toFixed(2)}%
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
         </div>
       </RgbCard>
     </motion.section>
