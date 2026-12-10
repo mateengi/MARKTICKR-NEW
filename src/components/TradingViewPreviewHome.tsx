@@ -111,9 +111,56 @@ const PREVIEW_HEAT_TILES = [
   { sym: "TSLA", pct: "-2.1%", tone: "from-rose-500/90 to-rose-700/95", span: "" },
 ];
 
+type MoneyDrop = {
+  id: number;
+  kind: "bill" | "coin";
+  label: string;
+  tone: "emerald" | "amber" | "cyan";
+  leftPct: number;
+  duration: number;
+  delay: number;
+  sway: number;
+  tilt: number;
+  scale: number;
+  opacity: number;
+};
+
+const MONEY_TOKENS: Array<{
+  kind: "bill" | "coin";
+  label: string;
+  tone: "emerald" | "amber" | "cyan";
+}> = [
+  { kind: "bill", label: "$100", tone: "emerald" },
+  { kind: "coin", label: "$", tone: "emerald" },
+  { kind: "bill", label: "₹500", tone: "amber" },
+  { kind: "coin", label: "₹", tone: "amber" },
+  { kind: "coin", label: "₿", tone: "cyan" },
+  { kind: "bill", label: "€100", tone: "emerald" },
+  { kind: "coin", label: "£", tone: "amber" },
+  { kind: "coin", label: "¥", tone: "cyan" },
+];
+
+const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 28 }, (_, i) => {
+  const token = MONEY_TOKENS[i % MONEY_TOKENS.length];
+  return {
+    id: i,
+    kind: token.kind,
+    label: token.label,
+    tone: token.tone,
+    leftPct: ((i * 29 + 7) % 94) + 2,
+    duration: 9.5 + (i % 6) * 2.1,
+    delay: -((i * 1.45) % 14),
+    sway: (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 7),
+    tilt: ((i * 17) % 36) - 18,
+    scale: 0.82 + (i % 4) * 0.14,
+    opacity: 0.24 + (i % 3) * 0.08,
+  };
+});
+
 export default function TradingViewPreviewHome() {
   const reduceMotion = useReducedMotion();
   const [theme, setTheme] = useState<"oled" | "navy">("oled");
+  const [moneyRain, setMoneyRain] = useState(true);
   const [liveRows, setLiveRows] = useState<LiveQuoteRow[]>(FALLBACK_TAPE);
   const [activeChartSymbol, setActiveChartSymbol] = useState("NASDAQ:NVDA");
   const [chartMode, setChartMode] = useState<"tradingview" | "converted">(
@@ -275,6 +322,70 @@ export default function TradingViewPreviewHome() {
               "radial-gradient(ellipse 80% 55% at 50% 15%, black 35%, transparent 100%)",
           }}
         />
+
+        {/* Animated Falling Money Background (Bills & Currency Coins) */}
+        {moneyRain && !reduceMotion && (
+          <div className="absolute inset-0 overflow-hidden">
+            {MONEY_RAIN_DROPS.map((drop) => {
+              const toneClass =
+                drop.tone === "emerald"
+                  ? "border-emerald-400/45 bg-emerald-500/15 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.28)]"
+                  : drop.tone === "amber"
+                    ? "border-amber-400/45 bg-amber-500/15 text-amber-300 shadow-[0_0_14px_rgba(245,158,11,0.28)]"
+                    : "border-cyan-400/45 bg-cyan-500/15 text-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.28)]";
+
+              return (
+                <motion.div
+                  key={drop.id}
+                  initial={{
+                    y: "-14vh",
+                    x: 0,
+                    rotate: drop.tilt,
+                    opacity: 0,
+                  }}
+                  animate={{
+                    y: "114vh",
+                    x: [0, drop.sway, -drop.sway * 0.7, 0],
+                    rotate: [
+                      drop.tilt,
+                      drop.tilt + 24,
+                      drop.tilt - 18,
+                      drop.tilt + 12,
+                    ],
+                    opacity: [0, drop.opacity, drop.opacity, 0],
+                  }}
+                  transition={{
+                    duration: drop.duration,
+                    delay: drop.delay,
+                    repeat: Infinity,
+                    ease: "linear",
+                  }}
+                  style={{
+                    left: `${drop.leftPct}%`,
+                    scale: drop.scale,
+                  }}
+                  className="absolute top-0 select-none will-change-transform"
+                >
+                  {drop.kind === "bill" ? (
+                    <div
+                      className={`flex h-7 w-13 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight backdrop-blur-[1px] ${toneClass}`}
+                    >
+                      <span className="rounded border border-current/35 px-1 py-0.5 leading-none">
+                        {drop.label}
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-black backdrop-blur-[1px] ${toneClass}`}
+                    >
+                      {drop.label}
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* TradingView-Style Sticky Glass Header */}
@@ -309,6 +420,18 @@ export default function TradingViewPreviewHome() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMoneyRain((prev) => !prev)}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                moneyRain
+                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-800 bg-[var(--mtk-inset)] text-slate-400 hover:text-white"
+              }`}
+            >
+              💸 {moneyRain ? "Money Rain: On" : "Money Rain: Off"}
+            </button>
+
             <div className="flex items-center rounded-full border border-slate-800 bg-[var(--mtk-inset)] p-0.5 text-[11px] font-semibold">
               {(["oled", "navy"] as const).map((mode) => (
                 <button
