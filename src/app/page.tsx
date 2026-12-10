@@ -19,6 +19,7 @@ import MarketHeatmapSection from "@/components/MarketHeatmapSection";
 import TradingViewHeroStage, {
   AmbientMoneyBackdrop,
   HeaderTickerTape,
+  TradingViewSuperchartWorkbench,
   buildLiveTickerItems,
 } from "@/components/TradingViewHeroStage";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
@@ -1502,10 +1503,6 @@ export default function Home() {
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 py-8">
         <TradingViewHeroStage
-          tickerItems={liveTickerItems}
-          selectedSymbol={selectedSymbol}
-          onSelectSymbol={setSelectedSymbol}
-          chartStocks={chartStocks}
           displayCurrency={displayCurrency}
           onChangeCurrency={setDisplayCurrency}
           currencyOptions={currencyOptions}
@@ -1513,15 +1510,12 @@ export default function Home() {
           currencyLabels={CURRENCY_LABELS}
           displayPrefix={displayPrefix}
           displayRate={displayRate}
-          displaySymbol={displaySymbol}
-          theme={bgTheme}
           stocksCount={workingStocks.length}
           indiaCount={indiaStocks.length}
           cryptoCount={workingCrypto.length}
           metalsCount={workingMetals.length}
           energyCount={workingEnergy.length}
           forexCount={workingForex.length}
-          onAskAi={(prompt) => askAboutAsset(prompt)}
         />
 
         <Reveal delay={0.1}>
@@ -1687,6 +1681,18 @@ export default function Home() {
           </section>
         </Reveal>
 
+        <TradingViewSuperchartWorkbench
+          tickerItems={liveTickerItems}
+          selectedSymbol={selectedSymbol}
+          onSelectSymbol={setSelectedSymbol}
+          chartStocks={chartStocks}
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          theme={bgTheme}
+          onAskAi={(prompt) => askAboutAsset(prompt)}
+        />
+
         <IndiaNseSection
           indices={indiaIndices}
           stocks={indiaStocks}
@@ -1725,29 +1731,6 @@ export default function Home() {
           displaySymbol={displaySymbol}
           inrPerUsd={usdRates.INR || 85}
           onAskAi={(prompt) => askAboutAsset(prompt, "NONE", "ipo")}
-        />
-
-        <MarketHeatmapSection
-          usStocks={workingStocks}
-          indiaStocks={indiaStocks}
-          usLoading={marketLoading}
-          indiaLoading={indiaLoading}
-          displayCurrency={displayCurrency}
-          displayRate={displayRate}
-          displaySymbol={displaySymbol}
-          inrPerUsd={usdRates.INR || 85}
-          onSelectUsStock={(chartSym) => {
-            setSelectedSymbol(chartSym);
-            document
-              .getElementById("charts")
-              ?.scrollIntoView({ behavior: "smooth" });
-          }}
-          onSelectIndiaStock={(chartSym) => {
-            setSelectedIndiaSymbol(chartSym);
-            document
-              .getElementById("india-nse-chart")
-              ?.scrollIntoView({ behavior: "smooth" });
-          }}
         />
 
         <section id="crypto" className="mb-12">
@@ -2306,6 +2289,29 @@ export default function Home() {
             />
           </div>
         </section>
+
+        <MarketHeatmapSection
+          usStocks={workingStocks}
+          indiaStocks={indiaStocks}
+          usLoading={marketLoading}
+          indiaLoading={indiaLoading}
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          inrPerUsd={usdRates.INR || 85}
+          onSelectUsStock={(chartSym) => {
+            setSelectedSymbol(chartSym);
+            document
+              .getElementById("charts")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
+          onSelectIndiaStock={(chartSym) => {
+            setSelectedIndiaSymbol(chartSym);
+            document
+              .getElementById("india-nse-chart")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
+        />
 
         {/* ENERGY: CRUDE OIL & NATURAL GAS */}
         <section id="energy" className="mb-12">

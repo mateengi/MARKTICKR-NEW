@@ -353,10 +353,6 @@ export function HeaderTickerTape({
 }
 
 type TradingViewHeroStageProps = {
-  tickerItems: TickerItem[];
-  selectedSymbol: string;
-  onSelectSymbol: (chartSymbol: string) => void;
-  chartStocks: Array<{ symbol: string; label: string }>;
   displayCurrency: string;
   onChangeCurrency: (code: string) => void;
   currencyOptions: string[];
@@ -364,22 +360,15 @@ type TradingViewHeroStageProps = {
   currencyLabels: Record<string, string>;
   displayPrefix: string;
   displayRate: number;
-  displaySymbol: string;
-  theme: "oled" | "navy";
   stocksCount: number;
   indiaCount: number;
   cryptoCount: number;
   metalsCount: number;
   energyCount: number;
   forexCount: number;
-  onAskAi: (promptText: string) => void;
 };
 
 export default function TradingViewHeroStage({
-  tickerItems,
-  selectedSymbol,
-  onSelectSymbol,
-  chartStocks,
   displayCurrency,
   onChangeCurrency,
   currencyOptions,
@@ -387,41 +376,17 @@ export default function TradingViewHeroStage({
   currencyLabels,
   displayPrefix,
   displayRate,
-  displaySymbol,
-  theme,
   stocksCount,
   indiaCount,
   cryptoCount,
   metalsCount,
   energyCount,
   forexCount,
-  onAskAi,
 }: TradingViewHeroStageProps) {
   const reduceMotion = useReducedMotion();
-  const [activeTool, setActiveTool] = useState<string>("crosshair");
-  const [watchlistFilter, setWatchlistFilter] = useState("");
-
-  const activeRow = useMemo(
-    () =>
-      tickerItems.find((item) => item.chartSymbol === selectedSymbol) ?? null,
-    [tickerItems, selectedSymbol]
-  );
-
-  const filteredWatchlist = useMemo(() => {
-    const q = watchlistFilter.trim().toLowerCase();
-    if (!q) return tickerItems;
-    return tickerItems.filter(
-      (item) =>
-        item.symbol.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q) ||
-        item.market.toLowerCase().includes(q)
-    );
-  }, [tickerItems, watchlistFilter]);
-
-  const cleanSym = selectedSymbol.split(":").pop() || selectedSymbol;
 
   return (
-    <section className="mb-12">
+    <section className="mb-10">
       {/* TradingView Editorial Hero */}
       <div className="mx-auto max-w-4xl pt-2 text-center">
         <motion.div
@@ -483,12 +448,6 @@ export default function TradingViewHeroStage({
             India IPOs
           </a>
           <a
-            href="#heatmaps"
-            className="rounded-full border border-emerald-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400"
-          >
-            Heatmaps
-          </a>
-          <a
             href="#crypto"
             className="rounded-full border border-purple-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-purple-300 transition hover:-translate-y-0.5 hover:border-purple-400"
           >
@@ -499,6 +458,12 @@ export default function TradingViewHeroStage({
             className="rounded-full border border-amber-400/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-yellow-300 transition hover:-translate-y-0.5 hover:border-yellow-400"
           >
             Metals ({metalsCount})
+          </a>
+          <a
+            href="#heatmaps"
+            className="rounded-full border border-emerald-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400"
+          >
+            Heatmaps
           </a>
           <a
             href="#energy"
@@ -571,207 +536,256 @@ export default function TradingViewHeroStage({
           </select>
         </div>
       </div>
+    </section>
+  );
+}
 
-      {/* Centerpiece TradingView 3-Column Superchart Workbench */}
-      <motion.div
-        id="charts"
-        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, delay: 0.22 }}
-        className="mt-6 scroll-mt-28"
+type TradingViewSuperchartWorkbenchProps = {
+  tickerItems: TickerItem[];
+  selectedSymbol: string;
+  onSelectSymbol: (chartSymbol: string) => void;
+  chartStocks: Array<{ symbol: string; label: string }>;
+  displayCurrency: string;
+  displayRate: number;
+  displaySymbol: string;
+  theme: "oled" | "navy";
+  onAskAi: (promptText: string) => void;
+};
+
+export function TradingViewSuperchartWorkbench({
+  tickerItems,
+  selectedSymbol,
+  onSelectSymbol,
+  chartStocks,
+  displayCurrency,
+  displayRate,
+  displaySymbol,
+  theme,
+  onAskAi,
+}: TradingViewSuperchartWorkbenchProps) {
+  const reduceMotion = useReducedMotion();
+  const [activeTool, setActiveTool] = useState<string>("crosshair");
+  const [watchlistFilter, setWatchlistFilter] = useState("");
+
+  const activeRow = useMemo(
+    () =>
+      tickerItems.find((item) => item.chartSymbol === selectedSymbol) ?? null,
+    [tickerItems, selectedSymbol]
+  );
+
+  const filteredWatchlist = useMemo(() => {
+    const q = watchlistFilter.trim().toLowerCase();
+    if (!q) return tickerItems;
+    return tickerItems.filter(
+      (item) =>
+        item.symbol.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        item.market.toLowerCase().includes(q)
+    );
+  }, [tickerItems, watchlistFilter]);
+
+  const cleanSym = selectedSymbol.split(":").pop() || selectedSymbol;
+
+  return (
+    <motion.section
+      id="charts"
+      initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{ duration: 0.45 }}
+      className="mb-12 scroll-mt-28"
+    >
+      <RgbCard
+        hoverable={false}
+        interactiveSpotlight={false}
+        variant="gemini"
+        className="overflow-hidden bg-[#0a0e17] p-0"
       >
-        <RgbCard
-          hoverable={false}
-          interactiveSpotlight={false}
-          variant="gemini"
-          className="overflow-hidden bg-[#0a0e17] p-0"
-        >
-          {/* Workbench Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[#0d121d] px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="hidden items-center gap-1.5 sm:inline-flex">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-              </span>
-              <span className="text-sm font-bold text-white">{cleanSym}</span>
-              {activeRow && (
-                <>
-                  <span className="hidden text-xs text-slate-400 sm:inline">
-                    {activeRow.name}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                      activeRow.pct >= 0
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-rose-500/15 text-rose-300"
-                    }`}
-                  >
-                    {activeRow.priceText} ({activeRow.pct >= 0 ? "+" : ""}
-                    {activeRow.pct.toFixed(2)}%)
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="stock-chart-select" className="sr-only">
-                Select a stock chart
-              </label>
-              <select
-                id="stock-chart-select"
-                value={selectedSymbol}
-                onChange={(e) => onSelectSymbol(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-3 py-1.5 text-xs font-semibold text-white outline-none focus:border-cyan-400"
-              >
-                {chartStocks.map((stock) => (
-                  <option key={stock.symbol} value={stock.symbol}>
-                    {stock.label}
-                  </option>
-                ))}
-                {!chartStocks.some((s) => s.symbol === selectedSymbol) && (
-                  <option value={selectedSymbol}>{selectedSymbol}</option>
-                )}
-              </select>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onAskAi(
-                    `Analyze ${cleanSym} outlook, fundamentals, and key risks.`
-                  )
-                }
-                className="flex items-center gap-1.5 rounded-lg border border-blue-500/50 bg-[var(--mtk-card)] px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
-              >
-                <GeminiSparkle className="h-3.5 w-3.5" />
-                <span>Ask AI about {cleanSym}</span>
-              </button>
-            </div>
+        {/* Workbench Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[#0d121d] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="hidden items-center gap-1.5 sm:inline-flex">
+              <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+            </span>
+            <span className="text-sm font-bold text-white">
+              {cleanSym} Stock Chart
+            </span>
+            {activeRow && (
+              <>
+                <span className="hidden text-xs text-slate-400 sm:inline">
+                  {activeRow.name}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                    activeRow.pct >= 0
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-rose-500/15 text-rose-300"
+                  }`}
+                >
+                  {activeRow.priceText} ({activeRow.pct >= 0 ? "+" : ""}
+                  {activeRow.pct.toFixed(2)}%)
+                </span>
+              </>
+            )}
           </div>
 
-          {/* 3-Column Workbench: Left Tool Rail | Live Superchart | Live Multi-Asset Watchlist */}
-          <div className="grid grid-cols-1 lg:grid-cols-[46px_1fr_260px]">
-            <div className="hidden flex-col items-center gap-2 border-r border-slate-800/80 bg-[#0b1019] py-3 lg:flex">
-              {DRAWING_TOOLS.map((tool) => {
-                const active = activeTool === tool.id;
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="stock-chart-select" className="sr-only">
+              Select a stock chart
+            </label>
+            <select
+              id="stock-chart-select"
+              value={selectedSymbol}
+              onChange={(e) => onSelectSymbol(e.target.value)}
+              className="rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-3 py-1.5 text-xs font-semibold text-white outline-none focus:border-cyan-400"
+            >
+              {chartStocks.map((stock) => (
+                <option key={stock.symbol} value={stock.symbol}>
+                  {stock.label}
+                </option>
+              ))}
+              {!chartStocks.some((s) => s.symbol === selectedSymbol) && (
+                <option value={selectedSymbol}>{selectedSymbol}</option>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                onAskAi(
+                  `Analyze ${cleanSym} outlook, fundamentals, and key risks.`
+                )
+              }
+              className="flex items-center gap-1.5 rounded-lg border border-blue-500/50 bg-[var(--mtk-card)] px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
+            >
+              <GeminiSparkle className="h-3.5 w-3.5" />
+              <span>Ask AI about {cleanSym}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 3-Column Workbench: Left Tool Rail | Live Superchart | Live Multi-Asset Watchlist */}
+        <div className="grid grid-cols-1 lg:grid-cols-[46px_1fr_260px]">
+          <div className="hidden flex-col items-center gap-2 border-r border-slate-800/80 bg-[#0b1019] py-3 lg:flex">
+            {DRAWING_TOOLS.map((tool) => {
+              const active = activeTool === tool.id;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => setActiveTool(tool.id)}
+                  aria-label={tool.label}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold transition ${
+                    active
+                      ? "text-white"
+                      : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="home-tv-tool-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 30,
+                      }}
+                      className="absolute inset-0 rounded-lg bg-[#2962FF]/25 ring-1 ring-[#2962FF]/60"
+                    />
+                  )}
+                  <span className="relative z-10">{tool.icon}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="min-w-0 bg-[var(--mtk-inset)] p-3">
+            <StockChart
+              key={selectedSymbol}
+              symbol={selectedSymbol}
+              displayCurrency={displayCurrency}
+              currencyRate={displayRate}
+              currencySymbol={displaySymbol}
+              theme={theme}
+            />
+          </div>
+
+          <aside className="flex flex-col border-t border-slate-800/80 bg-[#0b1019] lg:border-l lg:border-t-0">
+            <div className="border-b border-slate-800/80 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Quick Market Feed
+                </span>
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  {tickerItems.length} Live
+                </span>
+              </div>
+              <input
+                type="text"
+                value={watchlistFilter}
+                onChange={(e) => setWatchlistFilter(e.target.value)}
+                placeholder="Filter symbol..."
+                className="w-full rounded-lg border border-slate-800 bg-[#06090f] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-[#2962FF]"
+              />
+            </div>
+
+            <div className="max-h-[430px] flex-1 space-y-1 overflow-y-auto p-2">
+              {filteredWatchlist.map((row) => {
+                const isSelected = row.chartSymbol === selectedSymbol;
                 return (
                   <button
-                    key={tool.id}
+                    key={row.id}
                     type="button"
-                    onClick={() => setActiveTool(tool.id)}
-                    aria-label={tool.label}
-                    className={`relative flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold transition ${
-                      active
+                    onClick={() => onSelectSymbol(row.chartSymbol)}
+                    className={`relative flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
+                      isSelected
                         ? "text-white"
-                        : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+                        : "text-slate-300 hover:bg-slate-800/60"
                     }`}
                   >
-                    {active && (
+                    {isSelected && (
                       <motion.span
-                        layoutId="home-tv-tool-pill"
+                        layoutId="home-tv-watchlist-active"
                         transition={{
                           type: "spring",
-                          stiffness: 420,
+                          stiffness: 380,
                           damping: 30,
                         }}
-                        className="absolute inset-0 rounded-lg bg-[#2962FF]/25 ring-1 ring-[#2962FF]/60"
+                        className="absolute inset-0 rounded-lg border border-[#2962FF]/60 bg-[#2962FF]/15"
                       />
                     )}
-                    <span className="relative z-10">{tool.icon}</span>
+                    <div className="relative z-10 min-w-0 pr-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold">{row.symbol}</span>
+                        <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">
+                          {row.market}
+                        </span>
+                      </div>
+                      <p className="truncate text-[10px] text-slate-400">
+                        {row.name}
+                      </p>
+                    </div>
+                    <div className="relative z-10 text-right tabular-nums">
+                      <p className="text-xs font-semibold text-white">
+                        {row.priceText}
+                      </p>
+                      <p
+                        className={`text-[10px] font-bold ${
+                          row.pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {row.pct >= 0 ? "+" : ""}
+                        {row.pct.toFixed(2)}%
+                      </p>
+                    </div>
                   </button>
                 );
               })}
             </div>
-
-            <div className="min-w-0 bg-[var(--mtk-inset)] p-3">
-              <StockChart
-                key={selectedSymbol}
-                symbol={selectedSymbol}
-                displayCurrency={displayCurrency}
-                currencyRate={displayRate}
-                currencySymbol={displaySymbol}
-                theme={theme}
-              />
-            </div>
-
-            <aside className="flex flex-col border-t border-slate-800/80 bg-[#0b1019] lg:border-l lg:border-t-0">
-              <div className="border-b border-slate-800/80 p-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                    Quick Market Feed
-                  </span>
-                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                    {tickerItems.length} Live
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={watchlistFilter}
-                  onChange={(e) => setWatchlistFilter(e.target.value)}
-                  placeholder="Filter symbol..."
-                  className="w-full rounded-lg border border-slate-800 bg-[#06090f] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-[#2962FF]"
-                />
-              </div>
-
-              <div className="max-h-[430px] flex-1 space-y-1 overflow-y-auto p-2">
-                {filteredWatchlist.map((row) => {
-                  const isSelected = row.chartSymbol === selectedSymbol;
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => onSelectSymbol(row.chartSymbol)}
-                      className={`relative flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
-                        isSelected
-                          ? "text-white"
-                          : "text-slate-300 hover:bg-slate-800/60"
-                      }`}
-                    >
-                      {isSelected && (
-                        <motion.span
-                          layoutId="home-tv-watchlist-active"
-                          transition={{
-                            type: "spring",
-                            stiffness: 380,
-                            damping: 30,
-                          }}
-                          className="absolute inset-0 rounded-lg border border-[#2962FF]/60 bg-[#2962FF]/15"
-                        />
-                      )}
-                      <div className="relative z-10 min-w-0 pr-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold">
-                            {row.symbol}
-                          </span>
-                          <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">
-                            {row.market}
-                          </span>
-                        </div>
-                        <p className="truncate text-[10px] text-slate-400">
-                          {row.name}
-                        </p>
-                      </div>
-                      <div className="relative z-10 text-right tabular-nums">
-                        <p className="text-xs font-semibold text-white">
-                          {row.priceText}
-                        </p>
-                        <p
-                          className={`text-[10px] font-bold ${
-                            row.pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
-                        >
-                          {row.pct >= 0 ? "+" : ""}
-                          {row.pct.toFixed(2)}%
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
-          </div>
-        </RgbCard>
-      </motion.div>
-    </section>
+          </aside>
+        </div>
+      </RgbCard>
+    </motion.section>
   );
 }
