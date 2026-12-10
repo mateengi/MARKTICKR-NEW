@@ -37,6 +37,7 @@ type Candle = {
   high: number;
   low: number;
   close: number;
+  volume?: number;
 };
 
 type CacheEntry = {
@@ -177,32 +178,34 @@ async function fetchYahooCandles(
   const highs: unknown[] = Array.isArray(quote.high) ? quote.high : [];
   const lows: unknown[] = Array.isArray(quote.low) ? quote.low : [];
   const closes: unknown[] = Array.isArray(quote.close) ? quote.close : [];
+  const volumes: unknown[] = Array.isArray(quote.volume) ? quote.volume : [];
 
   const byKey = new Map<string | number, Candle>();
 
   for (let i = 0; i < timestamps.length; i++) {
-    const ts = Number(timestamps[i]);
-    const open = Number(opens[i]);
-    const high = Number(highs[i]);
-    const low = Number(lows[i]);
-    const close = Number(closes[i]);
+    const ts = toNum(timestamps[i]);
+    const open = toNum(opens[i]);
+    const high = toNum(highs[i]);
+    const low = toNum(lows[i]);
+    const close = toNum(closes[i]);
+    const volume = toNum(volumes[i]) ?? 0;
 
     if (
-      !Number.isFinite(ts) ||
-      !Number.isFinite(open) ||
-      !Number.isFinite(high) ||
-      !Number.isFinite(low) ||
-      !Number.isFinite(close)
+      ts === null ||
+      open === null ||
+      high === null ||
+      low === null ||
+      close === null
     ) {
       continue;
     }
 
     if (isIntraday) {
       const unixSec = Math.floor(ts);
-      byKey.set(unixSec, { time: unixSec, open, high, low, close });
+      byKey.set(unixSec, { time: unixSec, open, high, low, close, volume });
     } else {
       const time = new Date(ts * 1000).toISOString().slice(0, 10);
-      byKey.set(time, { time, open, high, low, close });
+      byKey.set(time, { time, open, high, low, close, volume });
     }
   }
 

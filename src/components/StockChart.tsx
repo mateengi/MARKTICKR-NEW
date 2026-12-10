@@ -1,9 +1,17 @@
 "use client";
 
 import {
+  computeBollingerBands,
+  computeEMA,
+  computeRSI,
+  computeSessionVwap,
+  computeSMA,
+} from "@/lib/indicators";
+import {
   AreaSeries,
   BarSeries,
   CandlestickSeries,
+  HistogramSeries,
   LineSeries,
   createChart,
   type ISeriesApi,
@@ -31,7 +39,69 @@ type Candle = {
   high: number;
   low: number;
   close: number;
+  volume?: number;
 };
+
+type IndicatorKey =
+  | "volume"
+  | "ema20"
+  | "ema50"
+  | "sma200"
+  | "bb"
+  | "vwap"
+  | "rsi";
+
+type IndicatorState = Record<IndicatorKey, boolean>;
+
+const INDICATOR_OPTIONS: Array<{
+  key: IndicatorKey;
+  label: string;
+  desc: string;
+  dotColor: string;
+}> = [
+  {
+    key: "volume",
+    label: "Volume",
+    desc: "Traded volume histogram bars",
+    dotColor: "bg-emerald-400",
+  },
+  {
+    key: "ema20",
+    label: "EMA 20",
+    desc: "20-bar exponential moving average",
+    dotColor: "bg-cyan-400",
+  },
+  {
+    key: "ema50",
+    label: "EMA 50",
+    desc: "50-bar medium trend line",
+    dotColor: "bg-amber-400",
+  },
+  {
+    key: "sma200",
+    label: "SMA 200",
+    desc: "200-bar long-term trend average",
+    dotColor: "bg-purple-400",
+  },
+  {
+    key: "bb",
+    label: "Bollinger Bands",
+    desc: "20-period ±2σ volatility bands",
+    dotColor: "bg-blue-400",
+  },
+  {
+    key: "vwap",
+    label: "Session VWAP",
+    desc: "Intraday volume-weighted avg price",
+    dotColor: "bg-pink-400",
+  },
+  {
+    key: "rsi",
+    label: "RSI (14)",
+    desc: "Momentum oscillator sub-pane (30/70)",
+    dotColor: "bg-violet-400",
+  },
+];
 
 type ChartPerformance = {
   currentPrice: number | null;
@@ -265,6 +335,16 @@ export default function StockChart({
   const [range, setRange] = useState<"1mo" | "3mo" | "6mo" | "1y">("6mo");
   const [intervalMenuOpen, setIntervalMenuOpen] = useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
+  const [indicatorsMenuOpen, setIndicatorsMenuOpen] = useState(false);
+  const [indicators, setIndicators] = useState<IndicatorState>({
+    volume: true,
+    ema20: false,
+    ema50: false,
+    sma200: false,
+    bb: false,
+    vwap: false,
+    rsi: false,
+  });
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartSource, setChartSource] = useState("");
   const [chartLoading, setChartLoading] = useState(false);
@@ -291,12 +371,14 @@ export default function StockChart({
       ) {
         setIntervalMenuOpen(false);
         setStyleMenuOpen(false);
+        setIndicatorsMenuOpen(false);
       }
     }
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIntervalMenuOpen(false);
         setStyleMenuOpen(false);
+        setIndicatorsMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -490,11 +572,51 @@ export default function StockChart({
         high: c.high * currencyRate,
         low: c.low * currencyRate,
         close: c.close * currencyRate,
+        volume: c.volume ?? 0,
       })),
     [candles, currencyRate]
   );
 
-  // Render Lightweight Charts series matching selected chartStyle & interval
+  const indicatorOutputs = useMemo(() => {
+    const ema20 = indicators.ema20 ? computeEMA(convertedCandles, 20) : [];
+    const ema50 = indicators.ema50 ? computeEMA(convertedCandles, 50) : [];
+    const sma200 = indicators.sma200 ? computeSMA(convertedCandles, 200) : [];
+    const bb = indicators.bb
+      ? computeBollingerBands(convertedCandles, 20, 2)
+      : { upper: [], middle: [], lower: [] };
+    const vwap = indicators.vwap
+      ? computeSessionVwap(convertedCandles, chartTimeZone)
+      : [];
+    const rsi = indicators.rsi ? computeRSI(convertedCandles, 14) : [];
+
+    const toLookup = (pts: Array<{ time: Time; value: number }>) => {
+      const m = new Map<string, number>();
+      for (const p of pts) m.set(String(p.time), p.value);
+      return m;
+    };
+
+    const volMap = new Map<string, number>();
+    for (const bar of convertedCandles) {
+      if (bar.volume > 0) volMap.set(String(bar.time), bar.volume);
+    }
+
+    return {
+      ema20,
+      ema50,
+      sma200,
+      bb,
+      vwap,
+      rsi,
+      ema20Map: toLookup(ema20),
+      ema50Map: toLookup(ema50),
+      sma200Map: toLookup(sma200),
+      vwapMap: toLookup(vwap),
+      rsiMap: toLookup(rsi),
+      volMap,
+    };
+  }, [convertedCandles, indicators, chartTimeZone]);
+
+  // Render Lightweight Charts series matching selected chartStyle, interval & active indicators
   useEffect(() => {
     if (effectiveMode !== "converted" || convertedCandles.length === 0) return;
 
@@ -511,12 +633,15 @@ export default function StockChart({
         high: conv.high,
         low: conv.low,
         close: conv.close,
+        volume: conv.volume,
       });
     }
 
+    const chartHeight = indicators.rsi ? 550 : 460;
+
     const chart = createChart(container, {
       autoSize: true,
-      height: 460,
+      height: chartHeight,
       layout: {
         background: { color: theme === "navy" ? "#07111f" : "#02040a" },
         textColor: "#cbd5e1",
@@ -569,6 +694,41 @@ export default function StockChart({
       },
     });
 
+    // Volume Histogram Overlay on Pane 0 (bottom 18%)
+    if (
+      indicators.volume &&
+      convertedCandles.some((c) => typeof c.volume === "number" && c.volume > 0)
+    ) {
+      const volSeries = chart.addSeries(HistogramSeries, {
+        priceFormat: { type: "volume" },
+        priceScaleId: "volume",
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
+      chart.priceScale("volume").applyOptions({
+        scaleMargins: {
+          top: 0.82,
+          bottom: 0,
+        },
+      });
+      volSeries.setData(
+        convertedCandles.map((c) => ({
+          time: c.time,
+          value: c.volume,
+          color:
+            c.close >= c.open
+              ? "rgba(34, 197, 94, 0.34)"
+              : "rgba(239, 68, 68, 0.34)",
+        }))
+      );
+      chart.priceScale("right").applyOptions({
+        scaleMargins: {
+          top: 0.08,
+          bottom: 0.2,
+        },
+      });
+    }
+
     let series: ISeriesApi<SeriesType>;
 
     if (chartStyle === "bars") {
@@ -618,6 +778,114 @@ export default function StockChart({
       series.setData(convertedCandles);
     }
 
+    // Price Overlay Indicators
+    if (indicators.ema20 && indicatorOutputs.ema20.length > 0) {
+      const s = chart.addSeries(LineSeries, {
+        color: "#38bdf8",
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: true,
+      });
+      s.setData(indicatorOutputs.ema20);
+    }
+
+    if (indicators.ema50 && indicatorOutputs.ema50.length > 0) {
+      const s = chart.addSeries(LineSeries, {
+        color: "#f59e0b",
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: true,
+      });
+      s.setData(indicatorOutputs.ema50);
+    }
+
+    if (indicators.sma200 && indicatorOutputs.sma200.length > 0) {
+      const s = chart.addSeries(LineSeries, {
+        color: "#c084fc",
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: true,
+      });
+      s.setData(indicatorOutputs.sma200);
+    }
+
+    if (indicators.bb && indicatorOutputs.bb.upper.length > 0) {
+      const upperS = chart.addSeries(LineSeries, {
+        color: "rgba(96, 165, 250, 0.8)",
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      upperS.setData(indicatorOutputs.bb.upper);
+
+      const midS = chart.addSeries(LineSeries, {
+        color: "rgba(148, 163, 184, 0.7)",
+        lineWidth: 1,
+        lineStyle: 2,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      midS.setData(indicatorOutputs.bb.middle);
+
+      const lowerS = chart.addSeries(LineSeries, {
+        color: "rgba(96, 165, 250, 0.8)",
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      lowerS.setData(indicatorOutputs.bb.lower);
+    }
+
+    if (indicators.vwap && indicatorOutputs.vwap.length > 0) {
+      const s = chart.addSeries(LineSeries, {
+        color: "#f472b6",
+        lineWidth: 2,
+        lineStyle: 1,
+        priceLineVisible: false,
+        lastValueVisible: true,
+      });
+      s.setData(indicatorOutputs.vwap);
+    }
+
+    // Separate RSI (14) Oscillator Sub-Pane (Pane 1)
+    if (indicators.rsi && indicatorOutputs.rsi.length > 0) {
+      const rsiSeries = chart.addSeries(
+        LineSeries,
+        {
+          color: "#a855f7",
+          lineWidth: 2,
+          priceLineVisible: false,
+          priceFormat: {
+            type: "price",
+            precision: 1,
+            minMove: 0.1,
+          },
+        },
+        1
+      );
+      rsiSeries.setData(indicatorOutputs.rsi);
+      rsiSeries.createPriceLine({
+        price: 70,
+        color: "rgba(239, 68, 68, 0.55)",
+        lineWidth: 1,
+        lineStyle: 2,
+        axisLabelVisible: true,
+        title: "70",
+      });
+      rsiSeries.createPriceLine({
+        price: 30,
+        color: "rgba(34, 197, 94, 0.55)",
+        lineWidth: 1,
+        lineStyle: 2,
+        axisLabelVisible: true,
+        title: "30",
+      });
+      const panes = chart.panes();
+      if (panes[1]) {
+        panes[1].setHeight(115);
+      }
+    }
+
     seriesRef.current = series;
     latestRawCandleRef.current =
       candles.length > 0 ? candles[candles.length - 1] : null;
@@ -647,6 +915,8 @@ export default function StockChart({
     effectiveMode,
     candles,
     convertedCandles,
+    indicatorOutputs,
+    indicators,
     chartStyle,
     intraday,
     chartTimeZone,
@@ -887,6 +1157,7 @@ export default function StockChart({
                   onClick={() => {
                     setStyleMenuOpen((prev) => !prev);
                     setIntervalMenuOpen(false);
+                    setIndicatorsMenuOpen(false);
                   }}
                   className={`rounded-md p-1 text-slate-400 transition hover:bg-slate-800/70 hover:text-white ${
                     styleMenuOpen ? "bg-slate-800 text-white" : ""
@@ -923,6 +1194,121 @@ export default function StockChart({
                         <span>{opt.label}</span>
                       </button>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              <span className="hidden h-5 w-px bg-slate-700/80 sm:inline-block" />
+
+              {/* Technical Indicators Dropdown: Volume, EMA 20/50, SMA 200, BB, VWAP, RSI */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIndicatorsMenuOpen((prev) => !prev);
+                    setIntervalMenuOpen(false);
+                    setStyleMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    indicatorsMenuOpen
+                      ? "border-cyan-400/70 bg-slate-800 text-white"
+                      : "border-slate-800/80 bg-[var(--mtk-inset)] text-slate-300 hover:border-slate-700 hover:text-white"
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    className="h-3.5 w-3.5 text-cyan-300"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 14.5L7.5 8.5L11.5 11.5L17 4.5"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M3 16.5h14"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                      strokeOpacity="0.45"
+                    />
+                  </svg>
+                  <span>Indicators</span>
+                  {Object.values(indicators).filter(Boolean).length > 0 && (
+                    <span className="rounded bg-cyan-500/20 px-1.5 py-0.2 text-[10px] font-bold text-cyan-300">
+                      {Object.values(indicators).filter(Boolean).length}
+                    </span>
+                  )}
+                </button>
+
+                {indicatorsMenuOpen && (
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-slate-700/90 bg-slate-900 p-2 shadow-2xl">
+                    <div className="mb-1 flex items-center justify-between px-2 py-1">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Technical Overlays &amp; Volume
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setIndicators({
+                            volume: false,
+                            ema20: false,
+                            ema50: false,
+                            sma200: false,
+                            bb: false,
+                            vwap: false,
+                            rsi: false,
+                          })
+                        }
+                        className="text-[10px] font-semibold text-slate-400 hover:text-rose-300"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                    {INDICATOR_OPTIONS.map((opt) => {
+                      const active = indicators[opt.key];
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() =>
+                            setIndicators((prev) => ({
+                              ...prev,
+                              [opt.key]: !prev[opt.key],
+                            }))
+                          }
+                          className={`mt-0.5 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left transition ${
+                            active
+                              ? "bg-slate-800/90 text-white"
+                              : "text-slate-300 hover:bg-slate-800/60"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full ${opt.dotColor}`}
+                            />
+                            <div>
+                              <span className="block text-xs font-semibold">
+                                {opt.label}
+                              </span>
+                              <span className="block text-[10px] text-slate-400">
+                                {opt.desc}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`text-xs font-bold ${
+                              active ? "text-emerald-400" : "text-slate-600"
+                            }`}
+                          >
+                            {active ? "✓" : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1037,9 +1423,88 @@ export default function StockChart({
       ) : (
         <div
           key="lightweight-panel"
-          className="relative h-[480px] w-full overflow-hidden p-2"
+          className={`relative w-full overflow-hidden p-2 ${
+            indicators.rsi ? "h-[570px]" : "h-[480px]"
+          }`}
         >
-          <div ref={lwContainerRef} className="h-[460px] w-full" />
+          {/* Floating Live Indicator Readout Bar */}
+          {activeCandle && (
+            <div className="pointer-events-none absolute left-4 top-3 z-20 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+              {indicators.volume &&
+                indicatorOutputs.volMap.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-emerald-300 backdrop-blur-sm">
+                    Vol:{" "}
+                    {Math.round(
+                      indicatorOutputs.volMap.get(String(activeCandle.time))!
+                    ).toLocaleString(
+                      symbol.toUpperCase().startsWith("NSE:") ? "en-IN" : "en-US"
+                    )}
+                  </span>
+                )}
+              {indicators.ema20 &&
+                indicatorOutputs.ema20Map.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-cyan-300 backdrop-blur-sm">
+                    EMA20:{" "}
+                    {formatConvertedPrice(
+                      indicatorOutputs.ema20Map.get(String(activeCandle.time))!,
+                      currencySymbol,
+                      displayCurrency,
+                      convertible
+                    )}
+                  </span>
+                )}
+              {indicators.ema50 &&
+                indicatorOutputs.ema50Map.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-amber-300 backdrop-blur-sm">
+                    EMA50:{" "}
+                    {formatConvertedPrice(
+                      indicatorOutputs.ema50Map.get(String(activeCandle.time))!,
+                      currencySymbol,
+                      displayCurrency,
+                      convertible
+                    )}
+                  </span>
+                )}
+              {indicators.sma200 &&
+                indicatorOutputs.sma200Map.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-purple-300 backdrop-blur-sm">
+                    SMA200:{" "}
+                    {formatConvertedPrice(
+                      indicatorOutputs.sma200Map.get(String(activeCandle.time))!,
+                      currencySymbol,
+                      displayCurrency,
+                      convertible
+                    )}
+                  </span>
+                )}
+              {indicators.vwap &&
+                indicatorOutputs.vwapMap.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-pink-300 backdrop-blur-sm">
+                    VWAP:{" "}
+                    {formatConvertedPrice(
+                      indicatorOutputs.vwapMap.get(String(activeCandle.time))!,
+                      currencySymbol,
+                      displayCurrency,
+                      convertible
+                    )}
+                  </span>
+                )}
+              {indicators.rsi &&
+                indicatorOutputs.rsiMap.has(String(activeCandle.time)) && (
+                  <span className="rounded bg-slate-900/80 px-2 py-0.5 text-violet-300 backdrop-blur-sm">
+                    RSI(14):{" "}
+                    {indicatorOutputs.rsiMap
+                      .get(String(activeCandle.time))!
+                      .toFixed(1)}
+                  </span>
+                )}
+            </div>
+          )}
+
+          <div
+            ref={lwContainerRef}
+            className={`w-full ${indicators.rsi ? "h-[550px]" : "h-[460px]"}`}
+          />
 
           {chartLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-[var(--mtk-inset)]/90 text-sm text-slate-300">

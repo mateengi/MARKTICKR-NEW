@@ -346,6 +346,7 @@ export type AngelCandle = {
   high: number;
   low: number;
   close: number;
+  volume?: number;
 };
 
 type AngelIntervalConfig = {
@@ -399,11 +400,13 @@ function aggregateWeeklyCandles(dailyCandles: AngelCandle[]): AngelCandle[] {
         high: c.high,
         low: c.low,
         close: c.close,
+        volume: c.volume ?? 0,
       });
     } else {
       existing.high = Math.max(existing.high, c.high);
       existing.low = Math.min(existing.low, c.low);
       existing.close = c.close;
+      existing.volume = (existing.volume ?? 0) + (c.volume ?? 0);
     }
   }
   return Array.from(byWeek.values()).sort((a, b) =>
@@ -514,6 +517,7 @@ export async function fetchAngelOneCandles(
         const high = toFinite(row[2]);
         const low = toFinite(row[3]);
         const close = toFinite(row[4]);
+        const volume = toFinite(row[5]) ?? 0;
         if (
           !Number.isFinite(ms) ||
           open === null ||
@@ -524,7 +528,7 @@ export async function fetchAngelOneCandles(
           continue;
         }
         const unixSec = Math.floor(ms / 1000);
-        byUnix.set(unixSec, { time: unixSec, open, high, low, close });
+        byUnix.set(unixSec, { time: unixSec, open, high, low, close, volume });
       }
       const candles = Array.from(byUnix.values()).sort(
         (a, b) => Number(a.time) - Number(b.time)
@@ -542,6 +546,7 @@ export async function fetchAngelOneCandles(
       const high = toFinite(row[2]);
       const low = toFinite(row[3]);
       const close = toFinite(row[4]);
+      const volume = toFinite(row[5]) ?? 0;
 
       if (
         !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ||
@@ -553,7 +558,7 @@ export async function fetchAngelOneCandles(
         continue;
       }
 
-      byDate.set(dateStr, { time: dateStr, open, high, low, close });
+      byDate.set(dateStr, { time: dateStr, open, high, low, close, volume });
     }
 
     const dailyCandles = Array.from(byDate.values()).sort((a, b) =>
