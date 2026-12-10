@@ -1,7 +1,6 @@
 
 "use client";
 
-import Image from "next/image";
 import StockChart from "@/components/StockChart";
 import Reveal from "@/components/Reveal";
 import AnimatedNumber from "@/components/AnimatedNumber";
@@ -16,6 +15,9 @@ import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
 import MarketHeatmapSection from "@/components/MarketHeatmapSection";
+import FinancialNewsSection, {
+  type NewsArticleItem,
+} from "@/components/FinancialNewsSection";
 import TradingViewHeroStage, {
   AmbientMoneyBackdrop,
   HeaderTickerTape,
@@ -85,15 +87,7 @@ type ForexPair = {
   error?: string;
 };
 
-type NewsArticle = {
-  title: string;
-  description: string | null;
-  url: string;
-  source: { name: string };
-  publishedAt: string;
-  urlToImage: string | null;
-  category?: "india" | "global";
-};
+type NewsArticle = NewsArticleItem;
 
 type WatchlistItem = {
   symbol: string;
@@ -251,15 +245,6 @@ function getCryptoDecimals(value: number): number {
   return 2;
 }
 
-function isSafeHttpUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 const COMMODITY_THEME_ACCENTS: Record<
   CommodityTheme,
   { badge: string; cardSelected: string; button: string; chartFallback: string }
@@ -411,27 +396,16 @@ export default function Home() {
   const [showAllCrypto, setShowAllCrypto] = useState(false);
   const [showAllCommodities, setShowAllCommodities] = useState(false);
   const [showAllForex, setShowAllForex] = useState(false);
-  const [showAllNews, setShowAllNews] = useState(false);
 
   const [stockSearch, setStockSearch] = useState("");
   const [cryptoSearch, setCryptoSearch] = useState("");
   const [forexSearch, setForexSearch] = useState("");
-  const [newsSearch, setNewsSearch] = useState("");
-  const [newsCategory, setNewsCategory] = useState<"all" | "india" | "global">(
-    "all"
-  );
   const [watchlistFilter, setWatchlistFilter] = useState<
     "all" | "stock" | "india" | "crypto" | "commodity" | "forex"
   >("all");
 
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState("");
-  const [newsAnalyses, setNewsAnalyses] = useState<Record<string, string>>({});
-  const [analyzingNews, setAnalyzingNews] = useState("");
-  const [newsAnalysisErrors, setNewsAnalysisErrors] = useState<
-    Record<string, string>
-  >({});
-  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const [marketLoading, setMarketLoading] = useState(true);
   const [indiaLoading, setIndiaLoading] = useState(true);
@@ -484,6 +458,7 @@ export default function Home() {
   } | null>(null);
   const faaaahAudioRef = useRef<HTMLAudioElement | null>(null);
   const faaaahTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const faaaahSeqRef = useRef(0);
 
   const cryptoNames: Record<string, string> = {
     BTC: "Bitcoin",
@@ -639,29 +614,6 @@ export default function Home() {
     return (
       coin.symbol.toLowerCase().includes(q) ||
       coinName.toLowerCase().includes(q)
-    );
-  });
-
-  const indiaNewsCount = news.filter(
-    (article) => article.category === "india"
-  ).length;
-  const globalNewsCount = news.filter(
-    (article) => article.category !== "india"
-  ).length;
-
-  const filteredNews = news.filter((article) => {
-    if (newsCategory === "india" && article.category !== "india") {
-      return false;
-    }
-    if (newsCategory === "global" && article.category === "india") {
-      return false;
-    }
-    const q = newsSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      article.title.toLowerCase().includes(q) ||
-      (article.description || "").toLowerCase().includes(q) ||
-      (article.source?.name || "").toLowerCase().includes(q)
     );
   });
 
@@ -824,6 +776,10 @@ export default function Home() {
     }
   }, []);
 
+  const refreshNews = useCallback(() => {
+    void loadNews(true);
+  }, [loadNews]);
+
   const loadIndiaMarkets = useCallback(
     async (silent = false, forceRefresh = false) => {
       if (!silent) {
@@ -899,13 +855,16 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    loadMarkets();
-    loadIndiaMarkets();
-    loadIndianIpos();
-    loadCrypto();
-    loadCommodities();
-    loadForex();
-    loadNews();
+    const timer = window.setTimeout(() => {
+      void loadMarkets();
+      void loadIndiaMarkets();
+      void loadIndianIpos();
+      void loadCrypto();
+      void loadCommodities();
+      void loadForex();
+      void loadNews();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [
     loadMarkets,
     loadIndiaMarkets,
@@ -941,7 +900,8 @@ export default function Home() {
     if (faaaahTimerRef.current) {
       clearTimeout(faaaahTimerRef.current);
     }
-    setFaaaahToast({ id: Date.now(), symbol });
+    faaaahSeqRef.current += 1;
+    setFaaaahToast({ id: faaaahSeqRef.current, symbol });
     faaaahTimerRef.current = setTimeout(() => {
       setFaaaahToast(null);
     }, 2200);
@@ -1153,173 +1113,6 @@ export default function Home() {
       behavior: "smooth",
     });
     void askAnalyst(promptText, explicitSymbol ?? "AUTO", mode);
-  }
-
-  async function analyzeNews(article: NewsArticle) {
-    if (analyzingNews) return;
-
-    const articleKey = article.url;
-    setAnalyzingNews(articleKey);
-    setNewsAnalysisErrors((prev) => {
-      const next = { ...prev };
-      delete next[articleKey];
-      return next;
-    });
-
-    try {
-      const response = await fetch("/api/news/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: article.title,
-          description: article.description || "",
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "News analysis failed");
-      }
-
-      setNewsAnalyses((prev) => ({
-        ...prev,
-        [articleKey]: data.analysis,
-      }));
-    } catch (err) {
-      setNewsAnalysisErrors((prev) => ({
-        ...prev,
-        [articleKey]:
-          err instanceof Error ? err.message : "Unable to analyze news",
-      }));
-    } finally {
-      setAnalyzingNews("");
-    }
-  }
-
-  function renderNewsArticle(article: NewsArticle, index: number) {
-    const analysis = newsAnalyses[article.url];
-    const analysisError = newsAnalysisErrors[article.url];
-    const showImage =
-      Boolean(article.urlToImage) &&
-      isSafeHttpUrl(article.urlToImage as string) &&
-      !brokenImages[article.url];
-    const hasSafeArticleUrl = isSafeHttpUrl(article.url);
-
-    return (
-      <RgbCard
-        key={`${article.url}-${index}`}
-        outerClassName="h-full"
-        className="h-full bg-[var(--mtk-card)] p-5"
-      >
-        <article className="h-full">
-          {showImage && article.urlToImage && (
-            <Image
-              src={article.urlToImage}
-              alt=""
-              width={600}
-              height={320}
-              unoptimized
-              onError={() =>
-                setBrokenImages((prev) => ({
-                  ...prev,
-                  [article.url]: true,
-                }))
-              }
-              className="mb-4 h-40 w-full rounded-lg object-cover"
-            />
-          )}
-
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-cyan-400">
-              {article.source?.name || "Financial News"}
-            </p>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                article.category === "india"
-                  ? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
-                  : "border border-cyan-500/35 bg-cyan-500/10 text-cyan-300"
-              }`}
-            >
-              {article.category === "india" ? "🇮🇳 India Markets" : "🌍 Global"}
-            </span>
-          </div>
-
-          <h3 className="mb-3 font-semibold leading-6">
-            {article.title}
-          </h3>
-
-          <p className="mb-4 text-sm leading-6 text-slate-400">
-            {article.description ||
-              "Read the full article for more details."}
-          </p>
-
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">
-              {article.publishedAt
-                ? new Date(article.publishedAt).toLocaleDateString()
-                : ""}
-            </span>
-
-            {hasSafeArticleUrl && (
-              <a
-                href={article.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-semibold text-cyan-400 hover:underline"
-              >
-                Read More →
-              </a>
-            )}
-          </div>
-
-          <RgbCard
-            hoverable={false}
-            interactiveSpotlight={false}
-            variant="gemini"
-            outerClassName="mt-4"
-            className="bg-[var(--mtk-inset)] p-[1px]"
-          >
-            <button
-              type="button"
-              onClick={() => analyzeNews(article)}
-              disabled={analyzingNews !== ""}
-              className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--mtk-inset)] px-4 py-3 font-semibold text-cyan-200 transition hover:bg-[var(--mtk-active)] disabled:opacity-50"
-            >
-              <GeminiSparkle className="h-4 w-4" />
-              <span>
-                {analyzingNews === article.url
-                  ? "Analysing with Gemini..."
-                  : "Analyze with AI"}
-              </span>
-            </button>
-          </RgbCard>
-
-          {analysis && (
-            <RgbCard
-              hoverable={false}
-              variant="gemini"
-              outerClassName="mt-4"
-              className="bg-[var(--mtk-inset)] p-4 text-sm text-slate-200"
-            >
-              <p className="mb-2 flex items-center gap-2 font-semibold">
-                <GeminiSparkle className="h-4 w-4" />
-                <span className="bg-gradient-to-r from-sky-400 via-blue-400 to-purple-400 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(66,133,244,0.6)]">
-                  GEMINI AI ANALYSIS
-                </span>
-              </p>
-              <MarkdownRenderer content={analysis} />
-            </RgbCard>
-          )}
-
-          {analysisError && (
-            <p className="mt-3 text-sm text-red-400">
-              {analysisError}
-            </p>
-          )}
-        </article>
-      </RgbCard>
-    );
   }
 
   return (
@@ -3392,135 +3185,12 @@ export default function Home() {
           )}
         </section>
 
-        {/* FINANCIAL NEWS */}
-        <section id="news" className="mb-12">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="mb-1 text-sm font-semibold tracking-widest text-cyan-400">
-                MARKET UPDATES
-              </p>
-
-              <h2 className="text-2xl font-semibold">
-                Top Trending Financial News
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-[var(--mtk-inset)] p-1">
-                {(
-                  [
-                    { id: "all", label: `All (${news.length})` },
-                    { id: "india", label: `🇮🇳 India (${indiaNewsCount})` },
-                    { id: "global", label: `🌍 Global (${globalNewsCount})` },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setNewsCategory(tab.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                      newsCategory === tab.id
-                        ? tab.id === "india"
-                          ? "bg-amber-400 text-slate-950"
-                          : "bg-cyan-400 text-slate-950"
-                        : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              <label htmlFor="news-search" className="sr-only">
-                Filter financial news
-              </label>
-              <input
-                id="news-search"
-                type="search"
-                value={newsSearch}
-                onChange={(e) => setNewsSearch(e.target.value)}
-                placeholder="Filter news..."
-                className="rounded-lg border border-slate-700 bg-[var(--mtk-card)] px-3 py-2 text-sm text-white placeholder-slate-400 outline-none transition focus:border-cyan-400"
-              />
-              <RgbCard
-                hoverable={false}
-                interactiveSpotlight={false}
-                className="bg-[var(--mtk-inset)] p-[1px]"
-              >
-                <button
-                  type="button"
-                  onClick={() => loadNews(true)}
-                  disabled={newsLoading}
-                  className="rounded-[10px] bg-[var(--mtk-inset)] px-4 py-2 text-sm text-cyan-300 transition hover:bg-[var(--mtk-active)] disabled:opacity-50"
-                >
-                  {newsLoading ? "Refreshing..." : "Refresh News"}
-                </button>
-              </RgbCard>
-            </div>
-          </div>
-
-          {newsLoading && (
-            <LoadingSkeleton type="news" count={4} />
-          )}
-
-          {newsError && (
-            <p className="text-red-400">{newsError}</p>
-          )}
-
-          {!newsLoading && !newsError && filteredNews.length === 0 && (
-            <p className="text-slate-400">
-              {newsSearch.trim()
-                ? `No news matching "${newsSearch.trim()}".`
-                : "No news articles available right now."}
-            </p>
-          )}
-
-          {!newsLoading && filteredNews.length > 0 && (
-            <div className="mx-auto grid w-full max-w-4xl grid-cols-1 justify-center gap-5 sm:grid-cols-2">
-              {filteredNews
-                .slice(0, newsSearch.trim() ? filteredNews.length : 4)
-                .map((article, index) =>
-                  renderNewsArticle(article, index)
-                )}
-            </div>
-          )}
-
-          {!newsLoading && filteredNews.length > 4 && !newsSearch.trim() && (
-            <div className="mt-7 text-center">
-              <button
-                type="button"
-                onClick={() => setShowAllNews(!showAllNews)}
-                className="rounded-lg border border-cyan-500 px-8 py-3 font-semibold text-cyan-400 transition-all duration-200 hover:bg-cyan-400 hover:text-slate-950"
-              >
-                {showAllNews ? "Show Less ↑" : "Read More News ↓"}
-              </button>
-            </div>
-          )}
-
-          {showAllNews && filteredNews.length > 4 && !newsSearch.trim() && (
-            <div className="mt-10 border-t border-slate-800 pt-8">
-              <div className="mb-6 text-center">
-                <p className="mb-1 text-sm font-semibold tracking-widest text-cyan-400">
-                  MORE MARKET UPDATES
-                </p>
-
-                <h2 className="text-2xl font-semibold">
-                  More Financial News
-                </h2>
-
-                <p className="mt-2 text-sm text-slate-400">
-                  Explore the remaining financial news articles.
-                </p>
-              </div>
-
-              <div className="mx-auto grid w-full max-w-4xl grid-cols-1 justify-center gap-5 sm:grid-cols-2">
-                {filteredNews.slice(4).map((article, index) =>
-                  renderNewsArticle(article, index + 4)
-                )}
-              </div>
-            </div>
-          )}
-        </section>
+        <FinancialNewsSection
+          news={news}
+          loading={newsLoading}
+          error={newsError}
+          onRefresh={refreshNews}
+        />
 
         <footer className="mt-12 border-t border-slate-800 pt-6 text-sm text-slate-500">
           MARKTICKR — Financial Intelligence Platform

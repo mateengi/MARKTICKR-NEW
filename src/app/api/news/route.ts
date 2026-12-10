@@ -87,7 +87,7 @@ async function fetchFinnhubNews(apiKey: string): Promise<CachedNews> {
     `https://finnhub.io/api/v1/news?category=general&token=${encodeURIComponent(apiKey)}`,
     {
       cache: "no-store",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(5000),
     }
   );
 
@@ -143,7 +143,7 @@ async function fetchNewsApi(apiKey: string): Promise<CachedNews> {
         "X-Api-Key": apiKey,
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(5000),
     }
   );
 
@@ -280,7 +280,7 @@ async function fetchIndiaRssNews(): Promise<NewsArticle[]> {
           "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(4500),
       });
 
       if (!response.ok) {
@@ -332,7 +332,7 @@ async function fetchRssNews(): Promise<CachedNews> {
           "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(4500),
       });
 
       if (!response.ok) {
@@ -453,13 +453,20 @@ export async function GET(request: Request) {
       ((!forceRefresh && cacheAge < CACHE_DURATION) ||
         (forceRefresh && cacheAge < REFRESH_COOLDOWN))
     ) {
-      return NextResponse.json({
-        success: true,
-        cached: true,
-        provider: cachedNews.provider,
-        totalResults: cachedNews.totalResults,
-        articles: cachedNews.articles,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          cached: true,
+          provider: cachedNews.provider,
+          totalResults: cachedNews.totalResults,
+          articles: cachedNews.articles,
+        },
+        {
+          headers: forceRefresh
+            ? { "Cache-Control": "no-store" }
+            : { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+        }
+      );
     }
 
     if (!pendingRequest) {
@@ -471,13 +478,20 @@ export async function GET(request: Request) {
       cachedNews = result;
       lastUpdated = Date.now();
 
-      return NextResponse.json({
-        success: true,
-        cached: false,
-        provider: result.provider,
-        totalResults: result.totalResults,
-        articles: result.articles,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          cached: false,
+          provider: result.provider,
+          totalResults: result.totalResults,
+          articles: result.articles,
+        },
+        {
+          headers: forceRefresh
+            ? { "Cache-Control": "no-store" }
+            : { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+        }
+      );
     } finally {
       pendingRequest = null;
     }
