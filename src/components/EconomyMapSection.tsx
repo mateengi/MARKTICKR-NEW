@@ -266,13 +266,30 @@ export default function EconomyMapSection({
         ? "radial-gradient(ellipse 68% 58% at 15% 12%, rgba(16, 185, 129, 0.26), transparent 62%), radial-gradient(ellipse 65% 58% at 88% 82%, rgba(6, 182, 212, 0.24), transparent 62%), radial-gradient(ellipse 55% 45% at 50% 50%, rgba(20, 184, 166, 0.14), transparent 72%)"
         : "radial-gradient(ellipse 68% 58% at 15% 12%, rgba(34, 211, 238, 0.26), transparent 62%), radial-gradient(ellipse 65% 58% at 88% 82%, rgba(168, 85, 247, 0.24), transparent 62%), radial-gradient(ellipse 55% 45% at 50% 50%, rgba(16, 185, 129, 0.13), transparent 72%)";
 
-  const handleMapPointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const updateTooltipCoords = (clientX: number, clientY: number) => {
     if (!mapContainerRef.current) return;
     const rect = mapContainerRef.current.getBoundingClientRect();
-    const x = Math.min(Math.max(e.clientX - rect.left + 16, 12), rect.width - 230);
-    const y = Math.min(Math.max(e.clientY - rect.top - 14, 12), rect.height - 110);
+    const tooltipW = 224;
+    const tooltipH = 118;
+    const gap = 18;
+    const relX = clientX - rect.left;
+    const relY = clientY - rect.top;
+
+    // Flip horizontally: cursor on right -> tooltip on left; cursor on left -> tooltip on right
+    const rawX =
+      relX > rect.width * 0.5 ? relX - tooltipW - gap : relX + gap;
+    // Flip vertically near bottom so legend bar & southern nations stay uncovered
+    const rawY =
+      relY > rect.height * 0.62 ? relY - tooltipH - 14 : relY + 14;
+
+    const x = Math.min(Math.max(rawX, 12), Math.max(12, rect.width - tooltipW - 12));
+    const y = Math.min(Math.max(rawY, 12), Math.max(12, rect.height - tooltipH - 12));
     mouseX.set(x);
     mouseY.set(y);
+  };
+
+  const handleMapPointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    updateTooltipCoords(e.clientX, e.clientY);
   };
 
   return (
@@ -525,7 +542,10 @@ export default function EconomyMapSection({
                             ? "drop-shadow(0 0 7px rgba(255, 255, 255, 0.55))"
                             : undefined,
                         }}
-                        onMouseEnter={() => setHoveredIso3(country.iso3)}
+                        onMouseEnter={(e) => {
+                          setHoveredIso3(country.iso3);
+                          updateTooltipCoords(e.clientX, e.clientY);
+                        }}
                         onClick={() => setPinnedIso3(country.iso3)}
                       />
                     );
