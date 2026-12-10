@@ -26,34 +26,31 @@ export default function TopMoversStrip({
 }: TopMoversStripProps) {
   const [activeTab, setActiveTab] = useState<"high" | "loss">("high");
 
-  const { topHigh, topLoss } = useMemo(() => {
+  const { topGains, topLoss } = useMemo(() => {
     const valid = items.filter((item) => Number.isFinite(item.percentChange));
     if (valid.length === 0) {
-      return { topHigh: [] as TopMoverItem[], topLoss: [] as TopMoverItem[] };
+      return { topGains: [] as TopMoverItem[], topLoss: [] as TopMoverItem[] };
     }
 
-    const desc = [...valid].sort((a, b) => b.percentChange - a.percentChange);
-    const highList = desc.slice(0, 5);
-    const highSet = new Set(highList.map((i) => i.symbol));
+    const gainsList = [...valid]
+      .filter((item) => item.percentChange > 0)
+      .sort((a, b) => b.percentChange - a.percentChange)
+      .slice(0, 5);
 
-    // Avoid repeating the same symbol in both tabs when >= 10 items are loaded
-    const ascPool =
-      valid.length >= 10
-        ? valid.filter((item) => !highSet.has(item.symbol))
-        : valid;
-    const lossList = [...ascPool]
+    const lossList = [...valid]
+      .filter((item) => item.percentChange < 0)
       .sort((a, b) => a.percentChange - b.percentChange)
       .slice(0, 5);
 
-    return { topHigh: highList, topLoss: lossList };
+    return { topGains: gainsList, topLoss: lossList };
   }, [items]);
 
-  if (topHigh.length === 0 && topLoss.length === 0) {
+  if (items.length === 0) {
     return null;
   }
 
   const isHigh = activeTab === "high";
-  const activeList = isHigh ? topHigh : topLoss;
+  const activeList = isHigh ? topGains : topLoss;
   const tabIdSlug = marketLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   return (
@@ -139,6 +136,13 @@ export default function TopMoversStrip({
 
           {/* Selected Movers List */}
           <div className="space-y-1.5">
+            {activeList.length === 0 && (
+              <div className="rounded-xl border border-slate-800/80 bg-[var(--mtk-inset)]/70 px-4 py-4 text-center text-xs text-slate-400">
+                {isHigh
+                  ? `No positive gainers in tracked ${marketLabel} right now.`
+                  : `No declining losers in tracked ${marketLabel} right now.`}
+              </div>
+            )}
             {activeList.map((item, idx) => {
               const isSelected = selectedChartSymbol === item.chartSymbol;
               const isPositive = item.percentChange >= 0;
