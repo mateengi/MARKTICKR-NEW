@@ -97,7 +97,7 @@ export default function TopMoversStrip({
             <div className="flex items-center rounded-xl border border-slate-800 bg-[var(--mtk-inset)] p-1">
               {(
                 [
-                  { id: "high", label: "▲ Top 5 High" },
+                  { id: "high", label: "▲ Top 5 Gains" },
                   { id: "loss", label: "▼ Top 5 Loss" },
                 ] as const
               ).map((tab) => {
