@@ -119,6 +119,14 @@ export default function IndiaNseSection({
   );
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [showAllIndia, setShowAllIndia] = useState(false);
+  const [indiaCurrencyMode, setIndiaCurrencyMode] = useState<"inr" | "global">(
+    "inr"
+  );
+
+  const effectiveCurrency =
+    indiaCurrencyMode === "inr" ? "INR" : displayCurrency;
+  const effectiveRate = indiaCurrencyMode === "inr" ? 1 : displayRate;
+  const effectiveSymbol = indiaCurrencyMode === "inr" ? "₹" : displaySymbol;
 
   const trimmedQuery = lensQuery.trim();
   const lowerQuery = trimmedQuery.toLowerCase();
@@ -298,9 +306,9 @@ export default function IndiaNseSection({
 
   const chartEffectiveRate = isIndexChart
     ? 1
-    : displayCurrency === "INR"
+    : effectiveCurrency === "INR"
       ? 1
-      : displayRate / Math.max(1, inrPerUsd);
+      : effectiveRate / Math.max(1, inrPerUsd);
 
   const activeStockMeta =
     combinedStocks.find((s) => s.chartSymbol === selectedChartSymbol) ||
@@ -406,12 +414,49 @@ export default function IndiaNseSection({
           </h2>
           <p className="mt-0.5 text-sm text-slate-400">
             Live NIFTY indices, Market Lens P/E, P/B, ROE &amp; 50/200 DMA
-            screener for NSE equities. Displayed in {displayCurrency} with native{" "}
-            <span className="text-amber-300">INR (₹)</span> exchange reference.
+            screener for NSE equities.{" "}
+            {effectiveCurrency === "INR" ? (
+              <>
+                Shown strictly in native{" "}
+                <span className="font-semibold text-amber-300">INR (₹)</span>.
+              </>
+            ) : (
+              <>
+                Displayed in {effectiveCurrency} with native{" "}
+                <span className="text-amber-300">INR (₹)</span> reference.
+              </>
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-amber-500/35 bg-[var(--mtk-inset)] p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setIndiaCurrencyMode("inr")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                indiaCurrencyMode === "inr"
+                  ? "bg-amber-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              ₹ INR Only
+            </button>
+            <button
+              type="button"
+              onClick={() => setIndiaCurrencyMode("global")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                indiaCurrencyMode === "global"
+                  ? "bg-cyan-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              {displayCurrency === "INR"
+                ? "Global Currency"
+                : `Convert (${displayCurrency})`}
+            </button>
+          </div>
+
           <a
             href="https://marketlens.nseindia.com"
             target="_blank"
@@ -671,17 +716,17 @@ export default function IndiaNseSection({
                       ₹{stock.change.toFixed(2)}
                     </span>
                   </div>
-                  {displayCurrency !== "INR" && (
+                  {effectiveCurrency !== "INR" && (
                     <p className="text-[11px] text-slate-400">
                       ≈{" "}
                       {formatConvertedInrPrice(
                         stock.price,
-                        displayCurrency,
-                        displayRate,
-                        displaySymbol,
+                        effectiveCurrency,
+                        effectiveRate,
+                        effectiveSymbol,
                         inrPerUsd
                       )}{" "}
-                      {displayCurrency}
+                      {effectiveCurrency}
                     </p>
                   )}
                   {stock.dayLow !== null && stock.dayHigh !== null && (
@@ -815,14 +860,14 @@ export default function IndiaNseSection({
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
-                      {displayCurrency !== "INR" && (
+                      {effectiveCurrency !== "INR" && (
                         <span className="block text-[10px] font-normal text-slate-400">
                           ≈{" "}
                           {formatConvertedInrPrice(
                             s.price,
-                            displayCurrency,
-                            displayRate,
-                            displaySymbol,
+                            effectiveCurrency,
+                            effectiveRate,
+                            effectiveSymbol,
                             inrPerUsd
                           )}
                         </span>
@@ -977,9 +1022,9 @@ export default function IndiaNseSection({
           defaultMode="converted"
           hideTradingView
           convertible={!isIndexChart}
-          displayCurrency={isIndexChart ? "PTS" : displayCurrency}
+          displayCurrency={isIndexChart ? "PTS" : effectiveCurrency}
           currencyRate={chartEffectiveRate}
-          currencySymbol={isIndexChart ? "" : displaySymbol}
+          currencySymbol={isIndexChart ? "" : effectiveSymbol}
           theme={theme}
         />
       </div>
