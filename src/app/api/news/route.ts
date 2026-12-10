@@ -14,6 +14,7 @@ type NewsArticle = {
   source: { name: string };
   publishedAt: string;
   urlToImage: string | null;
+  category: "india" | "global";
 };
 
 type CachedNews = {
@@ -120,6 +121,7 @@ async function fetchFinnhubNews(apiKey: string): Promise<CachedNews> {
           ? new Date(item.datetime * 1000).toISOString()
           : new Date().toISOString(),
       urlToImage: isValidHttpUrl(item.image) ? item.image : null,
+      category: "global" as const,
     }));
 
   if (articles.length === 0) {
@@ -186,6 +188,7 @@ async function fetchNewsApi(apiKey: string): Promise<CachedNews> {
       urlToImage: isValidHttpUrl(article.urlToImage)
         ? article.urlToImage
         : null,
+      category: "global" as const,
     }));
 
   if (articles.length === 0) {
@@ -202,7 +205,11 @@ async function fetchNewsApi(apiKey: string): Promise<CachedNews> {
   };
 }
 
-function parseRssFeed(xml: string, defaultSource: string): NewsArticle[] {
+function parseRssFeed(
+  xml: string,
+  defaultSource: string,
+  category: "india" | "global"
+): NewsArticle[] {
   const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
   const results: NewsArticle[] = [];
 
@@ -243,40 +250,45 @@ function parseRssFeed(xml: string, defaultSource: string): NewsArticle[] {
       source: { name: sourceName },
       publishedAt,
       urlToImage: isValidHttpUrl(mediaImage) ? mediaImage : null,
+      category,
     });
   }
 
   return results;
 }
 
-async function fetchRssNews(): Promise<CachedNews> {
-  const feeds = [
+async function fetchIndiaRssNews(): Promise<NewsArticle[]> {
+  const indiaFeeds = [
     {
-      url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664",
-      source: "CNBC",
+      url: "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+      source: "Economic Times Markets",
     },
     {
-      url: "https://news.google.com/rss/search?q=stock+market+OR+finance+OR+crypto&hl=en-US&gl=US&ceid=US:en",
-      source: "Financial News",
+      url: "https://www.livemint.com/rss/markets",
+      source: "Mint Markets",
+    },
+    {
+      url: "https://news.google.com/rss/search?q=NIFTY+50+OR+Sensex+OR+NSE+OR+SEBI+OR+RBI+OR+Indian+IPO&hl=en-IN&gl=IN&ceid=IN:en",
+      source: "India Markets",
     },
   ];
 
   const feedResults = await Promise.allSettled(
-    feeds.map(async (feed) => {
+    indiaFeeds.map(async (feed) => {
       const response = await fetch(feed.url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(7000),
       });
 
       if (!response.ok) {
-        throw new Error(`RSS HTTP ${response.status}`);
+        throw new Error(`India RSS HTTP ${response.status}`);
       }
 
       const xml = await response.text();
-      return parseRssFeed(xml, feed.source);
+      return parseRssFeed(xml, feed.source, "india");
     })
   );
 
@@ -298,7 +310,59 @@ async function fetchRssNews(): Promise<CachedNews> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
 
-  const articles = combined.slice(0, 30);
+  return combined.slice(0, 22);
+}
+
+async function fetchRssNews(): Promise<CachedNews> {
+  const feeds = [
+    {
+      url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664",
+      source: "CNBC",
+    },
+    {
+      url: "https://news.google.com/rss/search?q=stock+market+OR+finance+OR+crypto&hl=en-US&gl=US&ceid=US:en",
+      source: "Financial News",
+    },
+  ];
+
+  const feedResults = await Promise.allSettled(
+    feeds.map(async (feed) => {
+      const response = await fetch(feed.url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!response.ok) {
+        throw new Error(`RSS HTTP ${response.status}`);
+      }
+
+      const xml = await response.text();
+      return parseRssFeed(xml, feed.source, "global");
+    })
+  );
+
+  const seenUrls = new Set<string>();
+  const combined: NewsArticle[] = [];
+
+  for (const res of feedResults) {
+    if (res.status !== "fulfilled") continue;
+    for (const article of res.value) {
+      if (!seenUrls.has(article.url)) {
+        seenUrls.add(article.url);
+        combined.push(article);
+      }
+    }
+  }
+
+  combined.sort(
+    (a, b) =>
+      new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+  );
+
+  const articles = combined.slice(0, 22);
 
   if (articles.length === 0) {
     throw new Error("Unable to fetch financial news from RSS feeds");
@@ -311,7 +375,7 @@ async function fetchRssNews(): Promise<CachedNews> {
   };
 }
 
-async function fetchNewsWithFallback(): Promise<CachedNews> {
+async function fetchGlobalNewsWithFallback(): Promise<CachedNews> {
   const finnhubKey = process.env.FINNHUB_API_KEY;
   if (finnhubKey) {
     try {
@@ -331,6 +395,50 @@ async function fetchNewsWithFallback(): Promise<CachedNews> {
   }
 
   return await fetchRssNews();
+}
+
+async function fetchNewsWithFallback(): Promise<CachedNews> {
+  const [globalRes, indiaRes] = await Promise.allSettled([
+    fetchGlobalNewsWithFallback(),
+    fetchIndiaRssNews(),
+  ]);
+
+  const globalArticles =
+    globalRes.status === "fulfilled" ? globalRes.value.articles : [];
+  const indiaArticles = indiaRes.status === "fulfilled" ? indiaRes.value : [];
+
+  if (globalArticles.length === 0 && indiaArticles.length === 0) {
+    throw new Error("Unable to fetch global or Indian financial news");
+  }
+
+  // Interleave recent global & India stories so both regions appear immediately
+  const seenUrls = new Set<string>();
+  const merged: NewsArticle[] = [];
+  const maxLen = Math.max(globalArticles.length, indiaArticles.length);
+
+  for (let i = 0; i < maxLen; i++) {
+    const g = globalArticles[i];
+    if (g && !seenUrls.has(g.url)) {
+      seenUrls.add(g.url);
+      merged.push(g);
+    }
+    const ind = indiaArticles[i];
+    if (ind && !seenUrls.has(ind.url)) {
+      seenUrls.add(ind.url);
+      merged.push(ind);
+    }
+  }
+
+  const baseProvider =
+    globalRes.status === "fulfilled" ? globalRes.value.provider : "RSS";
+  const provider =
+    indiaArticles.length > 0 ? `${baseProvider} + India Markets` : baseProvider;
+
+  return {
+    totalResults: merged.length,
+    articles: merged.slice(0, 40),
+    provider,
+  };
 }
 
 export async function GET(request: Request) {

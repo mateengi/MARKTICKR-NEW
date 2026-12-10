@@ -92,6 +92,7 @@ type NewsArticle = {
   source: { name: string };
   publishedAt: string;
   urlToImage: string | null;
+  category?: "india" | "global";
 };
 
 type WatchlistItem = {
@@ -416,6 +417,9 @@ export default function Home() {
   const [cryptoSearch, setCryptoSearch] = useState("");
   const [forexSearch, setForexSearch] = useState("");
   const [newsSearch, setNewsSearch] = useState("");
+  const [newsCategory, setNewsCategory] = useState<"all" | "india" | "global">(
+    "all"
+  );
   const [watchlistFilter, setWatchlistFilter] = useState<
     "all" | "stock" | "india" | "crypto" | "commodity" | "forex"
   >("all");
@@ -638,7 +642,20 @@ export default function Home() {
     );
   });
 
+  const indiaNewsCount = news.filter(
+    (article) => article.category === "india"
+  ).length;
+  const globalNewsCount = news.filter(
+    (article) => article.category !== "india"
+  ).length;
+
   const filteredNews = news.filter((article) => {
+    if (newsCategory === "india" && article.category !== "india") {
+      return false;
+    }
+    if (newsCategory === "global" && article.category === "india") {
+      return false;
+    }
     const q = newsSearch.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -1213,9 +1230,20 @@ export default function Home() {
             />
           )}
 
-          <p className="mb-2 text-xs text-cyan-400">
-            {article.source?.name || "Financial News"}
-          </p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-cyan-400">
+              {article.source?.name || "Financial News"}
+            </p>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                article.category === "india"
+                  ? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  : "border border-cyan-500/35 bg-cyan-500/10 text-cyan-300"
+              }`}
+            >
+              {article.category === "india" ? "🇮🇳 India Markets" : "🌍 Global"}
+            </span>
+          </div>
 
           <h3 className="mb-3 font-semibold leading-6">
             {article.title}
@@ -3378,6 +3406,31 @@ export default function Home() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-[var(--mtk-inset)] p-1">
+                {(
+                  [
+                    { id: "all", label: `All (${news.length})` },
+                    { id: "india", label: `🇮🇳 India (${indiaNewsCount})` },
+                    { id: "global", label: `🌍 Global (${globalNewsCount})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setNewsCategory(tab.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      newsCategory === tab.id
+                        ? tab.id === "india"
+                          ? "bg-amber-400 text-slate-950"
+                          : "bg-cyan-400 text-slate-950"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
               <label htmlFor="news-search" className="sr-only">
                 Filter financial news
               </label>
