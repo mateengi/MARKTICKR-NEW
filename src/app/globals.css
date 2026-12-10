@@ -5,7 +5,7 @@
   --background: #000000;
   --foreground: #ffffff;
   --mtk-bg: #000000;
-  --mtk-header: rgba(0, 0, 0, 0.9);
+  --mtk-header: rgba(0, 0, 0, 0.78);
   --mtk-card: #070a10;
   --mtk-inset: #02040a;
   --mtk-panel: #03060c;
@@ -18,7 +18,7 @@
   --background: #07111f;
   --foreground: #ffffff;
   --mtk-bg: #07111f;
-  --mtk-header: rgba(7, 17, 31, 0.85);
+  --mtk-header: rgba(7, 17, 31, 0.78);
   --mtk-card: #101e30;
   --mtk-inset: #07111f;
   --mtk-panel: #0b1628;

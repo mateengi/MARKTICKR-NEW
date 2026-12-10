@@ -1154,7 +1154,7 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
       <AmbientMoneyBackdrop moneyRain={moneyRain} />
-      <header className="sticky top-0 z-50 border-b border-slate-800 bg-[var(--mtk-bg)] px-6 py-2.5 transition-colors duration-300">
+      <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
         <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
