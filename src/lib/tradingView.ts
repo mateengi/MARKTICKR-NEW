@@ -14,6 +14,8 @@ export type TradingViewQuote = {
   week52Low: number | null;
   vwap: number | null;
   currency: string | null;
+  sector: string | null;
+  marketCap: number | null;
 };
 
 // Maps widget/display tickers to TradingView Scanner tickers when they differ
@@ -43,6 +45,8 @@ const SCANNER_COLUMNS = [
   "price_52_week_low",
   "VWAP",
   "currency",
+  "sector",
+  "market_cap_basic",
 ] as const;
 
 function toFinite(v: unknown): number | null {
@@ -126,6 +130,7 @@ export async function fetchTradingViewQuotes(
       const raw52H = toFinite(d[9]);
       const raw52L = toFinite(d[10]);
       const rawVwap = toFinite(d[11]);
+      const rawMcap = toFinite(d[14]);
 
       const quote: TradingViewQuote = {
         ticker: scannerTicker,
@@ -143,6 +148,8 @@ export async function fetchTradingViewQuotes(
         week52Low: raw52L !== null && raw52L > 0 ? raw52L : null,
         vwap: rawVwap !== null && rawVwap > 0 ? rawVwap : null,
         currency: typeof d[12] === "string" && d[12] ? d[12] : null,
+        sector: typeof d[13] === "string" && d[13].trim() ? d[13].trim() : null,
+        marketCap: rawMcap !== null && rawMcap > 0 ? rawMcap : null,
       };
 
       result.set(scannerTicker, quote);

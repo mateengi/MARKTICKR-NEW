@@ -16,6 +16,8 @@ type Stock = {
   change?: string;
   percent_change?: string;
   currency?: string;
+  sector?: string;
+  marketCap?: number | null;
   error?: string;
 };
 
@@ -214,6 +216,8 @@ async function fetchMarkets(): Promise<Stock[]> {
             change: String(tv.change),
             percent_change: String(tv.percentChange),
             currency: tv.currency || "USD",
+            sector: tv.sector || undefined,
+            marketCap: tv.marketCap,
           },
           expiresAt: fetchedAt + CACHE_DURATION,
         });

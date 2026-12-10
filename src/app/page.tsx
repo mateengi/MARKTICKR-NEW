@@ -15,6 +15,7 @@ import MarktickrLogo from "@/components/MarktickrLogo";
 import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
+import MarketHeatmapSection from "@/components/MarketHeatmapSection";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import type { IndianIpoItem, IndianIpoStatus } from "@/app/api/ipo/route";
 import type { QuantAnalysis } from "@/lib/quantModel";
@@ -34,6 +35,8 @@ type Stock = {
   price?: string;
   change?: string;
   percent_change?: string;
+  sector?: string;
+  marketCap?: number | null;
   error?: string;
 };
 
@@ -1333,6 +1336,12 @@ export default function Home() {
               IPO
             </a>
             <a
+              href="#heatmaps"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-emerald-300"
+            >
+              Heatmaps
+            </a>
+            <a
               href="#crypto"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-purple-300"
             >
@@ -1753,6 +1762,29 @@ export default function Home() {
           displaySymbol={displaySymbol}
           inrPerUsd={usdRates.INR || 85}
           onAskAi={(prompt) => askAboutAsset(prompt, "NONE", "ipo")}
+        />
+
+        <MarketHeatmapSection
+          usStocks={workingStocks}
+          indiaStocks={indiaStocks}
+          usLoading={marketLoading}
+          indiaLoading={indiaLoading}
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          inrPerUsd={usdRates.INR || 85}
+          onSelectUsStock={(chartSym) => {
+            setSelectedSymbol(chartSym);
+            document
+              .getElementById("charts")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
+          onSelectIndiaStock={(chartSym) => {
+            setSelectedIndiaSymbol(chartSym);
+            document
+              .getElementById("india-nse-chart")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
         />
 
         <section id="crypto" className="mb-12">
