@@ -16,6 +16,11 @@ import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
 import MarketHeatmapSection from "@/components/MarketHeatmapSection";
+import TradingViewHeroStage, {
+  AmbientMoneyBackdrop,
+  HeaderTickerTape,
+  buildLiveTickerItems,
+} from "@/components/TradingViewHeroStage";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import type { IndianIpoItem, IndianIpoStatus } from "@/app/api/ipo/route";
 import type { QuantAnalysis } from "@/lib/quantModel";
@@ -452,6 +457,7 @@ export default function Home() {
   const [fxFrom, setFxFrom] = useState("USD");
   const [fxTo, setFxTo] = useState("INR");
   const [displayCurrency, setDisplayCurrency] = useState("USD");
+  const [moneyRain, setMoneyRain] = useState(true);
 
   const [analystTicker, setAnalystTicker] = useState("AUTO");
   const [question, setQuestion] = useState("");
@@ -552,6 +558,16 @@ export default function Home() {
   const displaySymbol = CURRENCY_SYMBOLS[displayCurrency] || "$";
   const displayPrefix =
     displaySymbol.length > 2 ? `${displaySymbol} ` : displaySymbol;
+
+  const liveTickerItems = buildLiveTickerItems({
+    usStocks: workingStocks,
+    indiaStocks,
+    cryptoList: workingCrypto,
+    displayCurrency,
+    displayRate,
+    displaySymbol,
+    inrPerUsd: usdRates.INR || 85,
+  });
 
   function convertUsd(amount: number): number {
     return amount * displayRate;
@@ -1278,9 +1294,10 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
-        <div className="mx-auto max-w-7xl space-y-1.5">
+    <main className="relative min-h-screen overflow-x-hidden bg-[var(--mtk-bg)] text-white transition-colors duration-300">
+      <AmbientMoneyBackdrop moneyRain={moneyRain} />
+      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] backdrop-blur-md transition-colors duration-300">
+        <div className="mx-auto max-w-7xl space-y-1.5 px-6 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
               href="#"
@@ -1291,6 +1308,18 @@ export default function Home() {
             </a>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMoneyRain((prev) => !prev)}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  moneyRain
+                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                    : "border-slate-700 bg-[var(--mtk-control)] text-slate-400 hover:text-white"
+                }`}
+              >
+                💸 {moneyRain ? "Money Rain: On" : "Money Rain: Off"}
+              </button>
+
               <label htmlFor="theme-select-header" className="sr-only">
                 Select background theme
               </label>
@@ -1453,117 +1482,47 @@ export default function Home() {
             </a>
           </nav>
         </div>
+        <HeaderTickerTape
+          items={liveTickerItems}
+          onSelectSymbol={(item) => {
+            if (item.market === "INDIA") {
+              setSelectedIndiaSymbol(item.chartSymbol);
+              document
+                .getElementById("india-nse-chart")
+                ?.scrollIntoView({ behavior: "smooth" });
+            } else {
+              setSelectedSymbol(item.chartSymbol);
+              document
+                .getElementById("charts")
+                ?.scrollIntoView({ behavior: "smooth" });
+            }
+          }}
+        />
       </header>
 
-      <div className="mx-auto max-w-7xl px-6 py-10">
-        <section className="mb-12">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[var(--mtk-control)] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-            <span>Multi-Asset Financial Intelligence Terminal</span>
-          </div>
-
-          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            Real-Time Market Intelligence.
-            <span className="mt-1 block bg-gradient-to-r from-cyan-300 via-sky-400 to-blue-400 bg-clip-text text-transparent">
-              Built for Decisive Research.
-            </span>
-          </h1>
-
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
-            Track live pricing across US equities, digital assets, precious metals,
-            energy benchmarks, and global forex—paired with interactive TradingView
-            charts, curated market news, and Gemini-powered financial analysis.
-          </p>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <a
-              href="#markets"
-              className="rounded-full border border-cyan-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:-translate-y-0.5 hover:border-cyan-400 hover:shadow-[0_0_14px_rgba(34,211,238,0.25)]"
-            >
-              Stocks ({workingStocks.length})
-            </a>
-            <a
-              href="#crypto"
-              className="rounded-full border border-purple-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-purple-300 transition hover:-translate-y-0.5 hover:border-purple-400 hover:shadow-[0_0_14px_rgba(192,132,252,0.25)]"
-            >
-              Crypto ({workingCrypto.length})
-            </a>
-            <a
-              href="#metals"
-              className="rounded-full border border-amber-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-[0_0_14px_rgba(245,158,11,0.25)]"
-            >
-              Metals ({workingMetals.length})
-            </a>
-            <a
-              href="#energy"
-              className="rounded-full border border-sky-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)]"
-            >
-              Energy ({workingEnergy.length})
-            </a>
-            <a
-              href="#forex"
-              className="rounded-full border border-emerald-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-[0_0_14px_rgba(16,185,129,0.25)]"
-            >
-              Forex ({workingForex.length})
-            </a>
-            <a
-              href="#analyst"
-              className="flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-[var(--mtk-card)] px-4 py-2 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
-            >
-              <GeminiSparkle className="h-3.5 w-3.5" />
-              <span>Ask Gemini AI</span>
-            </a>
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-[var(--mtk-control)] px-4 py-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                View Currency
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {["USD", "EUR", "GBP", "INR", "JPY", "AED"].map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setDisplayCurrency(code)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                      displayCurrency === code
-                        ? "bg-emerald-400 text-slate-950"
-                        : "border border-slate-700 bg-[var(--mtk-inset)] text-slate-300 hover:border-emerald-400/60"
-                    }`}
-                  >
-                    {CURRENCY_SYMBOLS[code]} {code}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {displayCurrency !== "USD" && (
-                <span className="text-xs text-slate-400">
-                  1 USD = {displayPrefix}
-                  {displayRate.toFixed(displayCurrency === "JPY" ? 2 : 4)}{" "}
-                  {displayCurrency}
-                </span>
-              )}
-              <label htmlFor="global-currency-select" className="sr-only">
-                Select currency to view entire dashboard
-              </label>
-              <select
-                id="global-currency-select"
-                value={displayCurrency}
-                onChange={(e) => setDisplayCurrency(e.target.value)}
-                className="rounded-lg border border-emerald-500/50 bg-[var(--mtk-inset)] px-3 py-2 text-sm font-medium text-white outline-none focus:border-emerald-400"
-              >
-                {currencyOptions.map((code) => (
-                  <option key={code} value={code}>
-                    {CURRENCY_LABELS[code] || code}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </section>
+      <div className="relative z-10 mx-auto max-w-7xl px-6 py-8">
+        <TradingViewHeroStage
+          tickerItems={liveTickerItems}
+          selectedSymbol={selectedSymbol}
+          onSelectSymbol={setSelectedSymbol}
+          chartStocks={chartStocks}
+          displayCurrency={displayCurrency}
+          onChangeCurrency={setDisplayCurrency}
+          currencyOptions={currencyOptions}
+          currencySymbols={CURRENCY_SYMBOLS}
+          currencyLabels={CURRENCY_LABELS}
+          displayPrefix={displayPrefix}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
+          theme={bgTheme}
+          stocksCount={workingStocks.length}
+          indiaCount={indiaStocks.length}
+          cryptoCount={workingCrypto.length}
+          metalsCount={workingMetals.length}
+          energyCount={workingEnergy.length}
+          forexCount={workingForex.length}
+          onAskAi={(prompt) => askAboutAsset(prompt)}
+        />
 
         <Reveal delay={0.1}>
           <section id="markets" className="mb-12">
@@ -1725,64 +1684,6 @@ export default function Home() {
                 </button>
               </div>
             )}
-
-            <div id="charts" className="mt-8">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="mb-1 text-xl font-semibold">
-                    {selectedSymbol.split(":").pop()} Stock Chart
-                  </h3>
-
-                  <p className="text-sm text-slate-400">
-                    Click a stock card or use the selector to change the chart.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    askAboutAsset(
-                      `Analyze ${selectedSymbol.split(":").pop()} stock outlook, fundamentals, and key risks.`
-                    )
-                  }
-                  className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-[var(--mtk-card)] px-4 py-2 text-sm font-semibold text-sky-200 transition hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.3)]"
-                >
-                  <GeminiSparkle className="h-3.5 w-3.5" />
-                  <span>Ask AI about {selectedSymbol.split(":").pop()}</span>
-                </button>
-              </div>
-
-              <div className="mb-4">
-                <label
-                  htmlFor="stock-chart-select"
-                  className="mb-2 block text-sm text-slate-400"
-                >
-                  Select a stock
-                </label>
-
-                <select
-                  id="stock-chart-select"
-                  value={selectedSymbol}
-                  onChange={(e) => setSelectedSymbol(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-[var(--mtk-card)] px-4 py-3 text-white outline-none focus:border-cyan-400"
-                >
-                  {chartStocks.map((stock) => (
-                    <option key={stock.symbol} value={stock.symbol}>
-                      {stock.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <StockChart
-                key={selectedSymbol}
-                symbol={selectedSymbol}
-                displayCurrency={displayCurrency}
-                currencyRate={displayRate}
-                currencySymbol={displaySymbol}
-                theme={bgTheme}
-              />
-            </div>
           </section>
         </Reveal>
 
