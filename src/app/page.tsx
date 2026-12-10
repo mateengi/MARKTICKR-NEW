@@ -457,6 +457,12 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [quantResult, setQuantResult] = useState<QuantAnalysis | null>(null);
+  const [analysisRunId, setAnalysisRunId] = useState(0);
+  const [analystTiming, setAnalystTiming] = useState<{
+    elapsedMs: number;
+    cached: boolean;
+    streaming: boolean;
+  } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -1016,6 +1022,8 @@ export default function Home() {
     setAnswer("");
     setQuantResult(null);
     setError("");
+    setAnalysisRunId((prev) => prev + 1);
+    setAnalystTiming({ elapsedMs: 0, cached: false, streaming: true });
 
     try {
       const response = await fetch("/api/analyst", {
@@ -1028,18 +1036,72 @@ export default function Home() {
               ? "NONE"
               : (overrideTicker ?? analystTicker),
           mode: effectiveMode,
+          stream: true,
         }),
       });
 
-      const data = await response.json();
+      const contentType = response.headers.get("content-type") || "";
+      if (contentType.includes("application/x-ndjson") && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
 
-      if (!response.ok) {
-        throw new Error(data.error || "AI request failed");
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            let event: {
+              type?: string;
+              quant?: QuantAnalysis | null;
+              text?: string;
+              cached?: boolean;
+              elapsedMs?: number;
+              error?: string;
+            };
+            try {
+              event = JSON.parse(trimmed);
+            } catch {
+              continue;
+            }
+            if (event.type === "quant") {
+              setQuantResult(event.quant ?? null);
+            } else if (event.type === "delta" && typeof event.text === "string") {
+              setAnswer((prev) => prev + event.text);
+            } else if (event.type === "done") {
+              setAnalystTiming({
+                elapsedMs: Number(event.elapsedMs) || 0,
+                cached: Boolean(event.cached),
+                streaming: false,
+              });
+            } else if (event.type === "error") {
+              throw new Error(event.error || "AI request failed");
+            }
+          }
+        }
+      } else {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "AI request failed");
+        }
+
+        setAnswer(data.answer);
+        setQuantResult(data.quant || null);
+        setAnalystTiming({
+          elapsedMs: Number(data.elapsedMs) || 0,
+          cached: Boolean(data.cached),
+          streaming: false,
+        });
       }
-
-      setAnswer(data.answer);
-      setQuantResult(data.quant || null);
     } catch (err) {
+      setAnalystTiming(null);
       setError(
         err instanceof Error ? err.message : "Something went wrong"
       );
@@ -3001,6 +3063,7 @@ export default function Home() {
                     setQuestion("");
                     setAnswer("");
                     setQuantResult(null);
+                    setAnalystTiming(null);
                     setError("");
                   }}
                   className="rounded-lg border border-slate-700 px-4 py-3 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
@@ -3026,7 +3089,7 @@ export default function Home() {
             )}
 
             {answer && (
-              <Reveal key={quantResult?.generatedAt ?? answer.slice(0, 40)} delay={0.18}>
+              <Reveal key={analysisRunId} delay={0.08}>
                 <RgbCard
                   hoverable={false}
                   variant="gemini"
@@ -3039,9 +3102,31 @@ export default function Home() {
                         ? "IPO AI Research Report · Plain-English Breakdown"
                         : "Full AI Analyst Report · Plain-English Breakdown"}
                     </span>
-                    <span className="rounded-full border border-blue-500/30 bg-[var(--mtk-panel)] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
-                      Beginner-Friendly Summary Included
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {analystTiming && (
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                            analystTiming.streaming
+                              ? "border-cyan-400/40 bg-cyan-500/10 text-cyan-300"
+                              : "border-emerald-400/40 bg-emerald-500/10 text-emerald-300"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              analystTiming.streaming
+                                ? "animate-pulse bg-cyan-300"
+                                : "bg-emerald-400"
+                            }`}
+                          />
+                          {analystTiming.streaming
+                            ? "Streaming Live"
+                            : `${analystTiming.cached ? "Instant Cache · " : ""}${(analystTiming.elapsedMs / 1000).toFixed(2)}s`}
+                        </span>
+                      )}
+                      <span className="rounded-full border border-blue-500/30 bg-[var(--mtk-panel)] px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
+                        Beginner-Friendly Summary Included
+                      </span>
+                    </div>
                   </div>
                   <MarkdownRenderer content={answer} />
                 </RgbCard>

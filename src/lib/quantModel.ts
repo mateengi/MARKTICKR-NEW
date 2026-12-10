@@ -164,6 +164,14 @@ const TIER1_WALL_STREET_GIANTS = [
 let cachedYahooAuth: { cookie: string; crumb: string; expiresAt: number } | null =
   null;
 
+const QUANT_CACHE_TTL_MS = 60 * 1000;
+const QUANT_CACHE_MAX_ENTRIES = 80;
+const quantCache = new Map<
+  string,
+  { value: QuantAnalysis; expiresAt: number }
+>();
+const quantInFlight = new Map<string, Promise<QuantAnalysis | null>>();
+
 export async function getYahooAuth(forceRefresh = false) {
   if (!forceRefresh && cachedYahooAuth && Date.now() < cachedYahooAuth.expiresAt) {
     return cachedYahooAuth;
@@ -173,7 +181,7 @@ export async function getYahooAuth(forceRefresh = false) {
     const cookieRes = await fetch("https://fc.yahoo.com", {
       redirect: "manual",
       headers: { "User-Agent": "Mozilla/5.0" },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(3500),
     });
     const rawCookie = cookieRes.headers.get("set-cookie") ?? "";
     const cookie = rawCookie.split(";")[0] ?? "";
@@ -185,7 +193,7 @@ export async function getYahooAuth(forceRefresh = false) {
           "User-Agent": "Mozilla/5.0",
           ...(cookie ? { Cookie: cookie } : {}),
         },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(3500),
       }
     );
 
@@ -267,7 +275,7 @@ async function fetchLiveWallStreetConsensus(
           ...(cookie ? { Cookie: cookie } : {}),
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(4500),
       });
     };
 
@@ -808,6 +816,27 @@ export function computeDcfModel(drivers: DcfDrivers) {
 export async function buildQuantAnalysis(
   yahooSymbol: string
 ): Promise<QuantAnalysis | null> {
+  const cacheKey = yahooSymbol.trim().toUpperCase();
+  const cached = quantCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.value;
+  }
+
+  const pending = quantInFlight.get(cacheKey);
+  if (pending) {
+    return pending;
+  }
+
+  const job = computeQuantAnalysisUncached(cacheKey).finally(() => {
+    quantInFlight.delete(cacheKey);
+  });
+  quantInFlight.set(cacheKey, job);
+  return job;
+}
+
+async function computeQuantAnalysisUncached(
+  yahooSymbol: string
+): Promise<QuantAnalysis | null> {
   try {
     const isCrypto = yahooSymbol.endsWith("-USD");
     const isCommodity = yahooSymbol.endsWith("=F");
@@ -824,7 +853,7 @@ export async function buildQuantAnalysis(
           "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(5500),
       }),
       isEquity ? fetchLiveWallStreetConsensus(yahooSymbol) : Promise.resolve(null),
     ]);
@@ -1404,7 +1433,7 @@ export async function buildQuantAnalysis(
           ? `Caution flags active (${alignedCount}/5 signals negative): recent volatility (${annualizedVolPct.toFixed(1)}%) and downside pull (-${maxDrawdownPct.toFixed(1)}% max drop) weigh on upside.`
           : `Mixed signals around the current price: some upside potential, but trend and risk indicators are split—wait for a clearer breakout.`;
 
-    return {
+    const quantResult: QuantAnalysis = {
       symbol: yahooSymbol,
       displayName:
         typeof meta?.shortName === "string" && meta.shortName.trim()
@@ -1453,6 +1482,17 @@ export async function buildQuantAnalysis(
       giantsConsensus,
       generatedAt: Date.now(),
     };
+
+    if (quantCache.size >= QUANT_CACHE_MAX_ENTRIES) {
+      const oldestKey = quantCache.keys().next().value;
+      if (oldestKey) quantCache.delete(oldestKey);
+    }
+    quantCache.set(yahooSymbol, {
+      value: quantResult,
+      expiresAt: Date.now() + QUANT_CACHE_TTL_MS,
+    });
+
+    return quantResult;
   } catch {
     return null;
   }
