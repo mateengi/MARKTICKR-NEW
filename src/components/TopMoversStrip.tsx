@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 
 export type TopMoverItem = {
   symbol: string;
@@ -17,25 +18,14 @@ type TopMoversStripProps = {
   onSelectChartSymbol: (chartSymbol: string) => void;
 };
 
-type PanelConfig = {
-  id: "high" | "loss";
-  badgeText: string;
-  list: TopMoverItem[];
-  cardClass: string;
-  glowGradient: string;
-  headerBorder: string;
-  badgeClass: string;
-  rankClass: string;
-  selectedClass: string;
-  hoverClass: string;
-};
-
 export default function TopMoversStrip({
   marketLabel,
   items,
   selectedChartSymbol,
   onSelectChartSymbol,
 }: TopMoversStripProps) {
+  const [activeTab, setActiveTab] = useState<"high" | "loss">("high");
+
   const { topHigh, topLoss } = useMemo(() => {
     const valid = items.filter((item) => Number.isFinite(item.percentChange));
     if (valid.length === 0) {
@@ -46,7 +36,7 @@ export default function TopMoversStrip({
     const highList = desc.slice(0, 5);
     const highSet = new Set(highList.map((i) => i.symbol));
 
-    // Avoid repeating the same symbol in both cards when >= 10 items are loaded
+    // Avoid repeating the same symbol in both tabs when >= 10 items are loaded
     const ascPool =
       valid.length >= 10
         ? valid.filter((item) => !highSet.has(item.symbol))
@@ -62,118 +52,152 @@ export default function TopMoversStrip({
     return null;
   }
 
-  const panels: PanelConfig[] = [
-    {
-      id: "high",
-      badgeText: "▲ Top 5 High",
-      list: topHigh,
-      cardClass:
-        "border-emerald-500/30 shadow-[0_0_28px_rgba(16,185,129,0.09)]",
-      glowGradient:
-        "radial-gradient(ellipse 70% 60% at 10% 0%, rgba(16, 185, 129, 0.14), transparent 65%)",
-      headerBorder: "border-emerald-500/15",
-      badgeClass:
-        "border-emerald-400/40 bg-emerald-500/15 text-emerald-300",
-      rankClass: "bg-emerald-500/15 text-emerald-300",
-      selectedClass: "border-emerald-400/60 bg-emerald-500/15",
-      hoverClass: "hover:border-emerald-500/40 hover:bg-emerald-500/5",
-    },
-    {
-      id: "loss",
-      badgeText: "▼ Top 5 Loss",
-      list: topLoss,
-      cardClass:
-        "border-rose-500/30 shadow-[0_0_28px_rgba(244,63,94,0.09)]",
-      glowGradient:
-        "radial-gradient(ellipse 70% 60% at 90% 0%, rgba(244, 63, 94, 0.14), transparent 65%)",
-      headerBorder: "border-rose-500/15",
-      badgeClass: "border-rose-400/40 bg-rose-500/15 text-rose-300",
-      rankClass: "bg-rose-500/15 text-rose-300",
-      selectedClass: "border-rose-400/60 bg-rose-500/15",
-      hoverClass: "hover:border-rose-500/40 hover:bg-rose-500/5",
-    },
-  ];
+  const isHigh = activeTab === "high";
+  const activeList = isHigh ? topHigh : topLoss;
+  const tabIdSlug = marketLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   return (
-    <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {panels.map((panel) => (
+    <div className="mt-5">
+      <div
+        className={`relative overflow-hidden rounded-2xl border bg-[var(--mtk-panel)] p-4 transition-colors duration-300 ${
+          isHigh
+            ? "border-emerald-500/30 shadow-[0_0_28px_rgba(16,185,129,0.1)]"
+            : "border-rose-500/30 shadow-[0_0_28px_rgba(244,63,94,0.1)]"
+        }`}
+      >
         <div
-          key={panel.id}
-          className={`relative overflow-hidden rounded-2xl border bg-[var(--mtk-panel)] p-4 ${panel.cardClass}`}
-        >
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage: isHigh
+              ? "radial-gradient(ellipse 65% 60% at 15% 0%, rgba(16, 185, 129, 0.14), transparent 65%)"
+              : "radial-gradient(ellipse 65% 60% at 85% 0%, rgba(244, 63, 94, 0.14), transparent 65%)",
+          }}
+        />
+
+        <div className="relative z-10">
+          {/* Header with One-Card Toggle */}
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: panel.glowGradient }}
-          />
-          <div className="relative z-10">
-            <div
-              className={`mb-3 flex items-center justify-between gap-2 border-b pb-2.5 ${panel.headerBorder}`}
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className={`inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] font-bold uppercase tracking-wider ${panel.badgeClass}`}
-                >
-                  {panel.badgeText}
-                </span>
-                <span className="text-xs font-medium text-slate-400">
-                  {marketLabel}
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-500">Click to chart</span>
+            className={`mb-3 flex flex-wrap items-center justify-between gap-3 border-b pb-2.5 ${
+              isHigh ? "border-emerald-500/15" : "border-rose-500/15"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                Top 5 Movers
+              </span>
+              <span className="rounded-full border border-slate-700/80 bg-[var(--mtk-inset)] px-2 py-0.5 text-[11px] font-medium text-slate-400">
+                {marketLabel}
+              </span>
+              <span className="hidden text-[11px] text-slate-500 sm:inline">
+                Click row to view chart
+              </span>
             </div>
 
-            <div className="space-y-1.5">
-              {panel.list.map((item, idx) => {
-                const isSelected = selectedChartSymbol === item.chartSymbol;
-                const isPositive = item.percentChange >= 0;
+            <div className="flex items-center rounded-xl border border-slate-800 bg-[var(--mtk-inset)] p-1">
+              {(
+                [
+                  { id: "high", label: "▲ Top 5 High" },
+                  { id: "loss", label: "▼ Top 5 Loss" },
+                ] as const
+              ).map((tab) => {
+                const selected = activeTab === tab.id;
                 return (
                   <button
-                    key={`${panel.id}-${item.symbol}`}
+                    key={tab.id}
                     type="button"
-                    onClick={() => onSelectChartSymbol(item.chartSymbol)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition ${
-                      isSelected
-                        ? panel.selectedClass
-                        : `border-slate-800/80 bg-[var(--mtk-inset)]/80 ${panel.hoverClass}`
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative rounded-lg px-3 py-1 text-xs font-bold uppercase tracking-wide transition ${
+                      selected
+                        ? tab.id === "high"
+                          ? "text-emerald-200"
+                          : "text-rose-200"
+                        : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold ${panel.rankClass}`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="shrink-0 text-sm font-bold text-white">
-                        {item.symbol}
-                      </span>
-                      <span className="truncate text-xs text-slate-400">
-                        {item.name}
-                      </span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="font-mono text-xs font-semibold text-slate-200">
-                        {item.priceText}
-                      </span>
-                      <span
-                        className={`min-w-[66px] rounded-lg px-2 py-0.5 text-right font-mono text-xs font-bold ${
-                          isPositive
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-rose-500/15 text-rose-300"
+                    {selected && (
+                      <motion.span
+                        layoutId={`moversPill-${tabIdSlug}`}
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 34,
+                        }}
+                        className={`absolute inset-0 rounded-lg border ${
+                          tab.id === "high"
+                            ? "border-emerald-400/55 bg-emerald-500/20 shadow-[0_0_12px_rgba(16,185,129,0.22)]"
+                            : "border-rose-400/55 bg-rose-500/20 shadow-[0_0_12px_rgba(244,63,94,0.22)]"
                         }`}
-                      >
-                        {isPositive ? "+" : ""}
-                        {item.percentChange.toFixed(2)}%
-                      </span>
-                    </div>
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {/* Selected Movers List */}
+          <div className="space-y-1.5">
+            {activeList.map((item, idx) => {
+              const isSelected = selectedChartSymbol === item.chartSymbol;
+              const isPositive = item.percentChange >= 0;
+              return (
+                <button
+                  key={`${activeTab}-${item.symbol}`}
+                  type="button"
+                  onClick={() => onSelectChartSymbol(item.chartSymbol)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition ${
+                    isSelected
+                      ? isHigh
+                        ? "border-emerald-400/60 bg-emerald-500/15"
+                        : "border-rose-400/60 bg-rose-500/15"
+                      : `border-slate-800/80 bg-[var(--mtk-inset)]/80 ${
+                          isHigh
+                            ? "hover:border-emerald-500/40 hover:bg-emerald-500/5"
+                            : "hover:border-rose-500/40 hover:bg-rose-500/5"
+                        }`
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold ${
+                        isHigh
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-white">
+                      {item.symbol}
+                    </span>
+                    <span className="truncate text-xs text-slate-400">
+                      {item.name}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="font-mono text-xs font-semibold text-slate-200">
+                      {item.priceText}
+                    </span>
+                    <span
+                      className={`min-w-[66px] rounded-lg px-2 py-0.5 text-right font-mono text-xs font-bold ${
+                        isPositive
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {isPositive ? "+" : ""}
+                      {item.percentChange.toFixed(2)}%
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ))}
+      </div>
     </div>
   );
 }
