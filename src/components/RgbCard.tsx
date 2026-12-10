@@ -1,8 +1,7 @@
 
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { useState, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 
 export type RgbCardVariant =
   | "rgb"
@@ -117,10 +116,6 @@ export default function RgbCard({
   variant = "rgb",
   interactiveSpotlight = true,
 }: RgbCardProps) {
-  const reduceMotion = useReducedMotion();
-  const [hovered, setHovered] = useState(false);
-  const [pointer, setPointer] = useState({ x: 50, y: 50 });
-  const shouldHover = hoverable && !reduceMotion;
   const { gradient, glow, spotlight, duration } = VARIANT_STYLES[variant];
 
   function handleMouseMove(event: React.MouseEvent<HTMLDivElement>) {
@@ -129,73 +124,48 @@ export default function RgbCard({
     if (!rect.width || !rect.height) return;
     const x = ((event.clientX - rect.left) / rect.width) * 100;
     const y = ((event.clientY - rect.top) / rect.height) * 100;
-    setPointer({ x, y });
+    event.currentTarget.style.setProperty("--mx", `${x.toFixed(1)}%`);
+    event.currentTarget.style.setProperty("--my", `${y.toFixed(1)}%`);
   }
 
   return (
-    <motion.div
-      whileHover={shouldHover ? { y: -4, scale: 1.01 } : undefined}
-      transition={{ duration: 0.25, ease: "easeOut" }}
-      onMouseEnter={() => interactiveSpotlight && setHovered(true)}
-      onMouseLeave={() => interactiveSpotlight && setHovered(false)}
+    <div
       onMouseMove={handleMouseMove}
-      className={`relative isolate overflow-hidden rounded-xl p-[2px] ${glow} ${outerClassName}`}
+      style={
+        {
+          "--mx": "50%",
+          "--my": "50%",
+        } as CSSProperties
+      }
+      className={`group/rgb relative isolate overflow-hidden rounded-xl p-[2px] transition-transform duration-200 ease-out ${
+        hoverable ? "hover:-translate-y-1 hover:scale-[1.01]" : ""
+      } ${glow} ${outerClassName}`}
     >
-      <motion.div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: gradient,
-          backgroundSize: "300% 100%",
-        }}
-        animate={
-          reduceMotion
-            ? undefined
-            : {
-                backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
-              }
+      <div
+        aria-hidden="true"
+        className="mtk-rgb-animated pointer-events-none absolute inset-0"
+        style={
+          {
+            backgroundImage: gradient,
+            "--mtk-rgb-dur": `${duration}s`,
+          } as CSSProperties
         }
-        transition={{
-          duration,
-          repeat: Infinity,
-          ease: "linear",
-        }}
-      />
-
-      <motion.div
-        className="pointer-events-none absolute inset-0 blur-sm opacity-45"
-        style={{
-          background: gradient,
-          backgroundSize: "300% 100%",
-        }}
-        animate={
-          reduceMotion
-            ? undefined
-            : {
-                backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"],
-              }
-        }
-        transition={{
-          duration,
-          repeat: Infinity,
-          ease: "linear",
-        }}
       />
 
       <div
         className={`relative z-10 h-full overflow-hidden rounded-[10px] ${className}`}
       >
-        {interactiveSpotlight && !reduceMotion && (
+        {interactiveSpotlight && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover/rgb:opacity-100"
             style={{
-              opacity: hovered ? 1 : 0,
-              background: `radial-gradient(240px circle at ${pointer.x}% ${pointer.y}%, ${spotlight}, transparent 70%)`,
+              background: `radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), ${spotlight}, transparent 70%)`,
             }}
           />
         )}
         <div className="relative z-10 h-full">{children}</div>
       </div>
-    </motion.div>
+    </div>
   );
 }

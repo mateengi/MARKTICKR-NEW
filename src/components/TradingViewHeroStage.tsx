@@ -5,7 +5,7 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbCard from "@/components/RgbCard";
 import StockChart from "@/components/StockChart";
 import { motion, useReducedMotion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 
 export type HeroUsStock = {
   symbol: string;
@@ -64,20 +64,20 @@ const MONEY_TOKENS: Array<{
   { kind: "coin", label: "€", tone: "emerald" },
 ];
 
-const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 72 }, (_, i) => {
+const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 36 }, (_, i) => {
   const token = MONEY_TOKENS[i % MONEY_TOKENS.length];
   return {
     id: i,
     kind: token.kind,
     label: token.label,
     tone: token.tone,
-    leftPct: ((i * 23 + 5) % 96) + 1,
-    duration: 6.2 + (i % 7) * 1.15,
-    delay: -((i * 0.92) % 13),
-    sway: (i % 2 === 0 ? 1 : -1) * (18 + (i % 5) * 6),
-    tilt: ((i * 19) % 44) - 22,
-    scale: 0.78 + (i % 5) * 0.13,
-    opacity: 0.34 + (i % 4) * 0.08,
+    leftPct: ((i * 29 + 4) % 95) + 1,
+    duration: 7.2 + (i % 6) * 1.3,
+    delay: -((i * 1.35) % 13),
+    sway: (i % 2 === 0 ? 1 : -1) * (16 + (i % 4) * 6),
+    tilt: ((i * 19) % 40) - 20,
+    scale: 0.85 + (i % 4) * 0.11,
+    opacity: 0.36 + (i % 3) * 0.1,
   };
 });
 
@@ -217,20 +217,9 @@ export function AmbientMoneyBackdrop({ moneyRain }: { moneyRain: boolean }) {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      <motion.div
-        animate={
-          reduceMotion
-            ? undefined
-            : {
-                scale: [1, 1.08, 1],
-                opacity: [0.3, 0.46, 0.3],
-              }
-        }
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute -top-44 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(41,98,255,0.24),rgba(6,182,212,0.1)_45%,transparent_72%)] blur-3xl"
-      />
+      <div className="absolute -top-40 left-1/2 h-[480px] w-[920px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(41,98,255,0.22),rgba(6,182,212,0.09)_45%,transparent_72%)]" />
       <div
-        className="absolute inset-0 opacity-[0.11]"
+        className="absolute inset-0 opacity-[0.1]"
         style={{
           backgroundImage:
             "linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)",
@@ -245,46 +234,30 @@ export function AmbientMoneyBackdrop({ moneyRain }: { moneyRain: boolean }) {
           {MONEY_RAIN_DROPS.map((drop) => {
             const toneClass =
               drop.tone === "emerald"
-                ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)]"
+                ? "border-emerald-400/55 bg-emerald-500/15 text-emerald-200"
                 : drop.tone === "amber"
-                  ? "border-amber-400/60 bg-amber-500/20 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.32)]"
-                  : "border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.32)]";
+                  ? "border-amber-400/55 bg-amber-500/15 text-amber-200"
+                  : "border-cyan-400/55 bg-cyan-500/15 text-cyan-200";
 
             return (
-              <motion.div
+              <div
                 key={drop.id}
-                initial={{
-                  y: "-14vh",
-                  x: 0,
-                  rotate: drop.tilt,
-                  opacity: 0,
-                }}
-                animate={{
-                  y: "114vh",
-                  x: [0, drop.sway, -drop.sway * 0.7, 0],
-                  rotate: [
-                    drop.tilt,
-                    drop.tilt + 24,
-                    drop.tilt - 18,
-                    drop.tilt + 12,
-                  ],
-                  opacity: [0, drop.opacity, drop.opacity, 0],
-                }}
-                transition={{
-                  duration: drop.duration,
-                  delay: drop.delay,
-                  repeat: Infinity,
-                  ease: "linear",
-                }}
-                style={{
-                  left: `${drop.leftPct}%`,
-                  scale: drop.scale,
-                }}
-                className="absolute top-0 select-none will-change-transform"
+                style={
+                  {
+                    left: `${drop.leftPct}%`,
+                    animationDelay: `${drop.delay}s`,
+                    "--mtk-dur": `${drop.duration}s`,
+                    "--mtk-sway": `${drop.sway}px`,
+                    "--mtk-tilt": `${drop.tilt}deg`,
+                    "--mtk-op": drop.opacity,
+                  } as CSSProperties
+                }
+                className="mtk-money-node absolute top-0 select-none"
               >
                 {drop.kind === "bill" ? (
                   <div
-                    className={`flex h-7 w-14 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight backdrop-blur-[1px] ${toneClass}`}
+                    style={{ transform: `scale(${drop.scale})` }}
+                    className={`flex h-7 w-14 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight ${toneClass}`}
                   >
                     <span className="rounded border border-current/40 px-1 py-0.5 leading-none">
                       {drop.label}
@@ -292,12 +265,13 @@ export function AmbientMoneyBackdrop({ moneyRain }: { moneyRain: boolean }) {
                   </div>
                 ) : (
                   <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-black backdrop-blur-[1px] ${toneClass}`}
+                    style={{ transform: `scale(${drop.scale})` }}
+                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-black ${toneClass}`}
                   >
                     {drop.label}
                   </div>
                 )}
-              </motion.div>
+              </div>
             );
           })}
         </div>
@@ -313,18 +287,13 @@ export function HeaderTickerTape({
   items: TickerItem[];
   onSelectSymbol: (item: TickerItem) => void;
 }) {
-  const reduceMotion = useReducedMotion();
   const doubled = useMemo(() => [...items, ...items], [items]);
 
   if (items.length === 0) return null;
 
   return (
-    <div className="relative overflow-hidden border-t border-slate-800/70 bg-black/40 py-1.5">
-      <motion.div
-        animate={reduceMotion ? undefined : { x: ["0%", "-50%"] }}
-        transition={{ duration: 36, repeat: Infinity, ease: "linear" }}
-        className="flex w-max items-center gap-4 px-4"
-      >
+    <div className="group/tape relative overflow-hidden border-t border-slate-800/70 bg-black/40 py-1.5">
+      <div className="mtk-marquee-track flex w-max items-center gap-4 px-4 group-hover/tape:[animation-play-state:paused]">
         {doubled.map((row, idx) => (
           <button
             key={`${row.id}-${idx}`}
@@ -347,7 +316,7 @@ export function HeaderTickerTape({
             </span>
           </button>
         ))}
-      </motion.div>
+      </div>
     </div>
   );
 }

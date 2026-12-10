@@ -26,10 +26,10 @@ export default function Reveal({
           : { opacity: 0, y: 20 }
       }
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
+      viewport={{ once: true, amount: 0.05 }}
       transition={{
-        duration: reduceMotion ? 0 : 0.55,
-        delay: reduceMotion ? 0 : delay,
+        duration: reduceMotion ? 0 : 0.3,
+        delay: reduceMotion ? 0 : Math.min(delay, 0.15),
         ease: "easeOut",
       }}
     >

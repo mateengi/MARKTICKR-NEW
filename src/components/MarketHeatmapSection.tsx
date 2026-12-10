@@ -2,7 +2,14 @@
 
 import type { IndiaStock } from "@/app/api/india/route";
 import RgbCard, { type RgbCardVariant } from "@/components/RgbCard";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "framer-motion";
 import { useMemo, useRef, useState } from "react";
 
 export type UsHeatmapStock = {
@@ -321,8 +328,15 @@ function HeatmapBoard({
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<HeatmapTileInput | null>(null);
   const [focusedSector, setFocusedSector] = useState<string | null>(null);
-  const [pointerPct, setPointerPct] = useState<{ x: number; y: number } | null>(
-    null
+  const rawX = useMotionValue(50);
+  const rawY = useMotionValue(50);
+  const hudXSpring = useSpring(rawX, { stiffness: 460, damping: 34, mass: 0.45 });
+  const hudYSpring = useSpring(rawY, { stiffness: 460, damping: 34, mass: 0.45 });
+  const hudLeft = useTransform(hudXSpring, (v) =>
+    `${v > 64 ? Math.max(2, v - 28) : Math.min(72, v + 2.5)}%`
+  );
+  const hudTop = useTransform(hudYSpring, (v) =>
+    `${v > 66 ? Math.max(4, v - 28) : Math.min(72, v + 3)}%`
   );
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -434,7 +448,8 @@ function HeatmapBoard({
       0,
       Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
     );
-    setPointerPct({ x: xPct, y: yPct });
+    rawX.set(xPct);
+    rawY.set(yPct);
   }
 
   const morphTransition = reduceMotion
@@ -647,7 +662,6 @@ function HeatmapBoard({
             onMouseMove={handleCanvasMouseMove}
             onMouseLeave={() => {
               setHovered(null);
-              setPointerPct(null);
             }}
             className={`relative ${heightClass} w-full overflow-hidden rounded-xl border border-slate-800/90 bg-[#03060c] shadow-[inset_0_0_40px_rgba(0,0,0,0.65)]`}
           >
@@ -754,8 +768,6 @@ function HeatmapBoard({
                           height: `${cH}%`,
                           opacity: isDimmedBySearch ? 0.24 : 1,
                         }}
-                        whileHover={reduceMotion ? undefined : { scale: 1.02 }}
-                        whileTap={reduceMotion ? undefined : { scale: 0.98 }}
                         transition={morphTransition}
                         onMouseEnter={() => setHovered(t)}
                         onFocus={() => setHovered(t)}
@@ -763,7 +775,7 @@ function HeatmapBoard({
                         aria-label={`${t.symbol} (${t.name}): ${t.priceDisplay} (${
                           t.percentChange >= 0 ? "+" : ""
                         }${t.percentChange.toFixed(2)}%)`}
-                        className={`group absolute p-[1.5px] focus:z-30 focus:outline-none ${
+                        className={`group absolute p-[1.5px] transition-transform duration-150 hover:scale-[1.015] active:scale-[0.985] focus:z-30 focus:outline-none ${
                           isHoveredTile || isHighlightedBySearch ? "z-20" : "z-10"
                         }`}
                       >
@@ -818,37 +830,20 @@ function HeatmapBoard({
               );
             })}
 
-            {/* Floating Glass HUD Tooltip (smooth spring-tracked, no native browser tooltip overlap) */}
+            {/* Floating Glass HUD Tooltip (zero-rerender MotionValue spring tracking) */}
             <AnimatePresence>
-              {hovered && pointerPct && (
+              {hovered && (
                 <motion.div
                   key="hud-tooltip"
                   initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
-                  animate={{
-                    opacity: 1,
-                    scale: 1,
-                    left: `${
-                      pointerPct.x > 64
-                        ? Math.max(2, pointerPct.x - 28)
-                        : Math.min(72, pointerPct.x + 2.5)
-                    }%`,
-                    top: `${
-                      pointerPct.y > 66
-                        ? Math.max(4, pointerPct.y - 28)
-                        : Math.min(72, pointerPct.y + 3)
-                    }%`,
-                  }}
+                  animate={{ opacity: 1, scale: 1 }}
                   exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
                   transition={
                     reduceMotion
                       ? { duration: 0 }
-                      : {
-                          opacity: { duration: 0.14 },
-                          scale: { duration: 0.14 },
-                          left: { type: "spring", stiffness: 460, damping: 34, mass: 0.5 },
-                          top: { type: "spring", stiffness: 460, damping: 34, mass: 0.5 },
-                        }
+                      : { opacity: { duration: 0.14 }, scale: { duration: 0.14 } }
                   }
+                  style={{ left: hudLeft, top: hudTop }}
                   className="pointer-events-none absolute z-40 hidden w-60 rounded-xl border border-cyan-400/45 bg-slate-950/92 p-3 text-left shadow-[0_14px_36px_rgba(0,0,0,0.75)] backdrop-blur-md sm:block"
                 >
                   <div className="flex items-start justify-between gap-2">

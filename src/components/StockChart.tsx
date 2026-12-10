@@ -320,6 +320,8 @@ export default function StockChart({
   hideTradingView = false,
   theme = "oled",
 }: StockChartProps) {
+  const chartRootRef = useRef<HTMLDivElement>(null);
+  const isNearViewportRef = useRef(true);
   const lwContainerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -362,6 +364,22 @@ export default function StockChart({
   const chartTimeZone = symbol.toUpperCase().startsWith("NSE:")
     ? "Asia/Kolkata"
     : "UTC";
+
+  useEffect(() => {
+    const node = chartRootRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          isNearViewportRef.current = entry.isIntersecting;
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     function handleOutside(event: MouseEvent) {
@@ -455,7 +473,10 @@ export default function StockChart({
     };
 
     async function pollPerformance() {
-      if (typeof document !== "undefined" && document.hidden) {
+      if (
+        (typeof document !== "undefined" && document.hidden) ||
+        !isNearViewportRef.current
+      ) {
         return;
       }
       activeController?.abort();
@@ -954,7 +975,10 @@ export default function StockChart({
   )}&interval=D&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=1&details=1&hotlist=0&calendar=0`;
 
   return (
-    <div className="w-full rounded-xl border border-slate-800 bg-[var(--mtk-inset)]">
+    <div
+      ref={chartRootRef}
+      className="w-full rounded-xl border border-slate-800 bg-[var(--mtk-inset)]"
+    >
       <div
         ref={toolbarRef}
         className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-slate-800/90 bg-[var(--mtk-control)] px-4 py-2.5"
@@ -1414,6 +1438,7 @@ export default function StockChart({
             key={symbol}
             src={tradingViewSrc}
             title={`${symbol} interactive chart`}
+            loading="lazy"
             className="h-[500px] w-full border-0"
             allowFullScreen
             referrerPolicy="no-referrer-when-downgrade"
