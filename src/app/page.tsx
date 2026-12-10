@@ -1152,9 +1152,9 @@ export default function Home() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[var(--mtk-bg)] text-white transition-colors duration-300">
+    <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
       <AmbientMoneyBackdrop moneyRain={moneyRain} />
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
+      <header className="sticky top-0 z-50 border-b border-slate-800 bg-[var(--mtk-bg)] px-6 py-2.5 transition-colors duration-300">
         <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
@@ -1341,26 +1341,27 @@ export default function Home() {
           </nav>
         </div>
       </header>
-      <div className="relative z-10 border-b border-slate-800/70">
-        <HeaderTickerTape
-          items={liveTickerItems}
-          onSelectSymbol={(item) => {
-            if (item.market === "INDIA") {
-              setSelectedIndiaSymbol(item.chartSymbol);
-              document
-                .getElementById("india-nse-chart")
-                ?.scrollIntoView({ behavior: "smooth" });
-            } else {
-              setSelectedSymbol(item.chartSymbol);
-              document
-                .getElementById("charts")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }
-          }}
-        />
-      </div>
+      <div className="relative z-10 overflow-x-clip">
+        <div className="border-b border-slate-800/70">
+          <HeaderTickerTape
+            items={liveTickerItems}
+            onSelectSymbol={(item) => {
+              if (item.market === "INDIA") {
+                setSelectedIndiaSymbol(item.chartSymbol);
+                document
+                  .getElementById("india-nse-chart")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              } else {
+                setSelectedSymbol(item.chartSymbol);
+                document
+                  .getElementById("charts")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }
+            }}
+          />
+        </div>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-6 py-8">
+        <div className="mx-auto max-w-7xl px-6 py-8">
         <TradingViewHeroStage
           displayCurrency={displayCurrency}
           onChangeCurrency={setDisplayCurrency}
@@ -3233,6 +3234,7 @@ export default function Home() {
         <footer className="mt-12 border-t border-slate-800 pt-6 text-sm text-slate-500">
           MARKTICKR — Financial Intelligence Platform
         </footer>
+        </div>
       </div>
 
       {/* Temporary FAAAAH meme popup on Watchlist add */}
