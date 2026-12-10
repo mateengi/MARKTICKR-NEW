@@ -45,6 +45,25 @@ function isValidHttpUrl(url: unknown): url is string {
   }
 }
 
+const EXCLUDED_NEWS_REGEX =
+  /\b(israel|israeli|israelis|tel\s*aviv|jerusalem\s*post|times\s*of\s*israel|haaretz|calcalist|ynet|globes\.co\.il|i24news)\b/i;
+
+function isAllowedNewsArticle(article: NewsArticle): boolean {
+  try {
+    const host = new URL(article.url).hostname.toLowerCase();
+    if (host === "il" || host.endsWith(".il")) return false;
+  } catch {
+    return false;
+  }
+  if (EXCLUDED_NEWS_REGEX.test(article.title)) return false;
+  if (article.description && EXCLUDED_NEWS_REGEX.test(article.description)) {
+    return false;
+  }
+  if (EXCLUDED_NEWS_REGEX.test(article.source?.name || "")) return false;
+  if (EXCLUDED_NEWS_REGEX.test(article.url)) return false;
+  return true;
+}
+
 function decodeHtmlEntities(input: string): string {
   return input
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -437,12 +456,12 @@ async function fetchNewsWithFallback(batch = 0): Promise<CachedNews> {
 
   for (let i = 0; i < maxLen; i++) {
     const g = globalArticles[i];
-    if (g && !seenUrls.has(g.url)) {
+    if (g && !seenUrls.has(g.url) && isAllowedNewsArticle(g)) {
       seenUrls.add(g.url);
       merged.push(g);
     }
     const ind = indiaArticles[i];
-    if (ind && !seenUrls.has(ind.url)) {
+    if (ind && !seenUrls.has(ind.url) && isAllowedNewsArticle(ind)) {
       seenUrls.add(ind.url);
       merged.push(ind);
     }
