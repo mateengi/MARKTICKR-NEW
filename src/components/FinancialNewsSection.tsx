@@ -312,7 +312,10 @@ export default memo(function FinancialNewsSection({
 
           <button
             type="button"
-            onClick={onRefresh}
+            onClick={() => {
+              setVisibleCount(INITIAL_NEWS_COUNT);
+              onRefresh();
+            }}
             disabled={loading}
             className="rounded-lg border border-cyan-500/45 bg-[var(--mtk-inset)] px-4 py-2 text-sm font-semibold text-cyan-300 transition hover:border-cyan-400 hover:bg-[var(--mtk-active)] disabled:opacity-50"
           >

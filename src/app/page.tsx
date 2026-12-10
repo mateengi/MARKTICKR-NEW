@@ -459,6 +459,9 @@ export default function Home() {
   const faaaahAudioRef = useRef<HTMLAudioElement | null>(null);
   const faaaahTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const faaaahSeqRef = useRef(0);
+  const newsRefreshBatchRef = useRef(0);
+  const seenNewsUrlsRef = useRef<Set<string>>(new Set());
+  const currentNewsRef = useRef<NewsArticle[]>([]);
 
   const cryptoNames: Record<string, string> = {
     BTC: "Bitcoin",
@@ -757,16 +760,49 @@ export default function Home() {
     setNewsError("");
 
     try {
-      const response = await fetch(
-        forceRefresh ? "/api/news?refresh=1" : "/api/news"
-      );
+      let url = "/api/news";
+      if (forceRefresh) {
+        newsRefreshBatchRef.current += 1;
+        for (const item of currentNewsRef.current.slice(0, 6)) {
+          seenNewsUrlsRef.current.add(item.url);
+        }
+        url = `/api/news?refresh=1&batch=${newsRefreshBatchRef.current}&t=${Date.now()}`;
+      }
+
+      const response = await fetch(url, forceRefresh ? { cache: "no-store" } : undefined);
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.error || "News unavailable");
       }
 
-      setNews(data.articles || []);
+      const incoming: NewsArticle[] = Array.isArray(data.articles)
+        ? data.articles
+        : [];
+
+      let ordered = incoming;
+      if (forceRefresh && incoming.length > 0) {
+        const unseen = incoming.filter(
+          (item) => !seenNewsUrlsRef.current.has(item.url)
+        );
+        if (unseen.length >= 4) {
+          const seen = incoming.filter((item) =>
+            seenNewsUrlsRef.current.has(item.url)
+          );
+          ordered = [...unseen, ...seen];
+        } else {
+          const prevTopUrls = new Set(
+            currentNewsRef.current.slice(0, 4).map((item) => item.url)
+          );
+          seenNewsUrlsRef.current = new Set(prevTopUrls);
+          const fresh = incoming.filter((item) => !prevTopUrls.has(item.url));
+          const rest = incoming.filter((item) => prevTopUrls.has(item.url));
+          ordered = [...fresh, ...rest];
+        }
+      }
+
+      currentNewsRef.current = ordered;
+      setNews(ordered);
     } catch (err) {
       setNewsError(
         err instanceof Error ? err.message : "Unable to load news"

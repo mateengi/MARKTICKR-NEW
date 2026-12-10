@@ -5,7 +5,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CACHE_DURATION = 5 * 60 * 1000;
-const REFRESH_COOLDOWN = 15 * 1000;
 
 type NewsArticle = {
   title: string;
@@ -135,9 +134,10 @@ async function fetchFinnhubNews(apiKey: string): Promise<CachedNews> {
   };
 }
 
-async function fetchNewsApi(apiKey: string): Promise<CachedNews> {
+async function fetchNewsApi(apiKey: string, page = 1): Promise<CachedNews> {
+  const safePage = Math.max(1, Math.min(3, page));
   const response = await fetch(
-    "https://newsapi.org/v2/everything?q=stock%20market%20OR%20finance%20OR%20cryptocurrency&language=en&sortBy=publishedAt&pageSize=30",
+    `https://newsapi.org/v2/everything?q=stock%20market%20OR%20finance%20OR%20cryptocurrency&language=en&sortBy=publishedAt&pageSize=30&page=${safePage}`,
     {
       headers: {
         "X-Api-Key": apiKey,
@@ -271,6 +271,10 @@ async function fetchIndiaRssNews(): Promise<NewsArticle[]> {
       url: "https://news.google.com/rss/search?q=NIFTY+50+OR+Sensex+OR+NSE+OR+SEBI+OR+RBI+OR+Indian+IPO&hl=en-IN&gl=IN&ceid=IN:en",
       source: "India Markets",
     },
+    {
+      url: "https://news.google.com/rss/search?q=India+stocks+OR+BSE+OR+quarterly+earnings+OR+Reliance+OR+TCS+OR+HDFC&hl=en-IN&gl=IN&ceid=IN:en",
+      source: "India Equities",
+    },
   ];
 
   const feedResults = await Promise.allSettled(
@@ -310,7 +314,7 @@ async function fetchIndiaRssNews(): Promise<NewsArticle[]> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
 
-  return combined.slice(0, 22);
+  return combined.slice(0, 32);
 }
 
 async function fetchRssNews(): Promise<CachedNews> {
@@ -322,6 +326,10 @@ async function fetchRssNews(): Promise<CachedNews> {
     {
       url: "https://news.google.com/rss/search?q=stock+market+OR+finance+OR+crypto&hl=en-US&gl=US&ceid=US:en",
       source: "Financial News",
+    },
+    {
+      url: "https://news.google.com/rss/search?q=Wall+Street+OR+Federal+Reserve+OR+NASDAQ+earnings&hl=en-US&gl=US&ceid=US:en",
+      source: "Wall Street",
     },
   ];
 
@@ -362,7 +370,7 @@ async function fetchRssNews(): Promise<CachedNews> {
       new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
 
-  const articles = combined.slice(0, 22);
+  const articles = combined.slice(0, 32);
 
   if (articles.length === 0) {
     throw new Error("Unable to fetch financial news from RSS feeds");
@@ -375,7 +383,14 @@ async function fetchRssNews(): Promise<CachedNews> {
   };
 }
 
-async function fetchGlobalNewsWithFallback(): Promise<CachedNews> {
+function rotateArray<T>(arr: T[], shift: number): T[] {
+  if (arr.length <= 1 || shift <= 0) return arr;
+  const offset = shift % arr.length;
+  if (offset === 0) return arr;
+  return [...arr.slice(offset), ...arr.slice(0, offset)];
+}
+
+async function fetchGlobalNewsWithFallback(newsApiPage = 1): Promise<CachedNews> {
   const finnhubKey = process.env.FINNHUB_API_KEY;
   if (finnhubKey) {
     try {
@@ -388,7 +403,7 @@ async function fetchGlobalNewsWithFallback(): Promise<CachedNews> {
   const newsApiKey = process.env.NEWS_API_KEY;
   if (newsApiKey) {
     try {
-      return await fetchNewsApi(newsApiKey);
+      return await fetchNewsApi(newsApiKey, newsApiPage);
     } catch (error) {
       console.warn("NewsAPI failed, falling back to RSS:", error);
     }
@@ -397,19 +412,23 @@ async function fetchGlobalNewsWithFallback(): Promise<CachedNews> {
   return await fetchRssNews();
 }
 
-async function fetchNewsWithFallback(): Promise<CachedNews> {
+async function fetchNewsWithFallback(batch = 0): Promise<CachedNews> {
+  const newsApiPage = batch > 0 ? ((batch - 1) % 3) + 1 : 1;
   const [globalRes, indiaRes] = await Promise.allSettled([
-    fetchGlobalNewsWithFallback(),
+    fetchGlobalNewsWithFallback(newsApiPage),
     fetchIndiaRssNews(),
   ]);
 
-  const globalArticles =
+  const rawGlobal =
     globalRes.status === "fulfilled" ? globalRes.value.articles : [];
-  const indiaArticles = indiaRes.status === "fulfilled" ? indiaRes.value : [];
+  const rawIndia = indiaRes.status === "fulfilled" ? indiaRes.value : [];
 
-  if (globalArticles.length === 0 && indiaArticles.length === 0) {
+  if (rawGlobal.length === 0 && rawIndia.length === 0) {
     throw new Error("Unable to fetch global or Indian financial news");
   }
+
+  const globalArticles = batch > 0 ? rotateArray(rawGlobal, batch * 3) : rawGlobal;
+  const indiaArticles = batch > 0 ? rotateArray(rawIndia, batch * 3) : rawIndia;
 
   // Interleave recent global & India stories so both regions appear immediately
   const seenUrls = new Set<string>();
@@ -436,7 +455,7 @@ async function fetchNewsWithFallback(): Promise<CachedNews> {
 
   return {
     totalResults: merged.length,
-    articles: merged.slice(0, 40),
+    articles: merged.slice(0, 60),
     provider,
   };
 }
@@ -445,14 +464,12 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "1";
+    const batchParam = Number(searchParams.get("batch") || "0");
+    const batch = Number.isFinite(batchParam) && batchParam > 0 ? Math.floor(batchParam) : 0;
     const now = Date.now();
     const cacheAge = now - lastUpdated;
 
-    if (
-      cachedNews &&
-      ((!forceRefresh && cacheAge < CACHE_DURATION) ||
-        (forceRefresh && cacheAge < REFRESH_COOLDOWN))
-    ) {
+    if (!forceRefresh && cachedNews && cacheAge < CACHE_DURATION) {
       return NextResponse.json(
         {
           success: true,
@@ -462,15 +479,15 @@ export async function GET(request: Request) {
           articles: cachedNews.articles,
         },
         {
-          headers: forceRefresh
-            ? { "Cache-Control": "no-store" }
-            : { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+          headers: {
+            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+          },
         }
       );
     }
 
-    if (!pendingRequest) {
-      pendingRequest = fetchNewsWithFallback();
+    if (forceRefresh || !pendingRequest) {
+      pendingRequest = fetchNewsWithFallback(batch);
     }
 
     try {
