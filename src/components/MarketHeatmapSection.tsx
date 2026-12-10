@@ -760,7 +760,7 @@ function HeatmapBoard({
                         onMouseEnter={() => setHovered(t)}
                         onFocus={() => setHovered(t)}
                         onClick={() => onSelectTile(t)}
-                        title={`${t.symbol} (${t.name}): ${t.priceDisplay} (${
+                        aria-label={`${t.symbol} (${t.name}): ${t.priceDisplay} (${
                           t.percentChange >= 0 ? "+" : ""
                         }${t.percentChange.toFixed(2)}%)`}
                         className={`group absolute p-[1.5px] focus:z-30 focus:outline-none ${
@@ -818,40 +818,50 @@ function HeatmapBoard({
               );
             })}
 
-            {/* Floating Glass HUD Tooltip (cursor-aware) */}
+            {/* Floating Glass HUD Tooltip (smooth spring-tracked, no native browser tooltip overlap) */}
             <AnimatePresence>
               {hovered && pointerPct && (
                 <motion.div
-                  key={`tip-${hovered.id}`}
-                  initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.12 }}
-                  style={{
+                  key="hud-tooltip"
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
+                  animate={{
+                    opacity: 1,
+                    scale: 1,
                     left: `${
                       pointerPct.x > 64
                         ? Math.max(2, pointerPct.x - 28)
                         : Math.min(72, pointerPct.x + 2.5)
                     }%`,
                     top: `${
-                      pointerPct.y > 68
-                        ? Math.max(4, pointerPct.y - 26)
-                        : Math.min(74, pointerPct.y + 3)
+                      pointerPct.y > 66
+                        ? Math.max(4, pointerPct.y - 28)
+                        : Math.min(72, pointerPct.y + 3)
                     }%`,
                   }}
-                  className="pointer-events-none absolute z-40 hidden w-56 rounded-xl border border-cyan-400/35 bg-slate-950/90 p-2.5 text-left shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md sm:block"
+                  exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : {
+                          opacity: { duration: 0.14 },
+                          scale: { duration: 0.14 },
+                          left: { type: "spring", stiffness: 460, damping: 34, mass: 0.5 },
+                          top: { type: "spring", stiffness: 460, damping: 34, mass: 0.5 },
+                        }
+                  }
+                  className="pointer-events-none absolute z-40 hidden w-60 rounded-xl border border-cyan-400/45 bg-slate-950/92 p-3 text-left shadow-[0_14px_36px_rgba(0,0,0,0.75)] backdrop-blur-md sm:block"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-xs font-extrabold text-white">
                         {hovered.symbol}
                       </p>
-                      <p className="truncate text-[10px] text-slate-400">
+                      <p className="truncate text-[10px] text-slate-300">
                         {hovered.name}
                       </p>
                     </div>
                     <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                         hovered.percentChange >= 0
                           ? "bg-emerald-500/20 text-emerald-300"
                           : "bg-rose-500/20 text-rose-300"
@@ -868,6 +878,12 @@ function HeatmapBoard({
                     <span className="text-[10px] text-slate-400">
                       {hovered.marketCapLabel || hovered.sector}
                     </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[9px] text-slate-400">
+                    <span className="truncate text-cyan-300/90">
+                      {hovered.sector}
+                    </span>
+                    <span className="shrink-0 text-slate-400">Click to chart →</span>
                   </div>
                 </motion.div>
               )}
