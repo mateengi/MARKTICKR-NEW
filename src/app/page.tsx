@@ -1152,10 +1152,10 @@ export default function Home() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[var(--mtk-bg)] text-white transition-colors duration-300">
+    <main className="relative min-h-screen overflow-x-clip bg-[var(--mtk-bg)] text-white transition-colors duration-300">
       <AmbientMoneyBackdrop moneyRain={moneyRain} />
-      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] backdrop-blur-md transition-colors duration-300">
-        <div className="mx-auto max-w-7xl space-y-1.5 px-6 py-2.5">
+      <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
+        <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
               href="#"
@@ -1340,6 +1340,8 @@ export default function Home() {
             </a>
           </nav>
         </div>
+      </header>
+      <div className="relative z-10 border-b border-slate-800/70">
         <HeaderTickerTape
           items={liveTickerItems}
           onSelectSymbol={(item) => {
@@ -1356,7 +1358,7 @@ export default function Home() {
             }
           }}
         />
-      </header>
+      </div>
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 py-8">
         <TradingViewHeroStage
