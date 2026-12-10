@@ -435,6 +435,12 @@ export default function TradingViewHeroStage({
             Heatmaps
           </a>
           <a
+            href="#economy"
+            className="rounded-full border border-amber-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400"
+          >
+            Economy &amp; GDP
+          </a>
+          <a
             href="#energy"
             className="rounded-full border border-sky-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-sky-300 transition hover:-translate-y-0.5 hover:border-sky-400"
           >

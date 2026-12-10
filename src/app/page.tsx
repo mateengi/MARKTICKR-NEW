@@ -15,6 +15,7 @@ import AnalystQuantSuite from "@/components/AnalystQuantSuite";
 import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
 import MarketHeatmapSection from "@/components/MarketHeatmapSection";
+import EconomyMapSection from "@/components/EconomyMapSection";
 import FinancialNewsSection, {
   type NewsArticleItem,
 } from "@/components/FinancialNewsSection";
@@ -1291,6 +1292,12 @@ export default function Home() {
               Heatmaps
             </a>
             <a
+              href="#economy"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
+            >
+              Economy
+            </a>
+            <a
               href="#crypto"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-purple-300"
             >
@@ -2171,6 +2178,12 @@ export default function Home() {
               .getElementById("india-nse-chart")
               ?.scrollIntoView({ behavior: "smooth" });
           }}
+        />
+
+        <EconomyMapSection
+          displayCurrency={displayCurrency}
+          displayRate={displayRate}
+          displaySymbol={displaySymbol}
         />
 
         {/* ENERGY: CRUDE OIL & NATURAL GAS */}
