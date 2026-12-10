@@ -1293,7 +1293,7 @@ export default function Home() {
             </a>
             <a
               href="#economy"
-              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-amber-300"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-sky-300"
             >
               Economy
             </a>

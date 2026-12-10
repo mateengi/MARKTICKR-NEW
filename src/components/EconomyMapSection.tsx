@@ -27,12 +27,12 @@ type LegendBucket = {
 };
 
 const INFLATION_LEGEND: LegendBucket[] = [
-  { label: "< 0%", color: "#fef3c7" },
-  { label: "0%", color: "#fde68a" },
-  { label: "3%", color: "#fdb64d" },
-  { label: "7%", color: "#ff9500" },
-  { label: "12%", color: "#ff6600" },
-  { label: "25%+", color: "#e64a00" },
+  { label: "< 0%", color: "#38bdf8" },
+  { label: "0%", color: "#0d9488" },
+  { label: "3%", color: "#f59e0b" },
+  { label: "7%", color: "#f97316" },
+  { label: "12%", color: "#ef4444" },
+  { label: "25%+", color: "#be123c" },
 ];
 
 const GDP_LEGEND: LegendBucket[] = [
@@ -254,7 +254,7 @@ export default function EconomyMapSection({
         : GROWTH_LEGEND;
 
   const cardVariant =
-    mode === "inflation" ? "gold" : mode === "gdp" ? "forex" : "gemini";
+    mode === "inflation" ? "gemini" : mode === "gdp" ? "forex" : "platinum";
 
   const handleMapPointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!mapContainerRef.current) return;
@@ -271,14 +271,14 @@ export default function EconomyMapSection({
         variant={cardVariant}
         hoverable={false}
         interactiveSpotlight={false}
-        className="p-5 sm:p-6"
+        className="bg-[var(--mtk-panel)] p-5 sm:p-6"
       >
         {/* Header Bar */}
         <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-400">
               <span>Economy &rsaquo;</span>
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
+              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-300">
                 World Bank Live Macro
               </span>
             </div>
@@ -326,7 +326,7 @@ export default function EconomyMapSection({
                         }}
                         className={`absolute inset-0 rounded-lg border ${
                           tab.id === "inflation"
-                            ? "border-amber-500/50 bg-amber-500/20"
+                            ? "border-sky-400/50 bg-sky-500/20"
                             : tab.id === "gdp"
                               ? "border-cyan-500/50 bg-cyan-500/20"
                               : "border-emerald-500/50 bg-emerald-500/20"
@@ -344,7 +344,7 @@ export default function EconomyMapSection({
               type="button"
               onClick={() => void loadEconomy(true)}
               disabled={loading}
-              className="rounded-xl border border-slate-700/80 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-50"
+              className="rounded-xl border border-slate-700/80 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-400/50 hover:text-sky-300 disabled:opacity-50"
             >
               {loading ? "Syncing..." : "Refresh Macro"}
             </button>
@@ -385,7 +385,7 @@ export default function EconomyMapSection({
                 ? `(${data.worldSummary.worldInflationYear})`
                 : ""}
             </p>
-            <p className="mt-0.5 text-lg font-extrabold text-amber-400">
+            <p className="mt-0.5 text-lg font-extrabold text-orange-400">
               {formatPct(data?.worldSummary?.worldInflationPct ?? null)}
             </p>
             <p className="text-[10px] text-slate-500">Median global headline CPI</p>
@@ -416,7 +416,7 @@ export default function EconomyMapSection({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search India, USA, Japan..."
-              className="mt-1 w-full rounded-lg border border-slate-700/70 bg-[var(--mtk-control)] px-2.5 py-1 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-amber-400/70"
+              className="mt-1 w-full rounded-lg border border-slate-700/70 bg-[var(--mtk-control)] px-2.5 py-1 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-sky-400/70"
             />
             {searchMatches.length > 0 && (
               <div className="absolute left-2 right-2 top-[calc(100%+4px)] z-30 rounded-xl border border-slate-700 bg-[#050914] p-1 shadow-2xl">
@@ -431,7 +431,7 @@ export default function EconomyMapSection({
                     className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 transition hover:bg-slate-800"
                   >
                     <span className="truncate">{match.name}</span>
-                    <span className="ml-2 font-mono text-[10px] text-amber-400">
+                    <span className="ml-2 font-mono text-[10px] text-sky-400">
                       {match.iso3}
                     </span>
                   </button>
@@ -456,7 +456,7 @@ export default function EconomyMapSection({
                 onClick={() => setPinnedIso3(iso)}
                 className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                   isSelected
-                    ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
+                    ? "border-sky-400/70 bg-sky-500/20 text-sky-200"
                     : "border-slate-800 bg-[var(--mtk-control)] text-slate-400 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
@@ -532,14 +532,14 @@ export default function EconomyMapSection({
                   <span className="truncate text-xs font-bold text-white">
                     {hoveredMetric?.name ?? hoveredPath.name}
                   </span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
                     {hoveredIso3}
                   </span>
                 </div>
                 <div className="mt-2 space-y-1 text-[11px]">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Inflation (CPI)</span>
-                    <span className="font-bold text-amber-300">
+                    <span className="font-bold text-orange-400">
                       {formatPct(hoveredMetric?.inflationPct ?? null)}
                     </span>
                   </div>
@@ -602,7 +602,7 @@ export default function EconomyMapSection({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   {hoveredIso3 ? "Live Hover" : "Selected Country"}
                 </span>
-                <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300">
                   {activeIso3}
                 </span>
               </div>
@@ -616,7 +616,7 @@ export default function EconomyMapSection({
                     <span>CPI Inflation</span>
                     <span>{activeMetric?.inflationYear ?? ""}</span>
                   </div>
-                  <p className="mt-0.5 text-base font-extrabold text-amber-400">
+                  <p className="mt-0.5 text-base font-extrabold text-orange-400">
                     {formatPct(activeMetric?.inflationPct ?? null)}
                   </p>
                 </div>
@@ -675,7 +675,7 @@ export default function EconomyMapSection({
                     onClick={() => setPinnedIso3(path.iso3)}
                     className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
                       activeIso3 === path.iso3
-                        ? "border-amber-500/50 bg-amber-500/10 text-white"
+                        ? "border-sky-500/50 bg-sky-500/10 text-white"
                         : "border-slate-800/70 bg-[var(--mtk-control)] text-slate-300 hover:border-slate-700"
                     }`}
                   >
@@ -690,7 +690,7 @@ export default function EconomyMapSection({
                     <span
                       className={`ml-2 shrink-0 font-mono text-[11px] font-bold ${
                         mode === "inflation"
-                          ? "text-amber-400"
+                          ? "text-orange-400"
                           : mode === "gdp"
                             ? "text-cyan-300"
                             : "text-emerald-400"
