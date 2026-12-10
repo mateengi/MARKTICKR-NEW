@@ -270,9 +270,55 @@ export default function EconomyMapSection({
       <RgbCard
         variant={cardVariant}
         hoverable={false}
-        interactiveSpotlight={false}
-        className="bg-[var(--mtk-panel)] p-5 sm:p-6"
+        interactiveSpotlight={true}
+        className="relative overflow-hidden bg-[var(--mtk-panel)] p-5 sm:p-6"
       >
+        {/* Ambient Glowy Cyber-Aurora Backdrop */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div
+            className={`absolute -left-24 -top-28 h-80 w-80 rounded-full blur-[110px] transition-colors duration-500 ${
+              mode === "inflation"
+                ? "bg-sky-500/25"
+                : mode === "gdp"
+                  ? "bg-emerald-500/25"
+                  : "bg-cyan-500/25"
+            }`}
+          />
+          <div
+            className={`absolute right-[-5%] top-1/4 h-96 w-96 rounded-full blur-[125px] transition-colors duration-500 ${
+              mode === "inflation"
+                ? "bg-indigo-600/22"
+                : mode === "gdp"
+                  ? "bg-cyan-500/20"
+                  : "bg-violet-500/22"
+            }`}
+          />
+          <div
+            className={`absolute -bottom-28 left-1/3 h-80 w-[32rem] rounded-full blur-[120px] transition-colors duration-500 ${
+              mode === "inflation"
+                ? "bg-cyan-500/18"
+                : mode === "gdp"
+                  ? "bg-teal-400/18"
+                  : "bg-emerald-500/18"
+            }`}
+          />
+          <div
+            className="absolute inset-0 opacity-75"
+            style={{
+              backgroundImage:
+                mode === "inflation"
+                  ? "radial-gradient(circle at 20% 18%, rgba(56,189,248,0.14), transparent 46%), radial-gradient(circle at 82% 72%, rgba(139,92,246,0.13), transparent 52%)"
+                  : mode === "gdp"
+                    ? "radial-gradient(circle at 20% 18%, rgba(16,185,129,0.15), transparent 46%), radial-gradient(circle at 82% 72%, rgba(6,182,212,0.14), transparent 52%)"
+                    : "radial-gradient(circle at 20% 18%, rgba(34,211,238,0.15), transparent 46%), radial-gradient(circle at 82% 72%, rgba(168,85,247,0.13), transparent 52%)",
+            }}
+          />
+        </div>
+
+        <div className="relative z-10">
         {/* Header Bar */}
         <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -353,7 +399,7 @@ export default function EconomyMapSection({
 
         {/* Global KPI Summary + Country Search */}
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
-          <div className="rounded-xl border border-slate-800/90 bg-[var(--mtk-inset)] px-3.5 py-2.5">
+          <div className="rounded-xl border border-cyan-500/20 bg-[var(--mtk-inset)]/75 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(34,211,238,0.08)] backdrop-blur-md">
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               World Nominal GDP{" "}
               {data?.worldSummary?.worldGdpYear
@@ -378,7 +424,7 @@ export default function EconomyMapSection({
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-800/90 bg-[var(--mtk-inset)] px-3.5 py-2.5">
+          <div className="rounded-xl border border-sky-500/20 bg-[var(--mtk-inset)]/75 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(56,189,248,0.08)] backdrop-blur-md">
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               World CPI Inflation{" "}
               {data?.worldSummary?.worldInflationYear
@@ -391,7 +437,7 @@ export default function EconomyMapSection({
             <p className="text-[10px] text-slate-500">Median global headline CPI</p>
           </div>
 
-          <div className="rounded-xl border border-slate-800/90 bg-[var(--mtk-inset)] px-3.5 py-2.5">
+          <div className="rounded-xl border border-emerald-500/20 bg-[var(--mtk-inset)]/75 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(16,185,129,0.08)] backdrop-blur-md">
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Global GDP Growth
             </p>
@@ -403,7 +449,7 @@ export default function EconomyMapSection({
             </p>
           </div>
 
-          <div className="relative rounded-xl border border-slate-800/90 bg-[var(--mtk-inset)] px-3.5 py-2.5">
+          <div className="relative rounded-xl border border-indigo-500/20 bg-[var(--mtk-inset)]/75 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(99,102,241,0.08)] backdrop-blur-md">
             <label
               htmlFor="economy-country-search"
               className="block text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -486,11 +532,24 @@ export default function EconomyMapSection({
             ref={mapContainerRef}
             onMouseMove={handleMapPointerMove}
             onMouseLeave={() => setHoveredIso3(null)}
-            className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-[var(--mtk-inset)] p-3 xl:col-span-9"
+            className="relative overflow-hidden rounded-2xl border border-sky-500/20 bg-[var(--mtk-inset)]/75 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_32px_rgba(14,165,233,0.1)] backdrop-blur-md xl:col-span-9"
           >
+            {/* Subtle Radial Map Glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  mode === "inflation"
+                    ? "radial-gradient(ellipse at 50% 45%, rgba(56,189,248,0.14), rgba(99,102,241,0.06) 48%, transparent 76%)"
+                    : mode === "gdp"
+                      ? "radial-gradient(ellipse at 50% 45%, rgba(16,185,129,0.15), rgba(6,182,212,0.06) 48%, transparent 76%)"
+                      : "radial-gradient(ellipse at 50% 45%, rgba(34,211,238,0.14), rgba(168,85,247,0.06) 48%, transparent 76%)",
+              }}
+            />
             <svg
               viewBox="0 0 960 480"
-              className="h-auto w-full select-none"
+              className="relative z-10 h-auto w-full select-none"
               role="img"
               aria-label="Global Inflation and GDP Choropleth Map"
             >
@@ -597,7 +656,7 @@ export default function EconomyMapSection({
           {/* Right Country Inspector & Leaderboard */}
           <div className="flex flex-col gap-3 xl:col-span-3">
             {/* Active Country Card */}
-            <div className="rounded-2xl border border-slate-800/90 bg-[var(--mtk-inset)] p-4">
+            <div className="rounded-2xl border border-sky-500/20 bg-[var(--mtk-inset)]/75 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(56,189,248,0.08)] backdrop-blur-md">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   {hoveredIso3 ? "Live Hover" : "Selected Country"}
@@ -659,7 +718,7 @@ export default function EconomyMapSection({
             </div>
 
             {/* Top 5 Leaderboard for Active Mode */}
-            <div className="flex-1 rounded-2xl border border-slate-800/90 bg-[var(--mtk-inset)] p-4">
+            <div className="flex-1 rounded-2xl border border-indigo-500/20 bg-[var(--mtk-inset)]/75 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_0_24px_rgba(99,102,241,0.08)] backdrop-blur-md">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 {mode === "inflation"
                   ? "Highest Inflation (Mapped)"
@@ -711,6 +770,7 @@ export default function EconomyMapSection({
               </div>
             </div>
           </div>
+        </div>
         </div>
       </RgbCard>
     </section>
