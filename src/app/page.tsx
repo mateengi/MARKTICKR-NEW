@@ -16,6 +16,9 @@ import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
 import MarketHeatmapSection from "@/components/MarketHeatmapSection";
 import EconomyMapSection from "@/components/EconomyMapSection";
+import TopMoversStrip, {
+  type TopMoverItem,
+} from "@/components/TopMoversStrip";
 import FinancialNewsSection, {
   type NewsArticleItem,
 } from "@/components/FinancialNewsSection";
@@ -1545,6 +1548,33 @@ export default function Home() {
                 </button>
               </div>
             )}
+
+            {!marketLoading && !marketError && workingStocks.length > 0 && (
+              <TopMoversStrip
+                marketLabel="US Equities"
+                items={workingStocks.map((stock): TopMoverItem => {
+                  const converted = convertUsd(Number(stock.price));
+                  const dec = getConvertedDecimals(converted, 2);
+                  return {
+                    symbol: stock.symbol,
+                    name: stock.name || stock.symbol,
+                    priceText: `${displayPrefix}${converted.toFixed(dec)}`,
+                    percentChange: Number(stock.percent_change),
+                    chartSymbol: getStockChartSymbol(
+                      stock.symbol,
+                      stock.exchange
+                    ),
+                  };
+                })}
+                selectedChartSymbol={selectedSymbol}
+                onSelectChartSymbol={(sym) => {
+                  setSelectedSymbol(sym);
+                  document
+                    .getElementById("charts")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                }}
+              />
+            )}
           </section>
         </Reveal>
 
@@ -1769,6 +1799,33 @@ export default function Home() {
                 {showAllCrypto ? "Show Less ↑" : "View More Crypto ↓"}
               </button>
             </div>
+          )}
+
+          {!cryptoLoading && !cryptoError && workingCrypto.length > 0 && (
+            <TopMoversStrip
+              marketLabel="Crypto 24h"
+              items={workingCrypto.map((coin): TopMoverItem => {
+                const converted = convertUsd(Number(coin.price));
+                const dec = getConvertedDecimals(
+                  converted,
+                  getCryptoDecimals(Number(coin.price))
+                );
+                return {
+                  symbol: coin.symbol,
+                  name: cryptoNames[coin.symbol] || coin.symbol,
+                  priceText: `${displayPrefix}${converted.toFixed(dec)}`,
+                  percentChange: Number(coin.percent_change),
+                  chartSymbol: `BINANCE:${coin.symbol}USDT`,
+                };
+              })}
+              selectedChartSymbol={selectedCryptoSymbol}
+              onSelectChartSymbol={(sym) => {
+                setSelectedCryptoSymbol(sym);
+                document
+                  .getElementById("crypto-chart")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+            />
           )}
 
           <div id="crypto-chart" className="mt-8">

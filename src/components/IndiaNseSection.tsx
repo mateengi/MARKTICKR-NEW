@@ -6,6 +6,9 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbButton from "@/components/RgbButton";
 import RgbCard from "@/components/RgbCard";
 import StockChart from "@/components/StockChart";
+import TopMoversStrip, {
+  type TopMoverItem,
+} from "@/components/TopMoversStrip";
 import { useEffect, useMemo, useState } from "react";
 
 type IndiaNseSectionProps = {
@@ -967,6 +970,26 @@ export default function IndiaNseSection({
             </button>
           </div>
         )}
+
+      {stocks.length > 0 && (
+        <TopMoversStrip
+          marketLabel="NSE India"
+          items={stocks.map(
+            (s): TopMoverItem => ({
+              symbol: s.symbol,
+              name: s.name,
+              priceText: `₹${s.price.toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}`,
+              percentChange: Number(s.percentChange),
+              chartSymbol: s.chartSymbol,
+            })
+          )}
+          selectedChartSymbol={selectedChartSymbol}
+          onSelectChartSymbol={(chartSym) => handleSelectChart(chartSym)}
+        />
+      )}
 
       {/* Dedicated NSE Chart */}
       <div id="india-nse-chart" className="mt-8">
