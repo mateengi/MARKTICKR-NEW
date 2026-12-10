@@ -79,14 +79,75 @@ const US_SECTOR_FALLBACK: Record<string, string> = {
   JPM: "Finance",
   WMT: "Retail Trade",
   COIN: "Finance",
+  LLY: "Healthcare",
+  V: "Finance",
+  MA: "Finance",
+  UNH: "Healthcare",
+  XOM: "Energy",
+  COST: "Retail Trade",
+  HD: "Retail Trade",
+  PG: "Consumer Staples",
+  JNJ: "Healthcare",
+  ORCL: "Technology Services",
+  BAC: "Finance",
+  KO: "Consumer Staples",
+  PEP: "Consumer Staples",
+  CSCO: "Technology",
+  ADBE: "Technology Services",
+  CRM: "Technology Services",
+  INTC: "Semiconductors",
+  QCOM: "Semiconductors",
+  TXN: "Semiconductors",
+  MU: "Semiconductors",
+  AMAT: "Semiconductors",
+  INTU: "Technology Services",
+  PANW: "Technology Services",
+  CRWD: "Technology Services",
+  ABNB: "Consumer Cyclical",
+  UBER: "Technology Services",
+  DIS: "Communication",
+  NKE: "Consumer Cyclical",
+  BA: "Industrials",
+  CAT: "Industrials",
+  GS: "Finance",
+  MS: "Finance",
+  CVX: "Energy",
+  MCD: "Consumer Cyclical",
+  PYPL: "Finance",
 };
+
+const US_NYSE_EXCHANGE_SET = new Set([
+  "BRK.B",
+  "JPM",
+  "LLY",
+  "V",
+  "MA",
+  "UNH",
+  "XOM",
+  "HD",
+  "PG",
+  "JNJ",
+  "ORCL",
+  "BAC",
+  "KO",
+  "CRM",
+  "UBER",
+  "DIS",
+  "NKE",
+  "BA",
+  "CAT",
+  "GS",
+  "MS",
+  "CVX",
+  "MCD",
+]);
 
 function getUsChartSymbol(symbol: string, exchange?: string): string {
   if (symbol.includes(":")) return symbol;
   const upperEx = (exchange || "").toUpperCase();
   if (upperEx.includes("NYSE")) return `NYSE:${symbol}`;
   if (upperEx.includes("NASDAQ")) return `NASDAQ:${symbol}`;
-  if (symbol === "BRK.B" || symbol === "JPM") return `NYSE:${symbol}`;
+  if (US_NYSE_EXCHANGE_SET.has(symbol)) return `NYSE:${symbol}`;
   return `NASDAQ:${symbol}`;
 }
 

@@ -230,6 +230,27 @@ const DEFAULT_CHART_STOCKS = [
 const STOCK_EXCHANGE_FALLBACK: Record<string, string> = {
   "BRK.B": "NYSE",
   JPM: "NYSE",
+  LLY: "NYSE",
+  V: "NYSE",
+  MA: "NYSE",
+  UNH: "NYSE",
+  XOM: "NYSE",
+  HD: "NYSE",
+  PG: "NYSE",
+  JNJ: "NYSE",
+  ORCL: "NYSE",
+  BAC: "NYSE",
+  KO: "NYSE",
+  CRM: "NYSE",
+  UBER: "NYSE",
+  DIS: "NYSE",
+  NKE: "NYSE",
+  BA: "NYSE",
+  CAT: "NYSE",
+  GS: "NYSE",
+  MS: "NYSE",
+  CVX: "NYSE",
+  MCD: "NYSE",
 };
 
 function getStockChartSymbol(symbol: string, exchange?: string): string {
@@ -1544,7 +1565,9 @@ export default function Home() {
                   onClick={() => setShowAllStocks(!showAllStocks)}
                   className="rounded-lg border border-cyan-500 px-6 py-3 font-semibold text-cyan-400 transition hover:bg-cyan-400 hover:text-slate-950"
                 >
-                  {showAllStocks ? "Show Less ↑" : "View More Stocks ↓"}
+                  {showAllStocks
+                    ? "Show Less ↑"
+                    : `View All ${filteredStocks.length} US Stocks ↓`}
                 </button>
               </div>
             )}

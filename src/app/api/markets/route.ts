@@ -42,6 +42,41 @@ const SYMBOLS = [
   "JPM",
   "WMT",
   "COIN",
+  "LLY",
+  "V",
+  "MA",
+  "UNH",
+  "XOM",
+  "COST",
+  "HD",
+  "PG",
+  "JNJ",
+  "ORCL",
+  "BAC",
+  "KO",
+  "PEP",
+  "CSCO",
+  "ADBE",
+  "CRM",
+  "INTC",
+  "QCOM",
+  "TXN",
+  "MU",
+  "AMAT",
+  "INTU",
+  "PANW",
+  "CRWD",
+  "ABNB",
+  "UBER",
+  "DIS",
+  "NKE",
+  "BA",
+  "CAT",
+  "GS",
+  "MS",
+  "CVX",
+  "MCD",
+  "PYPL",
 ];
 
 const TV_TICKER_BY_SYMBOL: Record<string, string> = {
@@ -60,6 +95,41 @@ const TV_TICKER_BY_SYMBOL: Record<string, string> = {
   JPM: "NYSE:JPM",
   WMT: "NASDAQ:WMT",
   COIN: "NASDAQ:COIN",
+  LLY: "NYSE:LLY",
+  V: "NYSE:V",
+  MA: "NYSE:MA",
+  UNH: "NYSE:UNH",
+  XOM: "NYSE:XOM",
+  COST: "NASDAQ:COST",
+  HD: "NYSE:HD",
+  PG: "NYSE:PG",
+  JNJ: "NYSE:JNJ",
+  ORCL: "NYSE:ORCL",
+  BAC: "NYSE:BAC",
+  KO: "NYSE:KO",
+  PEP: "NASDAQ:PEP",
+  CSCO: "NASDAQ:CSCO",
+  ADBE: "NASDAQ:ADBE",
+  CRM: "NYSE:CRM",
+  INTC: "NASDAQ:INTC",
+  QCOM: "NASDAQ:QCOM",
+  TXN: "NASDAQ:TXN",
+  MU: "NASDAQ:MU",
+  AMAT: "NASDAQ:AMAT",
+  INTU: "NASDAQ:INTU",
+  PANW: "NASDAQ:PANW",
+  CRWD: "NASDAQ:CRWD",
+  ABNB: "NASDAQ:ABNB",
+  UBER: "NYSE:UBER",
+  DIS: "NYSE:DIS",
+  NKE: "NYSE:NKE",
+  BA: "NYSE:BA",
+  CAT: "NYSE:CAT",
+  GS: "NYSE:GS",
+  MS: "NYSE:MS",
+  CVX: "NYSE:CVX",
+  MCD: "NYSE:MCD",
+  PYPL: "NASDAQ:PYPL",
 };
 
 const symbolCache = new Map<string, CachedStockEntry>();
@@ -226,11 +296,12 @@ async function fetchMarkets(): Promise<Stock[]> {
       }
     }
 
-    // Fallback only for any symbols not returned by TradingView
+    // Fallback only for any symbols not returned by TradingView (skip TwelveData on large batches to avoid free-tier rate limits)
+    const fallbackApiKey = remaining.length <= 6 ? apiKey : undefined;
     for (let i = 0; i < remaining.length; i += CHUNK_SIZE) {
       const chunk = remaining.slice(i, i + CHUNK_SIZE);
       const chunkResults = await Promise.all(
-        chunk.map((symbol) => fetchQuoteWithFallback(symbol, apiKey))
+        chunk.map((symbol) => fetchQuoteWithFallback(symbol, fallbackApiKey))
       );
 
       for (const stock of chunkResults) {
