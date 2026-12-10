@@ -111,156 +111,55 @@ const PREVIEW_HEAT_TILES = [
   { sym: "TSLA", pct: "-2.1%", tone: "from-rose-500/90 to-rose-700/95", span: "" },
 ];
 
-type MoneyNoteStyle = "usd100" | "inr500" | "inr200" | "eur100" | "coinGold" | "coinSilver";
-
 type MoneyDrop = {
   id: number;
-  styleType: MoneyNoteStyle;
-  denom: string;
-  currencySym: string;
-  subLabel: string;
+  kind: "bill" | "coin";
+  label: string;
+  tone: "emerald" | "amber" | "cyan";
   leftPct: number;
   duration: number;
   delay: number;
   sway: number;
   tilt: number;
-  spinX: number;
-  spinY: number;
   scale: number;
   opacity: number;
 };
 
-const REAL_CASH_TYPES: Array<{
-  styleType: MoneyNoteStyle;
-  denom: string;
-  currencySym: string;
-  subLabel: string;
+const MONEY_TOKENS: Array<{
+  kind: "bill" | "coin";
+  label: string;
+  tone: "emerald" | "amber" | "cyan";
 }> = [
-  { styleType: "usd100", denom: "100", currencySym: "$", subLabel: "FEDERAL RESERVE" },
-  { styleType: "inr500", denom: "500", currencySym: "₹", subLabel: "RESERVE BANK" },
-  { styleType: "usd100", denom: "100", currencySym: "$", subLabel: "USA DOLLARS" },
-  { styleType: "coinGold", denom: "1", currencySym: "$", subLabel: "GOLD" },
-  { styleType: "inr200", denom: "200", currencySym: "₹", subLabel: "INDIA" },
-  { styleType: "eur100", denom: "100", currencySym: "€", subLabel: "EURO" },
-  { styleType: "inr500", denom: "500", currencySym: "₹", subLabel: "FIVE HUNDRED" },
-  { styleType: "coinSilver", denom: "₹", currencySym: "₹", subLabel: "COIN" },
+  { kind: "bill", label: "$100", tone: "emerald" },
+  { kind: "coin", label: "$", tone: "emerald" },
+  { kind: "bill", label: "₹500", tone: "amber" },
+  { kind: "coin", label: "₹", tone: "amber" },
+  { kind: "bill", label: "$500", tone: "emerald" },
+  { kind: "coin", label: "₿", tone: "cyan" },
+  { kind: "bill", label: "€100", tone: "emerald" },
+  { kind: "coin", label: "£", tone: "amber" },
+  { kind: "bill", label: "₹2000", tone: "amber" },
+  { kind: "coin", label: "¥", tone: "cyan" },
+  { kind: "bill", label: "£50", tone: "cyan" },
+  { kind: "coin", label: "€", tone: "emerald" },
 ];
 
-const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 64 }, (_, i) => {
-  const token = REAL_CASH_TYPES[i % REAL_CASH_TYPES.length];
+const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 72 }, (_, i) => {
+  const token = MONEY_TOKENS[i % MONEY_TOKENS.length];
   return {
     id: i,
-    styleType: token.styleType,
-    denom: token.denom,
-    currencySym: token.currencySym,
-    subLabel: token.subLabel,
-    leftPct: ((i * 23 + 4) % 95) + 1,
-    duration: 6.8 + (i % 7) * 1.15,
-    delay: -((i * 1.02) % 14),
-    sway: (i % 2 === 0 ? 1 : -1) * (24 + (i % 5) * 8),
-    tilt: ((i * 21) % 50) - 25,
-    spinX: (i % 2 === 0 ? 1 : -1) * (28 + (i % 3) * 14),
-    spinY: (i % 3 === 0 ? 1 : -1) * (34 + (i % 4) * 12),
-    scale: 0.78 + (i % 4) * 0.14,
-    opacity: 0.56 + (i % 4) * 0.1,
+    kind: token.kind,
+    label: token.label,
+    tone: token.tone,
+    leftPct: ((i * 23 + 5) % 96) + 1,
+    duration: 6.2 + (i % 7) * 1.15,
+    delay: -((i * 0.92) % 13),
+    sway: (i % 2 === 0 ? 1 : -1) * (18 + (i % 5) * 6),
+    tilt: ((i * 19) % 44) - 22,
+    scale: 0.78 + (i % 5) * 0.13,
+    opacity: 0.36 + (i % 4) * 0.09,
   };
 });
-
-function RealBanknote({ drop }: { drop: MoneyDrop }) {
-  if (drop.styleType === "coinGold" || drop.styleType === "coinSilver") {
-    const isGold = drop.styleType === "coinGold";
-    return (
-      <div
-        className={`relative flex h-8 w-8 items-center justify-center rounded-full border-2 shadow-[0_6px_14px_rgba(0,0,0,0.55)] ${
-          isGold
-            ? "border-amber-200/80 bg-[radial-gradient(circle_at_30%_30%,#fef08a,#f59e0b_60%,#92400e)] text-amber-950"
-            : "border-slate-100/80 bg-[radial-gradient(circle_at_30%_30%,#f8fafc,#94a3b8_62%,#334155)] text-slate-900"
-        }`}
-      >
-        <span className="pointer-events-none absolute inset-[2px] rounded-full border border-dashed border-current opacity-35" />
-        <span className="text-sm font-black drop-shadow-sm">
-          {drop.currencySym}
-        </span>
-      </div>
-    );
-  }
-
-  const palette =
-    drop.styleType === "usd100"
-      ? {
-          paper:
-            "bg-gradient-to-br from-[#d9ebd1] via-[#a7cba0] to-[#77a672] text-[#173b1f] border-[#265630]/80",
-          ribbon: "bg-sky-700/35",
-          seal: "border-[#1b4d27]/60 bg-[#92bd8a]/70",
-        }
-      : drop.styleType === "inr500"
-        ? {
-            paper:
-              "bg-gradient-to-br from-[#e2e4db] via-[#b8beb0] to-[#8f9887] text-[#283024] border-[#424b3d]/80",
-            ribbon: "bg-emerald-700/35",
-            seal: "border-[#3c4738]/60 bg-[#a9b1a0]/70",
-          }
-        : drop.styleType === "inr200"
-          ? {
-              paper:
-                "bg-gradient-to-br from-[#fbe3bd] via-[#ebb46e] to-[#cb873f] text-[#4d2608] border-[#783f10]/80",
-              ribbon: "bg-amber-900/30",
-              seal: "border-[#6b340a]/60 bg-[#dfa056]/70",
-            }
-          : {
-              paper:
-                "bg-gradient-to-br from-[#d3efe2] via-[#8fd1b5] to-[#52a787] text-[#104030] border-[#1b5e47]/80",
-              ribbon: "bg-teal-900/30",
-              seal: "border-[#14533e]/60 bg-[#72bea0]/70",
-            };
-
-  return (
-    <div
-      className={`relative h-[44px] w-[96px] overflow-hidden rounded-[4px] border shadow-[0_8px_18px_rgba(0,0,0,0.55)] ${palette.paper}`}
-    >
-      {/* Inner Engraved Currency Border */}
-      <div className="pointer-events-none absolute inset-[3px] rounded-[2px] border border-current/45" />
-      <div className="pointer-events-none absolute inset-[5px] rounded-[1px] border border-dotted border-current/30" />
-
-      {/* Metallic Security Thread Strip */}
-      <div
-        className={`pointer-events-none absolute bottom-0 left-[63%] top-0 w-[3px] ${palette.ribbon}`}
-      />
-
-      {/* Fine Center Watermark Crest */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div
-          className={`flex h-7 w-7 items-center justify-center rounded-full border ${palette.seal}`}
-        >
-          <span className="text-[11px] font-black leading-none">
-            {drop.currencySym}
-          </span>
-        </div>
-      </div>
-
-      {/* 4 Corner Denominations */}
-      <span className="absolute left-1.5 top-1 font-mono text-[8px] font-black leading-none">
-        {drop.currencySym}
-        {drop.denom}
-      </span>
-      <span className="absolute right-1.5 top-1 font-mono text-[8px] font-black leading-none">
-        {drop.denom}
-      </span>
-      <span className="absolute bottom-1 left-1.5 font-mono text-[7px] font-extrabold tracking-tight opacity-85 leading-none">
-        MK{String(drop.id + 41).padStart(2, "0")}A
-      </span>
-      <span className="absolute bottom-1 right-1.5 font-mono text-[8px] font-black leading-none">
-        {drop.currencySym}
-        {drop.denom}
-      </span>
-
-      {/* Top Micro Bank Title */}
-      <span className="absolute left-0 right-0 top-[4px] text-center font-mono text-[5px] font-bold tracking-[0.14em] opacity-75">
-        {drop.subLabel}
-      </span>
-    </div>
-  );
-}
 
 export default function TradingViewPreviewHome() {
   const reduceMotion = useReducedMotion();
@@ -428,49 +327,67 @@ export default function TradingViewPreviewHome() {
           }}
         />
 
-        {/* Animated Realistic Falling Cash Background */}
+        {/* Animated Falling Money Background (Bills & Currency Coins) */}
         {moneyRain && !reduceMotion && (
           <div className="absolute inset-0 overflow-hidden">
-            {MONEY_RAIN_DROPS.map((drop) => (
-              <motion.div
-                key={drop.id}
-                initial={{
-                  y: "-16vh",
-                  x: 0,
-                  rotate: drop.tilt,
-                  rotateX: 0,
-                  rotateY: 0,
-                  opacity: 0,
-                }}
-                animate={{
-                  y: "114vh",
-                  x: [0, drop.sway, -drop.sway * 0.85, drop.sway * 0.4, 0],
-                  rotate: [
-                    drop.tilt,
-                    drop.tilt + 28,
-                    drop.tilt - 22,
-                    drop.tilt + 16,
-                  ],
-                  rotateX: [0, drop.spinX, -drop.spinX * 0.7, 0],
-                  rotateY: [0, drop.spinY, -drop.spinY, 0],
-                  opacity: [0, drop.opacity, drop.opacity, 0],
-                }}
-                transition={{
-                  duration: drop.duration,
-                  delay: drop.delay,
-                  repeat: Infinity,
-                  ease: "linear",
-                }}
-                style={{
-                  left: `${drop.leftPct}%`,
-                  scale: drop.scale,
-                  transformPerspective: 700,
-                }}
-                className="absolute top-0 select-none will-change-transform"
-              >
-                <RealBanknote drop={drop} />
-              </motion.div>
-            ))}
+            {MONEY_RAIN_DROPS.map((drop) => {
+              const toneClass =
+                drop.tone === "emerald"
+                  ? "border-emerald-400/65 bg-emerald-500/20 text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.36)]"
+                  : drop.tone === "amber"
+                    ? "border-amber-400/65 bg-amber-500/20 text-amber-200 shadow-[0_0_18px_rgba(245,158,11,0.36)]"
+                    : "border-cyan-400/65 bg-cyan-500/20 text-cyan-200 shadow-[0_0_18px_rgba(34,211,238,0.36)]";
+
+              return (
+                <motion.div
+                  key={drop.id}
+                  initial={{
+                    y: "-14vh",
+                    x: 0,
+                    rotate: drop.tilt,
+                    opacity: 0,
+                  }}
+                  animate={{
+                    y: "114vh",
+                    x: [0, drop.sway, -drop.sway * 0.7, 0],
+                    rotate: [
+                      drop.tilt,
+                      drop.tilt + 24,
+                      drop.tilt - 18,
+                      drop.tilt + 12,
+                    ],
+                    opacity: [0, drop.opacity, drop.opacity, 0],
+                  }}
+                  transition={{
+                    duration: drop.duration,
+                    delay: drop.delay,
+                    repeat: Infinity,
+                    ease: "linear",
+                  }}
+                  style={{
+                    left: `${drop.leftPct}%`,
+                    scale: drop.scale,
+                  }}
+                  className="absolute top-0 select-none will-change-transform"
+                >
+                  {drop.kind === "bill" ? (
+                    <div
+                      className={`flex h-7 w-14 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight backdrop-blur-[1px] ${toneClass}`}
+                    >
+                      <span className="rounded border border-current/40 px-1 py-0.5 leading-none">
+                        {drop.label}
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-black backdrop-blur-[1px] ${toneClass}`}
+                    >
+                      {drop.label}
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
           </div>
         )}
       </div>
