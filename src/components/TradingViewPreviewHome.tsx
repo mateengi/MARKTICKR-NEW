@@ -134,26 +134,30 @@ const MONEY_TOKENS: Array<{
   { kind: "coin", label: "$", tone: "emerald" },
   { kind: "bill", label: "₹500", tone: "amber" },
   { kind: "coin", label: "₹", tone: "amber" },
+  { kind: "bill", label: "$500", tone: "emerald" },
   { kind: "coin", label: "₿", tone: "cyan" },
   { kind: "bill", label: "€100", tone: "emerald" },
   { kind: "coin", label: "£", tone: "amber" },
+  { kind: "bill", label: "₹2000", tone: "amber" },
   { kind: "coin", label: "¥", tone: "cyan" },
+  { kind: "bill", label: "£50", tone: "cyan" },
+  { kind: "coin", label: "€", tone: "emerald" },
 ];
 
-const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 28 }, (_, i) => {
+const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 72 }, (_, i) => {
   const token = MONEY_TOKENS[i % MONEY_TOKENS.length];
   return {
     id: i,
     kind: token.kind,
     label: token.label,
     tone: token.tone,
-    leftPct: ((i * 29 + 7) % 94) + 2,
-    duration: 9.5 + (i % 6) * 2.1,
-    delay: -((i * 1.45) % 14),
-    sway: (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 7),
-    tilt: ((i * 17) % 36) - 18,
-    scale: 0.82 + (i % 4) * 0.14,
-    opacity: 0.24 + (i % 3) * 0.08,
+    leftPct: ((i * 23 + 5) % 96) + 1,
+    duration: 6.2 + (i % 7) * 1.15,
+    delay: -((i * 0.92) % 13),
+    sway: (i % 2 === 0 ? 1 : -1) * (18 + (i % 5) * 6),
+    tilt: ((i * 19) % 44) - 22,
+    scale: 0.78 + (i % 5) * 0.13,
+    opacity: 0.36 + (i % 4) * 0.09,
   };
 });
 
@@ -329,10 +333,10 @@ export default function TradingViewPreviewHome() {
             {MONEY_RAIN_DROPS.map((drop) => {
               const toneClass =
                 drop.tone === "emerald"
-                  ? "border-emerald-400/45 bg-emerald-500/15 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.28)]"
+                  ? "border-emerald-400/65 bg-emerald-500/20 text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.36)]"
                   : drop.tone === "amber"
-                    ? "border-amber-400/45 bg-amber-500/15 text-amber-300 shadow-[0_0_14px_rgba(245,158,11,0.28)]"
-                    : "border-cyan-400/45 bg-cyan-500/15 text-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.28)]";
+                    ? "border-amber-400/65 bg-amber-500/20 text-amber-200 shadow-[0_0_18px_rgba(245,158,11,0.36)]"
+                    : "border-cyan-400/65 bg-cyan-500/20 text-cyan-200 shadow-[0_0_18px_rgba(34,211,238,0.36)]";
 
               return (
                 <motion.div
@@ -368,9 +372,9 @@ export default function TradingViewPreviewHome() {
                 >
                   {drop.kind === "bill" ? (
                     <div
-                      className={`flex h-7 w-13 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight backdrop-blur-[1px] ${toneClass}`}
+                      className={`flex h-7 w-14 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight backdrop-blur-[1px] ${toneClass}`}
                     >
-                      <span className="rounded border border-current/35 px-1 py-0.5 leading-none">
+                      <span className="rounded border border-current/40 px-1 py-0.5 leading-none">
                         {drop.label}
                       </span>
                     </div>
