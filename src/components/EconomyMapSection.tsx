@@ -284,16 +284,16 @@ export default function EconomyMapSection({
         hoverable={false}
         interactiveSpotlight={true}
         outerClassName={outerGlowClass}
-        className="relative overflow-hidden bg-[var(--mtk-panel)] p-4 sm:p-6"
+        className="bg-[var(--mtk-panel)]"
       >
-        {/* Rich Luminous Neon Aura Background */}
+        {/* Rich Luminous Neon Aura Background (edge-to-edge inside RgbCard) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{ backgroundImage: surfaceGlowGradient }}
         />
 
-        <div className="relative z-10">
+        <div className="relative z-10 p-4 sm:p-6">
           {/* Single-Row Responsive Header Bar */}
           <div className="flex flex-col gap-3 border-b border-sky-500/20 pb-4 md:flex-row md:items-center md:justify-between">
             <div>
