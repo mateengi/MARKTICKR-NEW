@@ -60,10 +60,8 @@ const FEATURED_ISOS = [
   "DEU",
   "JPN",
   "GBR",
-  "FRA",
-  "BRA",
   "ARE",
-  "SAU",
+  "BRA",
 ];
 
 function getCountryFill(
@@ -441,8 +439,8 @@ export default function EconomyMapSection({
             </div>
           </div>
 
-          {/* Single-Line Scrollable Major Economies Strip */}
-          <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+          {/* Major Economies Strip (zero horizontal scrollbar) */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Focus:
             </span>
