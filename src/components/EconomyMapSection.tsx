@@ -523,14 +523,14 @@ export default function EconomyMapSection({
                 aria-label="Global Inflation and GDP Choropleth Map"
               >
                 <g>
-                  {WORLD_MAP_PATHS.map((country) => {
+                  {WORLD_MAP_PATHS.map((country, idx) => {
                     const metric = data?.countries?.[country.iso3];
                     const fill = getCountryFill(metric, mode);
                     const isHighlighted = activeIso3 === country.iso3;
 
                     return (
                       <path
-                        key={country.iso3}
+                        key={`${country.iso3}-${country.name}-${idx}`}
                         d={country.d}
                         fill={fill}
                         stroke={isHighlighted ? "#ffffff" : "#070e1d"}
@@ -642,7 +642,7 @@ export default function EconomyMapSection({
                     <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 rounded-xl border border-sky-500/35 bg-[#050b1c] p-1 shadow-2xl">
                       {searchMatches.map((match) => (
                         <button
-                          key={match.iso3}
+                          key={`${match.iso3}-${match.name}`}
                           type="button"
                           onClick={() => {
                             setPinnedIso3(match.iso3);
@@ -732,7 +732,7 @@ export default function EconomyMapSection({
                 <div className="mt-2.5 space-y-1.5">
                   {topEconomies.map(({ path, metric }, idx) => (
                     <button
-                      key={path.iso3}
+                      key={`${path.iso3}-${path.name}`}
                       type="button"
                       onClick={() => setPinnedIso3(path.iso3)}
                       className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
