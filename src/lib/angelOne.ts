@@ -17,6 +17,7 @@ export type AngelOneQuote = {
   vwap: number | null;
   lowerCircuit: number | null;
   upperCircuit: number | null;
+  sourceTimestampMs?: number | null;
 };
 
 // Verified Angel One NSE Index tokens (equities resolve via NSE_EQUITY_TOKENS universe)
@@ -309,6 +310,13 @@ export async function fetchAngelOneNseQuotes(
         const vwap = toFinite(item.avgPrice);
         const lowerCircuit = toFinite(item.lowerCircuit);
         const upperCircuit = toFinite(item.upperCircuit);
+        const rawFeedTime =
+          typeof item.exchFeedTime === "string"
+            ? Date.parse(item.exchFeedTime)
+            : Number.NaN;
+        const sourceTimestampMs = Number.isFinite(rawFeedTime) && rawFeedTime > 0
+          ? rawFeedTime
+          : null;
 
         result.set(symbolToken, {
           symbolToken,
@@ -330,6 +338,7 @@ export async function fetchAngelOneNseQuotes(
             lowerCircuit !== null && lowerCircuit > 0 ? lowerCircuit : null,
           upperCircuit:
             upperCircuit !== null && upperCircuit > 0 ? upperCircuit : null,
+          sourceTimestampMs,
         });
       }
     }

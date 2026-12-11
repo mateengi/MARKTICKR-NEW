@@ -18,7 +18,7 @@ type IndiaNseSectionProps = {
   error: string;
   updatedAt?: string;
   marketState?: string;
-  provider?: "angel_one" | "yahoo";
+  provider?: "upstox" | "angel_one" | "yahoo";
   onRefresh: () => void;
   displayCurrency: string;
   displayRate: number;
@@ -384,11 +384,13 @@ export default function IndiaNseSection({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              {provider === "angel_one"
-                ? "ANGEL ONE LIVE NSE · 15s"
-                : marketState === "REGULAR"
-                  ? "LIVE NSE · 15s AUTO"
-                  : "NSE FEED · 15s AUTO"}
+              {provider === "upstox"
+                ? "UPSTOX PRIVATE · DEV"
+                : provider === "angel_one"
+                  ? "ANGEL ONE LIVE NSE · 15s"
+                  : marketState === "REGULAR"
+                    ? "LIVE NSE · 15s AUTO"
+                    : "NSE FEED · 15s AUTO"}
             </span>
             {stocks.length > 0 && (
               <span className="rounded-full border border-slate-700 bg-[var(--mtk-control)] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">

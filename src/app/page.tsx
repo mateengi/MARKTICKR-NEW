@@ -23,7 +23,7 @@ import FinancialNewsSection, {
   type NewsArticleItem,
 } from "@/components/FinancialNewsSection";
 import TradingViewHeroStage, {
-  AmbientMoneyBackdrop,
+  AmbientTerminalBackdrop,
   HeaderTickerTape,
   TradingViewSuperchartWorkbench,
   buildLiveTickerItems,
@@ -352,9 +352,9 @@ export default function Home() {
   const [indiaStocks, setIndiaStocks] = useState<IndiaStock[]>([]);
   const [indiaUpdatedAt, setIndiaUpdatedAt] = useState("");
   const [indiaMarketState, setIndiaMarketState] = useState("");
-  const [indiaProvider, setIndiaProvider] = useState<"angel_one" | "yahoo">(
-    "yahoo"
-  );
+  const [indiaProvider, setIndiaProvider] = useState<
+    "upstox" | "angel_one" | "yahoo"
+  >("yahoo");
   const [indianIpos, setIndianIpos] = useState<IndianIpoItem[]>([]);
   const [indianIpoCounts, setIndianIpoCounts] = useState<
     Record<IndianIpoStatus, number>
@@ -461,7 +461,6 @@ export default function Home() {
   const [fxFrom, setFxFrom] = useState("USD");
   const [fxTo, setFxTo] = useState("INR");
   const [displayCurrency, setDisplayCurrency] = useState("USD");
-  const [moneyRain, setMoneyRain] = useState(true);
 
   const [analystTicker, setAnalystTicker] = useState("AUTO");
   const [question, setQuestion] = useState("");
@@ -866,7 +865,11 @@ export default function Home() {
         setIndiaMarketState(
           typeof data.marketState === "string" ? data.marketState : ""
         );
-        if (data.provider === "angel_one" || data.provider === "yahoo") {
+        if (
+          data.provider === "upstox" ||
+          data.provider === "angel_one" ||
+          data.provider === "yahoo"
+        ) {
           setIndiaProvider(data.provider);
         }
       } catch (err) {
@@ -1178,7 +1181,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
-      <AmbientMoneyBackdrop moneyRain={moneyRain} />
+      <AmbientTerminalBackdrop />
       <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
         <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1191,18 +1194,6 @@ export default function Home() {
             </a>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setMoneyRain((prev) => !prev)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  moneyRain
-                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                    : "border-slate-700 bg-[var(--mtk-control)] text-slate-400 hover:text-white"
-                }`}
-              >
-                💸 {moneyRain ? "Money Rain: On" : "Money Rain: Off"}
-              </button>
-
               <label htmlFor="theme-select-header" className="sr-only">
                 Select background theme
               </label>

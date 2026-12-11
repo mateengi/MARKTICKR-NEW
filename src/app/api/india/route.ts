@@ -7,7 +7,21 @@ import {
   searchAngelNseEquities,
   type AngelOneQuote,
 } from "@/lib/angelOne";
+import {
+  getIndiaProviderHealthReport,
+  recordProviderRequestOutcome,
+  selectBestIndiaQuote,
+  type IndiaProviderHealthReport,
+  type IndiaProviderId,
+  type ProviderCandidateQuote,
+} from "@/lib/india/providerSelector";
 import { getYahooAuth } from "@/lib/quantModel";
+import {
+  fetchUpstoxPrivateMarketQuotes,
+  getLastUpstoxStatus,
+  isUpstoxPrivateModeEnabled,
+  type UpstoxQuote,
+} from "@/lib/upstox";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -26,6 +40,8 @@ export type IndiaIndex = {
   dayHigh: number | null;
   dayLow: number | null;
   marketState?: string;
+  sourceProvider?: IndiaProviderId;
+  sourceTimestamp?: string | null;
 };
 
 export type IndiaStock = {
@@ -53,6 +69,8 @@ export type IndiaStock = {
   fiftyTwoWeekLow: number | null;
   above50Dma: boolean;
   above200Dma: boolean;
+  sourceProvider?: IndiaProviderId;
+  sourceTimestamp?: string | null;
 };
 
 type IndiaMarketPayload = {
@@ -60,8 +78,18 @@ type IndiaMarketPayload = {
   stocks: IndiaStock[];
   updatedAt: string;
   marketState: string;
-  provider: "angel_one" | "yahoo";
+  provider: "upstox" | "angel_one" | "yahoo";
   angelStatus: string;
+  upstoxStatus?: string;
+  dataFreshness?:
+    | "live_stream"
+    | "initial_feed"
+    | "rest_snapshot"
+    | "cached"
+    | "fallback";
+  liveStreamConnected?: boolean;
+  cached?: boolean;
+  providerHealth?: IndiaProviderHealthReport;
   source: string;
   marketLensPortal: string;
   totalUniverse: number;
@@ -174,10 +202,17 @@ async function fetchChartQuote(symbol: string) {
       price,
       change,
       percentChange,
+      open: toNum(meta?.regularMarketOpen),
       dayHigh: toNum(meta?.regularMarketDayHigh),
       dayLow: toNum(meta?.regularMarketDayLow),
+      prevClose,
+      volume: toNum(meta?.regularMarketVolume),
       fiftyTwoWeekHigh: toNum(meta?.fiftyTwoWeekHigh),
       fiftyTwoWeekLow: toNum(meta?.fiftyTwoWeekLow),
+      sourceTimestampMs: (() => {
+        const t = toNum(meta?.regularMarketTime);
+        return t !== null && t > 0 ? t * 1000 : null;
+      })(),
       marketState:
         typeof meta?.marketState === "string" ? meta.marketState : undefined,
     };
@@ -297,41 +332,163 @@ async function resolveIndiaStockRow(
     fallbackSector: string;
   },
   angelQuotes: Map<string, AngelOneQuote>,
-  batchQuotes: Map<string, Record<string, unknown>>
-): Promise<IndiaStock | null> {
+  batchQuotes: Map<string, Record<string, unknown>>,
+  upstoxQuotes: Map<string, UpstoxQuote>,
+  latencies: {
+    upstoxMs: number | null;
+    angelMs: number | null;
+    yahooMs: number | null;
+  }
+): Promise<{
+  stock: IndiaStock | null;
+  selectedProvider: IndiaProviderId | null;
+  sourceTimestampMs: number | null;
+}> {
   const token = resolveAngelNseToken(item.yahooSymbol);
+  const uq =
+    upstoxQuotes.get(item.symbol.toUpperCase()) ??
+    upstoxQuotes.get(item.yahooSymbol.toUpperCase());
   const aq = token ? angelQuotes.get(token) : undefined;
   const q = batchQuotes.get(item.yahooSymbol.toUpperCase());
   const fund = fundamentalsCache.get(item.yahooSymbol);
 
-  let price = aq?.ltp ?? toNum(q?.regularMarketPrice);
-  let change = aq ? aq.netChange : (toNum(q?.regularMarketChange) ?? 0);
-  let percentChange = aq
-    ? aq.percentChange
-    : (toNum(q?.regularMarketChangePercent) ?? 0);
-  let dayHigh = aq?.high ?? toNum(q?.regularMarketDayHigh);
-  let dayLow = aq?.low ?? toNum(q?.regularMarketDayLow);
-  let fiftyTwoWeekHigh = aq?.week52High ?? toNum(q?.fiftyTwoWeekHigh);
-  let fiftyTwoWeekLow = aq?.week52Low ?? toNum(q?.fiftyTwoWeekLow);
-  let marketState =
-    typeof q?.marketState === "string"
-      ? q.marketState
-      : aq
-        ? "REGULAR"
-        : undefined;
+  const candidates: ProviderCandidateQuote[] = [];
+  const expectedByProvider: Partial<Record<IndiaProviderId, string[]>> = {};
 
-  if (price === null) {
-    const fb = await fetchChartQuote(item.yahooSymbol);
-    if (!fb) return null;
-    price = fb.price;
-    change = fb.change;
-    percentChange = fb.percentChange;
-    dayHigh = dayHigh ?? fb.dayHigh;
-    dayLow = dayLow ?? fb.dayLow;
-    fiftyTwoWeekHigh = fiftyTwoWeekHigh ?? fb.fiftyTwoWeekHigh;
-    fiftyTwoWeekLow = fiftyTwoWeekLow ?? fb.fiftyTwoWeekLow;
-    marketState = marketState ?? fb.marketState;
+  if (uq) {
+    const uqTs = Date.parse(uq.timestamp);
+    const providerId: IndiaProviderId =
+      uq.freshness === "live_stream" || uq.freshness === "initial_feed"
+        ? "upstox_ws"
+        : "upstox_rest";
+    expectedByProvider[providerId] = [uq.instrumentKey];
+    candidates.push({
+      provider: providerId,
+      sourceType:
+        providerId === "upstox_ws" ? "websocket_tick" : "rest_snapshot",
+      symbol: item.symbol,
+      instrumentId: uq.instrumentKey,
+      ltp: uq.ltp,
+      open: uq.open,
+      high: uq.high,
+      low: uq.low,
+      prevClose: uq.prevClose,
+      netChange: uq.netChange,
+      percentChange: uq.percentChange,
+      volume: uq.volume,
+      week52High: uq.week52High,
+      week52Low: uq.week52Low,
+      sourceTimestampMs: Number.isFinite(uqTs) && uqTs > 0 ? uqTs : null,
+      marketState: typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+      latencyMs: latencies.upstoxMs,
+    });
   }
+
+  if (aq) {
+    if (token) expectedByProvider.angel_one = [token];
+    candidates.push({
+      provider: "angel_one",
+      sourceType: "exchange_rest",
+      symbol: item.symbol,
+      instrumentId: aq.symbolToken,
+      ltp: aq.ltp,
+      open: aq.open,
+      high: aq.high,
+      low: aq.low,
+      prevClose: aq.close,
+      netChange: aq.netChange,
+      percentChange: aq.percentChange,
+      volume: aq.volume,
+      week52High: aq.week52High,
+      week52Low: aq.week52Low,
+      sourceTimestampMs: aq.sourceTimestampMs ?? null,
+      marketState: typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+      latencyMs: latencies.angelMs,
+    });
+  }
+
+  const yahooLtp = toNum(q?.regularMarketPrice);
+  if (yahooLtp !== null) {
+    const yahooTsRaw = toNum(q?.regularMarketTime);
+    expectedByProvider.yahoo = [item.yahooSymbol];
+    candidates.push({
+      provider: "yahoo",
+      sourceType: "delayed_poll",
+      symbol: item.symbol,
+      instrumentId: item.yahooSymbol,
+      ltp: yahooLtp,
+      open: toNum(q?.regularMarketOpen),
+      high: toNum(q?.regularMarketDayHigh),
+      low: toNum(q?.regularMarketDayLow),
+      prevClose: toNum(q?.regularMarketPreviousClose),
+      netChange: toNum(q?.regularMarketChange) ?? 0,
+      percentChange: toNum(q?.regularMarketChangePercent) ?? 0,
+      volume: toNum(q?.regularMarketVolume),
+      week52High: toNum(q?.fiftyTwoWeekHigh),
+      week52Low: toNum(q?.fiftyTwoWeekLow),
+      sourceTimestampMs:
+        yahooTsRaw !== null && yahooTsRaw > 0 ? yahooTsRaw * 1000 : null,
+      marketState: typeof q?.marketState === "string" ? q.marketState : undefined,
+      latencyMs: latencies.yahooMs,
+    });
+  }
+
+  let selected = selectBestIndiaQuote(item.symbol, candidates, {
+    expectedInstrumentIdsByProvider: expectedByProvider,
+  }).quote;
+
+  if (!selected) {
+    const fbStart = Date.now();
+    const fb = await fetchChartQuote(item.yahooSymbol);
+    const fbLatency = Date.now() - fbStart;
+    recordProviderRequestOutcome({
+      provider: "yahoo",
+      ok: Boolean(fb),
+      latencyMs: fbLatency,
+      errorCode: fb ? undefined : "yahoo_chart_unavailable",
+    });
+    if (!fb) {
+      return { stock: null, selectedProvider: null, sourceTimestampMs: null };
+    }
+    selected = selectBestIndiaQuote(
+      item.symbol,
+      [
+        {
+          provider: "yahoo",
+          sourceType: "delayed_poll",
+          symbol: item.symbol,
+          instrumentId: item.yahooSymbol,
+          ltp: fb.price,
+          open: fb.open,
+          high: fb.dayHigh,
+          low: fb.dayLow,
+          prevClose: fb.prevClose,
+          netChange: fb.change,
+          percentChange: fb.percentChange,
+          volume: fb.volume,
+          week52High: fb.fiftyTwoWeekHigh,
+          week52Low: fb.fiftyTwoWeekLow,
+          sourceTimestampMs: fb.sourceTimestampMs,
+          marketState: fb.marketState,
+          latencyMs: fbLatency,
+        },
+      ],
+      { expectedInstrumentIdsByProvider: { yahoo: [item.yahooSymbol] } }
+    ).quote;
+    if (!selected) {
+      return { stock: null, selectedProvider: null, sourceTimestampMs: null };
+    }
+  }
+
+  const price = selected.ltp;
+  const change = selected.netChange;
+  const percentChange = selected.percentChange;
+  const dayHigh = selected.high;
+  const dayLow = selected.low;
+  const fiftyTwoWeekHigh =
+    selected.week52High ?? toNum(q?.fiftyTwoWeekHigh);
+  const fiftyTwoWeekLow = selected.week52Low ?? toNum(q?.fiftyTwoWeekLow);
+  const marketState = selected.marketState;
 
   const mktCapRaw = toNum(q?.marketCap);
   const marketCapCr =
@@ -356,37 +513,48 @@ async function resolveIndiaStockRow(
   const roePct = fund?.roePct ?? derivedRoe;
 
   return {
-    symbol: item.symbol,
-    yahooSymbol: item.yahooSymbol,
-    chartSymbol: `NSE:${item.symbol}`,
-    name:
-      typeof q?.shortName === "string" && q.shortName.trim()
-        ? q.shortName.replace(/\s+(LIMITED|LTD\.?)$/i, "").trim()
-        : item.name,
-    sector: fund?.sector || item.fallbackSector,
-    price,
-    change,
-    percentChange,
-    marketState,
-    dayHigh,
-    dayLow,
-    marketCapCr,
-    pe: pe !== null ? Number(pe.toFixed(1)) : null,
-    pb: pb !== null ? Number(pb.toFixed(2)) : null,
-    eps: eps !== null ? Number(eps.toFixed(2)) : null,
-    divYieldPct,
-    roePct,
-    debtToEquity: fund?.debtToEquity ?? null,
-    fiftyDayAvg,
-    twoHundredDayAvg,
-    fiftyTwoWeekHigh,
-    fiftyTwoWeekLow,
-    above50Dma: fiftyDayAvg !== null ? price >= fiftyDayAvg : false,
-    above200Dma: twoHundredDayAvg !== null ? price >= twoHundredDayAvg : false,
+    stock: {
+      symbol: item.symbol,
+      yahooSymbol: item.yahooSymbol,
+      chartSymbol: `NSE:${item.symbol}`,
+      name:
+        typeof q?.shortName === "string" && q.shortName.trim()
+          ? q.shortName.replace(/\s+(LIMITED|LTD\.?)$/i, "").trim()
+          : item.name,
+      sector: fund?.sector || item.fallbackSector,
+      price,
+      change,
+      percentChange,
+      marketState,
+      dayHigh,
+      dayLow,
+      marketCapCr,
+      pe: pe !== null ? Number(pe.toFixed(1)) : null,
+      pb: pb !== null ? Number(pb.toFixed(2)) : null,
+      eps: eps !== null ? Number(eps.toFixed(2)) : null,
+      divYieldPct,
+      roePct,
+      debtToEquity: fund?.debtToEquity ?? null,
+      fiftyDayAvg,
+      twoHundredDayAvg,
+      fiftyTwoWeekHigh,
+      fiftyTwoWeekLow,
+      above50Dma: fiftyDayAvg !== null ? price >= fiftyDayAvg : false,
+      above200Dma: twoHundredDayAvg !== null ? price >= twoHundredDayAvg : false,
+      sourceProvider: selected.provider,
+      sourceTimestamp:
+        selected.sourceTimestampMs !== null
+          ? new Date(selected.sourceTimestampMs).toISOString()
+          : null,
+    },
+    selectedProvider: selected.provider,
+    sourceTimestampMs: selected.sourceTimestampMs,
   };
 }
 
-async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
+async function fetchAllIndiaMarketData(
+  forceRefresh = false
+): Promise<IndiaMarketPayload> {
   const allSymbols = [
     ...NSE_INDICES.map((i) => i.symbol),
     ...NSE_STOCKS.map((s) => s.yahooSymbol),
@@ -396,94 +564,316 @@ async function fetchAllIndiaMarketData(): Promise<IndiaMarketPayload> {
     .map((s) => resolveAngelNseToken(s))
     .filter((t): t is string => Boolean(t));
 
-  const [auth, batchQuotes, angelQuotes] = await Promise.all([
+  const upstoxPrivateEnabled = isUpstoxPrivateModeEnabled();
+  const yahooStart = Date.now();
+  const upstoxStart = Date.now();
+  const angelStart = Date.now();
+
+  let yahooMs: number | null = null;
+  let upstoxMs: number | null = null;
+  let angelMs: number | null = null;
+
+  const [auth, batchQuotes, upstoxResult, angelQuotes] = await Promise.all([
     getYahooAuth(false),
-    fetchBatchV7Quotes(allSymbols),
+    fetchBatchV7Quotes(allSymbols).then((m) => {
+      yahooMs = Date.now() - yahooStart;
+      recordProviderRequestOutcome({
+        provider: "yahoo",
+        ok: m.size > 0,
+        latencyMs: yahooMs,
+        errorCode: m.size > 0 ? undefined : "yahoo_batch_empty",
+      });
+      return m;
+    }),
+    upstoxPrivateEnabled
+      ? fetchUpstoxPrivateMarketQuotes(allSymbols, {
+          preferStream: true,
+          forceRestRefresh: forceRefresh,
+        }).then((res) => {
+          upstoxMs = Date.now() - upstoxStart;
+          const wsHit = res.freshness === "live_stream" || res.freshness === "initial_feed";
+          if (res.streamConnected || wsHit) {
+            recordProviderRequestOutcome({
+              provider: "upstox_ws",
+              ok: wsHit || res.streamConnected,
+              latencyMs: upstoxMs,
+              connected: res.streamConnected,
+            });
+          }
+          if (res.freshness === "rest_snapshot" || !res.streamConnected) {
+            recordProviderRequestOutcome({
+              provider: "upstox_rest",
+              ok: res.quotesBySymbol.size > 0,
+              latencyMs: upstoxMs,
+              errorCode: res.quotesBySymbol.size > 0 ? undefined : res.status,
+            });
+          }
+          return res;
+        })
+      : Promise.resolve({
+          enabled: false,
+          quotesBySymbol: new Map<string, UpstoxQuote>(),
+          freshness: "unavailable" as const,
+          streamConnected: false,
+          status: getLastUpstoxStatus(),
+        }),
     isAngelOneConfigured()
-      ? fetchAngelOneNseQuotes(allTokens)
-      : Promise.resolve(new Map()),
+      ? fetchAngelOneNseQuotes(allTokens).then((m) => {
+          angelMs = Date.now() - angelStart;
+          recordProviderRequestOutcome({
+            provider: "angel_one",
+            ok: m.size > 0,
+            latencyMs: angelMs,
+            errorCode: m.size > 0 ? undefined : getLastAngelStatus(),
+          });
+          return m;
+        })
+      : Promise.resolve(new Map<string, AngelOneQuote>()),
   ]);
 
-  const usingAngel = angelQuotes.size > 0;
+  const upstoxQuotes = upstoxResult.quotesBySymbol;
 
   await warmStaticFundamentals(
     NSE_STOCKS.map((s) => s.yahooSymbol),
     auth
   );
 
+  const selectedProviderCounts: Record<IndiaProviderId, number> = {
+    upstox_ws: 0,
+    upstox_rest: 0,
+    angel_one: 0,
+    yahoo: 0,
+  };
+  let newestSourceTimestampMs: number | null = null;
+
   const indexResults = await Promise.all(
     NSE_INDICES.map(async (idx): Promise<IndiaIndex | null> => {
       const token = resolveAngelNseToken(idx.symbol);
+      const uq = upstoxQuotes.get(idx.symbol.toUpperCase());
       const aq = token ? angelQuotes.get(token) : undefined;
       const q = batchQuotes.get(idx.symbol.toUpperCase());
 
-      if (aq) {
-        return {
+      const idxCandidates: ProviderCandidateQuote[] = [];
+      const expectedByProvider: Partial<Record<IndiaProviderId, string[]>> = {};
+
+      if (uq) {
+        const uqTs = Date.parse(uq.timestamp);
+        const providerId: IndiaProviderId =
+          uq.freshness === "live_stream" || uq.freshness === "initial_feed"
+            ? "upstox_ws"
+            : "upstox_rest";
+        expectedByProvider[providerId] = [uq.instrumentKey];
+        idxCandidates.push({
+          provider: providerId,
+          sourceType:
+            providerId === "upstox_ws" ? "websocket_tick" : "rest_snapshot",
           symbol: idx.symbol,
-          chartSymbol: idx.chartSymbol,
-          name: idx.name,
-          price: aq.ltp,
-          change: aq.netChange,
-          percentChange: aq.percentChange,
-          dayHigh: aq.high ?? toNum(q?.regularMarketDayHigh),
-          dayLow: aq.low ?? toNum(q?.regularMarketDayLow),
+          instrumentId: uq.instrumentKey,
+          ltp: uq.ltp,
+          open: uq.open,
+          high: uq.high,
+          low: uq.low,
+          prevClose: uq.prevClose,
+          netChange: uq.netChange,
+          percentChange: uq.percentChange,
+          volume: uq.volume,
+          sourceTimestampMs: Number.isFinite(uqTs) && uqTs > 0 ? uqTs : null,
           marketState:
             typeof q?.marketState === "string" ? q.marketState : "REGULAR",
-        };
+          latencyMs: upstoxMs,
+        });
+      }
+
+      if (aq) {
+        if (token) expectedByProvider.angel_one = [token];
+        idxCandidates.push({
+          provider: "angel_one",
+          sourceType: "exchange_rest",
+          symbol: idx.symbol,
+          instrumentId: aq.symbolToken,
+          ltp: aq.ltp,
+          open: aq.open,
+          high: aq.high,
+          low: aq.low,
+          prevClose: aq.close,
+          netChange: aq.netChange,
+          percentChange: aq.percentChange,
+          volume: aq.volume,
+          sourceTimestampMs: aq.sourceTimestampMs ?? null,
+          marketState:
+            typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+          latencyMs: angelMs,
+        });
       }
 
       const qPrice = toNum(q?.regularMarketPrice);
       if (qPrice !== null) {
-        return {
+        const yahooTsRaw = toNum(q?.regularMarketTime);
+        expectedByProvider.yahoo = [idx.symbol];
+        idxCandidates.push({
+          provider: "yahoo",
+          sourceType: "delayed_poll",
           symbol: idx.symbol,
-          chartSymbol: idx.chartSymbol,
-          name: idx.name,
-          price: qPrice,
-          change: toNum(q?.regularMarketChange) ?? 0,
+          instrumentId: idx.symbol,
+          ltp: qPrice,
+          open: toNum(q?.regularMarketOpen),
+          high: toNum(q?.regularMarketDayHigh),
+          low: toNum(q?.regularMarketDayLow),
+          prevClose: toNum(q?.regularMarketPreviousClose),
+          netChange: toNum(q?.regularMarketChange) ?? 0,
           percentChange: toNum(q?.regularMarketChangePercent) ?? 0,
-          dayHigh: toNum(q?.regularMarketDayHigh),
-          dayLow: toNum(q?.regularMarketDayLow),
+          volume: toNum(q?.regularMarketVolume),
+          sourceTimestampMs:
+            yahooTsRaw !== null && yahooTsRaw > 0 ? yahooTsRaw * 1000 : null,
           marketState:
             typeof q?.marketState === "string" ? q.marketState : undefined,
-        };
+          latencyMs: yahooMs,
+        });
       }
-      const fb = await fetchChartQuote(idx.symbol);
-      if (!fb) return null;
+
+      let chosen = selectBestIndiaQuote(idx.symbol, idxCandidates, {
+        expectedInstrumentIdsByProvider: expectedByProvider,
+      }).quote;
+
+      if (!chosen) {
+        const fbStart = Date.now();
+        const fb = await fetchChartQuote(idx.symbol);
+        if (!fb) return null;
+        chosen = selectBestIndiaQuote(
+          idx.symbol,
+          [
+            {
+              provider: "yahoo",
+              sourceType: "delayed_poll",
+              symbol: idx.symbol,
+              instrumentId: idx.symbol,
+              ltp: fb.price,
+              open: fb.open,
+              high: fb.dayHigh,
+              low: fb.dayLow,
+              prevClose: fb.prevClose,
+              netChange: fb.change,
+              percentChange: fb.percentChange,
+              volume: fb.volume,
+              sourceTimestampMs: fb.sourceTimestampMs,
+              marketState: fb.marketState,
+              latencyMs: Date.now() - fbStart,
+            },
+          ],
+          { expectedInstrumentIdsByProvider: { yahoo: [idx.symbol] } }
+        ).quote;
+        if (!chosen) return null;
+      }
+
+      selectedProviderCounts[chosen.provider] += 1;
+      if (
+        chosen.sourceTimestampMs !== null &&
+        (newestSourceTimestampMs === null ||
+          chosen.sourceTimestampMs > newestSourceTimestampMs)
+      ) {
+        newestSourceTimestampMs = chosen.sourceTimestampMs;
+      }
+
       return {
         symbol: idx.symbol,
         chartSymbol: idx.chartSymbol,
         name: idx.name,
-        price: fb.price,
-        change: fb.change,
-        percentChange: fb.percentChange,
-        dayHigh: fb.dayHigh,
-        dayLow: fb.dayLow,
-        marketState: fb.marketState,
+        price: chosen.ltp,
+        change: chosen.netChange,
+        percentChange: chosen.percentChange,
+        dayHigh: chosen.high,
+        dayLow: chosen.low,
+        marketState: chosen.marketState,
+        sourceProvider: chosen.provider,
+        sourceTimestamp:
+          chosen.sourceTimestampMs !== null
+            ? new Date(chosen.sourceTimestampMs).toISOString()
+            : null,
       };
     })
   );
   const indices = indexResults.filter((x): x is IndiaIndex => x !== null);
 
-  const stockResults = await Promise.all(
+  const stockOutcomes = await Promise.all(
     NSE_STOCKS.map((item) =>
-      resolveIndiaStockRow(item, angelQuotes, batchQuotes)
+      resolveIndiaStockRow(item, angelQuotes, batchQuotes, upstoxQuotes, {
+        upstoxMs,
+        angelMs,
+        yahooMs,
+      })
     )
   );
-  const stocks = stockResults.filter((x): x is IndiaStock => x !== null);
+  const stocks: IndiaStock[] = [];
+  for (const outcome of stockOutcomes) {
+    if (outcome.stock) {
+      stocks.push(outcome.stock);
+      if (outcome.selectedProvider) {
+        selectedProviderCounts[outcome.selectedProvider] += 1;
+      }
+      if (
+        outcome.sourceTimestampMs !== null &&
+        (newestSourceTimestampMs === null ||
+          outcome.sourceTimestampMs > newestSourceTimestampMs)
+      ) {
+        newestSourceTimestampMs = outcome.sourceTimestampMs;
+      }
+    }
+  }
 
   const overallState =
     indices[0]?.marketState || stocks[0]?.marketState || "LIVE";
 
+  const activeDetailedProvider: IndiaProviderId | "none" =
+    (Object.entries(selectedProviderCounts) as Array<[IndiaProviderId, number]>)
+      .sort((a, b) => b[1] - a[1])
+      .find(([, count]) => count > 0)?.[0] ?? "none";
+
+  const provider: IndiaMarketPayload["provider"] =
+    activeDetailedProvider === "upstox_ws" ||
+    activeDetailedProvider === "upstox_rest"
+      ? "upstox"
+      : activeDetailedProvider === "angel_one"
+        ? "angel_one"
+        : "yahoo";
+
+  const dataFreshness: IndiaMarketPayload["dataFreshness"] =
+    activeDetailedProvider === "upstox_ws"
+      ? upstoxResult.freshness === "live_stream"
+        ? "live_stream"
+        : "initial_feed"
+      : activeDetailedProvider === "upstox_rest"
+        ? "rest_snapshot"
+        : "fallback";
+
+  const providerHealth = getIndiaProviderHealthReport(activeDetailedProvider);
+
   return {
     indices,
     stocks,
-    updatedAt: new Date().toISOString(),
+    updatedAt:
+      newestSourceTimestampMs !== null
+        ? new Date(newestSourceTimestampMs).toISOString()
+        : new Date().toISOString(),
     marketState: overallState,
-    provider: usingAngel ? "angel_one" : "yahoo",
+    provider,
     angelStatus: getLastAngelStatus(),
-    source: usingAngel
-      ? "Angel One SmartAPI (Live NSE Exchange Feed) + Market Lens"
-      : "NSE India Live Feed (Yahoo Finance Batch + Market Lens)",
+    ...(upstoxPrivateEnabled
+      ? {
+          upstoxStatus: upstoxResult.status,
+          dataFreshness,
+          liveStreamConnected: upstoxResult.streamConnected,
+        }
+      : { dataFreshness }),
+    cached: false,
+    providerHealth,
+    source:
+      activeDetailedProvider === "upstox_ws"
+        ? "Upstox Feed V3 WebSocket (Private Dev) + Market Lens"
+        : activeDetailedProvider === "upstox_rest"
+          ? "Upstox V3 REST Snapshot (Private Dev) + Market Lens"
+          : provider === "angel_one"
+            ? "Angel One SmartAPI (Live NSE Exchange Feed) + Market Lens"
+            : "NSE India Feed (Yahoo Finance + Market Lens)",
     marketLensPortal: "https://marketlens.nseindia.com",
     totalUniverse: NSE_EQUITY_UNIVERSE_COUNT,
   };
@@ -495,18 +885,31 @@ async function searchAllNseStocks(rawQuery: string) {
     return {
       results: [] as IndiaStock[],
       totalUniverse: NSE_EQUITY_UNIVERSE_COUNT,
-      provider: isAngelOneConfigured() ? "angel_one" : "yahoo",
+      provider: isUpstoxPrivateModeEnabled()
+        ? "upstox"
+        : isAngelOneConfigured()
+          ? "angel_one"
+          : "yahoo",
     };
   }
 
   const yahooSymbols = matches.map((m) => `${m.ticker}.NS`);
   const tokens = matches.map((m) => m.token);
 
-  const [batchQuotes, angelQuotes] = await Promise.all([
+  const [batchQuotes, upstoxSearchResult, angelQuotes] = await Promise.all([
     fetchBatchV7Quotes(yahooSymbols),
+    isUpstoxPrivateModeEnabled()
+      ? fetchUpstoxPrivateMarketQuotes(yahooSymbols, { preferStream: false })
+      : Promise.resolve({
+          enabled: false,
+          quotesBySymbol: new Map<string, UpstoxQuote>(),
+          freshness: "unavailable" as const,
+          streamConnected: false,
+          status: getLastUpstoxStatus(),
+        }),
     isAngelOneConfigured()
       ? fetchAngelOneNseQuotes(tokens)
-      : Promise.resolve(new Map()),
+      : Promise.resolve(new Map<string, AngelOneQuote>()),
   ]);
 
   const rows = await Promise.all(
@@ -519,15 +922,38 @@ async function searchAllNseStocks(rawQuery: string) {
           fallbackSector: "NSE Equity",
         },
         angelQuotes,
-        batchQuotes
+        batchQuotes,
+        upstoxSearchResult.quotesBySymbol,
+        { upstoxMs: null, angelMs: null, yahooMs: null }
       )
     )
   );
 
+  const stocks: IndiaStock[] = [];
+  const counts: Record<IndiaProviderId, number> = {
+    upstox_ws: 0,
+    upstox_rest: 0,
+    angel_one: 0,
+    yahoo: 0,
+  };
+  for (const r of rows) {
+    if (r.stock) {
+      stocks.push(r.stock);
+      if (r.selectedProvider) counts[r.selectedProvider] += 1;
+    }
+  }
+
+  const provider =
+    counts.upstox_ws + counts.upstox_rest > 0
+      ? "upstox"
+      : counts.angel_one > 0
+        ? "angel_one"
+        : "yahoo";
+
   return {
-    results: rows.filter((x): x is IndiaStock => x !== null),
+    results: stocks,
     totalUniverse: NSE_EQUITY_UNIVERSE_COUNT,
-    provider: angelQuotes.size > 0 ? "angel_one" : "yahoo",
+    provider,
   };
 }
 
@@ -543,11 +969,15 @@ export async function GET(request: Request) {
     const forceRefresh = searchParams.get("refresh") === "1";
 
     if (!forceRefresh && cachedPayload && Date.now() < cachedPayload.expiresAt) {
-      return NextResponse.json(cachedPayload.data);
+      return NextResponse.json({
+        ...cachedPayload.data,
+        cached: true,
+        dataFreshness: "cached",
+      });
     }
 
     if (!pendingFetch) {
-      pendingFetch = fetchAllIndiaMarketData().finally(() => {
+      pendingFetch = fetchAllIndiaMarketData(forceRefresh).finally(() => {
         pendingFetch = null;
       });
     }

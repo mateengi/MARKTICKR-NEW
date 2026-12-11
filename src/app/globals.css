@@ -66,27 +66,6 @@ body {
   }
 }
 
-@keyframes mtk-money-fall {
-  0% {
-    transform: translate3d(0, -14vh, 0) rotate(var(--mtk-tilt, -10deg));
-    opacity: 0;
-  }
-  10% {
-    opacity: var(--mtk-op, 0.45);
-  }
-  50% {
-    transform: translate3d(var(--mtk-sway, 18px), 50vh, 0) rotate(calc(var(--mtk-tilt, -10deg) + 22deg));
-    opacity: var(--mtk-op, 0.45);
-  }
-  90% {
-    opacity: var(--mtk-op, 0.45);
-  }
-  100% {
-    transform: translate3d(calc(var(--mtk-sway, 18px) * -0.5), 114vh, 0) rotate(calc(var(--mtk-tilt, -10deg) - 12deg));
-    opacity: 0;
-  }
-}
-
 .mtk-rgb-animated {
   background-size: 300% 100%;
   animation: mtk-rgb-shift var(--mtk-rgb-dur, 10s) linear infinite;
@@ -97,15 +76,9 @@ body {
   will-change: transform;
 }
 
-.mtk-money-node {
-  animation: mtk-money-fall var(--mtk-dur, 9s) linear infinite;
-  will-change: transform, opacity;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .mtk-rgb-animated,
-  .mtk-marquee-track,
-  .mtk-money-node {
+  .mtk-marquee-track {
     animation: none !important;
   }
 }

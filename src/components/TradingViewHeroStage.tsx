@@ -5,7 +5,7 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbCard from "@/components/RgbCard";
 import StockChart from "@/components/StockChart";
 import { motion, useReducedMotion } from "framer-motion";
-import { type CSSProperties, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 export type HeroUsStock = {
   symbol: string;
@@ -30,56 +30,6 @@ export type TickerItem = {
   pct: number;
   market: "US" | "INDIA" | "CRYPTO";
 };
-
-type MoneyDrop = {
-  id: number;
-  kind: "bill" | "coin";
-  label: string;
-  tone: "emerald" | "amber" | "cyan";
-  leftPct: number;
-  duration: number;
-  delay: number;
-  sway: number;
-  tilt: number;
-  scale: number;
-  opacity: number;
-};
-
-const MONEY_TOKENS: Array<{
-  kind: "bill" | "coin";
-  label: string;
-  tone: "emerald" | "amber" | "cyan";
-}> = [
-  { kind: "bill", label: "$100", tone: "emerald" },
-  { kind: "coin", label: "$", tone: "emerald" },
-  { kind: "bill", label: "₹500", tone: "amber" },
-  { kind: "coin", label: "₹", tone: "amber" },
-  { kind: "bill", label: "$500", tone: "emerald" },
-  { kind: "coin", label: "₿", tone: "cyan" },
-  { kind: "bill", label: "€100", tone: "emerald" },
-  { kind: "coin", label: "£", tone: "amber" },
-  { kind: "bill", label: "₹2000", tone: "amber" },
-  { kind: "coin", label: "¥", tone: "cyan" },
-  { kind: "bill", label: "£50", tone: "cyan" },
-  { kind: "coin", label: "€", tone: "emerald" },
-];
-
-const MONEY_RAIN_DROPS: MoneyDrop[] = Array.from({ length: 36 }, (_, i) => {
-  const token = MONEY_TOKENS[i % MONEY_TOKENS.length];
-  return {
-    id: i,
-    kind: token.kind,
-    label: token.label,
-    tone: token.tone,
-    leftPct: ((i * 29 + 4) % 95) + 1,
-    duration: 7.2 + (i % 6) * 1.3,
-    delay: -((i * 1.35) % 13),
-    sway: (i % 2 === 0 ? 1 : -1) * (16 + (i % 4) * 6),
-    tilt: ((i * 19) % 40) - 20,
-    scale: 0.85 + (i % 4) * 0.11,
-    opacity: 0.36 + (i % 3) * 0.1,
-  };
-});
 
 const DRAWING_TOOLS = [
   { id: "crosshair", label: "Crosshair", icon: "+" },
@@ -209,9 +159,7 @@ export function buildLiveTickerItems({
   return items;
 }
 
-export function AmbientMoneyBackdrop({ moneyRain }: { moneyRain: boolean }) {
-  const reduceMotion = useReducedMotion();
-
+export function AmbientTerminalBackdrop() {
   return (
     <div
       aria-hidden="true"
@@ -228,54 +176,6 @@ export function AmbientMoneyBackdrop({ moneyRain }: { moneyRain: boolean }) {
             "radial-gradient(ellipse 80% 55% at 50% 15%, black 35%, transparent 100%)",
         }}
       />
-
-      {moneyRain && !reduceMotion && (
-        <div className="absolute inset-0 overflow-hidden">
-          {MONEY_RAIN_DROPS.map((drop) => {
-            const toneClass =
-              drop.tone === "emerald"
-                ? "border-emerald-400/55 bg-emerald-500/15 text-emerald-200"
-                : drop.tone === "amber"
-                  ? "border-amber-400/55 bg-amber-500/15 text-amber-200"
-                  : "border-cyan-400/55 bg-cyan-500/15 text-cyan-200";
-
-            return (
-              <div
-                key={drop.id}
-                style={
-                  {
-                    left: `${drop.leftPct}%`,
-                    animationDelay: `${drop.delay}s`,
-                    "--mtk-dur": `${drop.duration}s`,
-                    "--mtk-sway": `${drop.sway}px`,
-                    "--mtk-tilt": `${drop.tilt}deg`,
-                    "--mtk-op": drop.opacity,
-                  } as CSSProperties
-                }
-                className="mtk-money-node absolute top-0 select-none"
-              >
-                {drop.kind === "bill" ? (
-                  <div
-                    style={{ transform: `scale(${drop.scale})` }}
-                    className={`flex h-7 w-14 items-center justify-center rounded-md border px-2 font-mono text-[11px] font-extrabold tracking-tight ${toneClass}`}
-                  >
-                    <span className="rounded border border-current/40 px-1 py-0.5 leading-none">
-                      {drop.label}
-                    </span>
-                  </div>
-                ) : (
-                  <div
-                    style={{ transform: `scale(${drop.scale})` }}
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-sm font-black ${toneClass}`}
-                  >
-                    {drop.label}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

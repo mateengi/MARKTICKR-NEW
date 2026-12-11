@@ -34,3 +34,20 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Security & Distributed Rate Limiting Environment Variables
+
+See `.env.example` for a ready-to-copy template (never commit real secrets). All security variables are strictly server-side (`NEXT_PUBLIC_` must never be used):
+
+| Variable | Required | Description | Example / Placeholder |
+| --- | --- | --- | --- |
+| `UPSTASH_REDIS_REST_URL` | Production | HTTPS REST URL for shared Upstash Redis rate limiting and AI budgets | `https://your-upstash-instance.upstash.io` |
+| `UPSTASH_REDIS_REST_TOKEN` | Production | Upstash Redis REST token paired with `UPSTASH_REDIS_REST_URL` | `replace-with-your-upstash-redis-rest-token` |
+| `MARKTICKR_ADMIN_TOKEN` | Production | Owner authentication secret (`>= 32` chars, distinct from `CRON_SECRET`) | `replace-with-random-32-plus-char-admin-secret` |
+| `MARKTICKR_IP_HASH_SALT` | Production | Single stable HMAC salt (`>= 32` chars) shared across all Vercel instances | `replace-with-random-32-plus-char-ip-hash-salt` |
+| `MARKTICKR_AI_DISABLED` | Optional | Emergency AI kill switch (`"true"` or `"1"` disables uncached AI calls) | `false` |
+| `MARKTICKR_AI_DAILY_MAX_REQUESTS` | Optional | Daily global AI request budget (default `1500`) | `1500` |
+| `MARKTICKR_AI_DAILY_MAX_TOKENS` | Optional | Daily global AI token budget (default `2000000`) | `2000000` |
+| `MARKTICKR_AI_DAILY_MAX_USD` | Optional | Daily global AI USD budget cap (default `5.00`) | `5.00` |
+| `UPSTOX_PRIVATE_MODE` | Local Dev Only | Explicit flag (`"true"`) to enable private Upstox feed in local dev only | `false` |
+| `UPSTOX_ANALYTICS_TOKEN` | Local Dev Only | Read-only Upstox Analytics Token (never used in production or exposed client-side) | `""` |
