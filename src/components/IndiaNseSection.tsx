@@ -300,7 +300,7 @@ export default function IndiaNseSection({
     selectedPreset !== "all" ||
     selectedSector !== "ALL"
       ? screenedStocks
-      : screenedStocks.slice(0, 8);
+      : screenedStocks.slice(0, 4);
 
   const isIndexChart =
     selectedChartSymbol.includes("NIFTY") ||
@@ -972,7 +972,7 @@ export default function IndiaNseSection({
       )}
 
       {viewMode === "cards" &&
-        screenedStocks.length > 8 &&
+        screenedStocks.length > 4 &&
         !lensQuery.trim() &&
         selectedPreset === "all" &&
         selectedSector === "ALL" && (
@@ -983,7 +983,7 @@ export default function IndiaNseSection({
               className="rounded-lg border border-amber-500/60 px-6 py-2.5 text-sm font-semibold text-amber-300 transition hover:bg-amber-400 hover:text-slate-950"
             >
               {showAllIndia
-                ? "Show Fewer NSE Stocks ↑"
+                ? "Show Less ↑"
                 : `View All ${screenedStocks.length} NSE Stocks ↓`}
             </button>
           </div>
