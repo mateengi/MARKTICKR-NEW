@@ -41,7 +41,7 @@ type LensPreset =
   | "top_losers";
 
 const LENS_PRESETS: Array<{ id: LensPreset; label: string; hint: string }> = [
-  { id: "all", label: "All NSE Leaders", hint: "NIFTY 50 Flagships" },
+  { id: "all", label: "All Leaders", hint: "NSE & BSE Flagships" },
   {
     id: "growth_discount",
     label: "Growth at a Discount",
@@ -109,6 +109,7 @@ export default function IndiaNseSection({
   theme = "oled",
 }: IndiaNseSectionProps) {
   const [selectedPreset, setSelectedPreset] = useState<LensPreset>("all");
+  const [selectedExchange, setSelectedExchange] = useState<"ALL" | "NSE" | "BSE">("ALL");
   const [selectedSector, setSelectedSector] = useState("ALL");
   const [lensQuery, setLensQuery] = useState("");
   const [remoteSearchState, setRemoteSearchState] = useState<{
@@ -189,18 +190,18 @@ export default function IndiaNseSection({
   );
 
   const combinedStocks = useMemo(() => {
-    const bySymbol = new Map<string, IndiaStock>();
+    const byChart = new Map<string, IndiaStock>();
     for (const s of stocks) {
-      bySymbol.set(s.symbol, s);
+      byChart.set(s.chartSymbol, s);
     }
     if (trimmedQuery) {
       for (const r of remoteSearchResults) {
-        if (!bySymbol.has(r.symbol)) {
-          bySymbol.set(r.symbol, r);
+        if (!byChart.has(r.chartSymbol)) {
+          byChart.set(r.chartSymbol, r);
         }
       }
     }
-    return Array.from(bySymbol.values());
+    return Array.from(byChart.values());
   }, [stocks, remoteSearchResults, trimmedQuery]);
 
   const sectors = useMemo(() => {
@@ -218,6 +219,11 @@ export default function IndiaNseSection({
     const q = lensQuery.trim().toLowerCase();
 
     let list = combinedStocks.filter((stock) => {
+      const stockExchange =
+        stock.exchange || (stock.chartSymbol.startsWith("BSE:") ? "BSE" : "NSE");
+      if (selectedExchange !== "ALL" && stockExchange !== selectedExchange) {
+        return false;
+      }
       if (selectedSector !== "ALL" && stock.sector !== selectedSector) {
         return false;
       }
@@ -291,7 +297,7 @@ export default function IndiaNseSection({
     }
 
     return list;
-  }, [combinedStocks, selectedPreset, selectedSector, lensQuery]);
+  }, [combinedStocks, selectedPreset, selectedExchange, selectedSector, lensQuery]);
 
   const displayedStocks =
     showAllIndia ||
@@ -304,7 +310,9 @@ export default function IndiaNseSection({
 
   const isIndexChart =
     selectedChartSymbol.includes("NIFTY") ||
-    selectedChartSymbol.includes("CNX");
+    selectedChartSymbol.includes("CNX") ||
+    selectedChartSymbol.includes("SENSEX") ||
+    selectedChartSymbol.includes("BANKEX");
 
   const chartEffectiveRate = isIndexChart
     ? 1
@@ -339,9 +347,10 @@ export default function IndiaNseSection({
     for (const s of [...stocks, ...pinnedRemoteStocks, ...remoteSearchResults]) {
       if (!seen.has(s.chartSymbol)) {
         seen.add(s.chartSymbol);
+        const exLabel = s.exchange || (s.chartSymbol.startsWith("BSE:") ? "BSE" : "NSE");
         opts.push({
           symbol: s.chartSymbol,
-          label: `${s.name} (NSE:${s.symbol})`,
+          label: `${s.name} (${exLabel}:${s.symbol})`,
         });
       }
     }
@@ -379,7 +388,7 @@ export default function IndiaNseSection({
         <div>
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
-              🇮🇳 INDIA · NSE MARKET LENS
+              🇮🇳 INDIAN MARKET · NSE &amp; BSE
             </span>
             {stocks.length > 0 && (
               <span className="rounded-full border border-slate-700 bg-[var(--mtk-control)] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
@@ -404,11 +413,11 @@ export default function IndiaNseSection({
           </div>
 
           <h2 className="text-2xl font-semibold text-white">
-            Indian Stock Market — NSE Market Lens
+            Indian Stock Market
           </h2>
           <p className="mt-0.5 text-sm text-slate-400">
-            Live NIFTY indices, Market Lens P/E, P/B, ROE &amp; 50/200 DMA
-            screener for NSE equities.{" "}
+            Live NIFTY &amp; SENSEX indices, P/E, P/B, ROE, ROCE &amp; 50/200 DMA
+            screener for NSE &amp; BSE equities.{" "}
             {effectiveCurrency === "INR" ? (
               <>
                 Shown strictly in native{" "}
@@ -451,21 +460,12 @@ export default function IndiaNseSection({
             </button>
           </div>
 
-          <a
-            href="https://marketlens.nseindia.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-lg border border-amber-500/40 bg-[var(--mtk-card)] px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/10"
-          >
-            Official NSE Market Lens ↗
-          </a>
-
           <button
             type="button"
             onClick={onRefresh}
             className="rounded-lg border border-emerald-500/40 bg-[var(--mtk-control)] px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400 hover:text-slate-950"
           >
-            Refresh NSE
+            Refresh Market
           </button>
         </div>
       </div>
@@ -531,21 +531,44 @@ export default function IndiaNseSection({
               type="search"
               value={lensQuery}
               onChange={(e) => setLensQuery(e.target.value)}
-              placeholder='Search all 2,826 NSE stocks (e.g. HAL, SUZLON, DMART) or try "high roe", "low pe", "breakout"...'
+              placeholder='Search NSE & BSE stocks (e.g. HAL, BHEL, DMART) or try "high roe", "low pe", "breakout"...'
               className="w-full rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-400"
             />
             {lensQuery.trim().length >= 2 && (
               <p className="mt-1 text-[11px] text-slate-400">
                 {remoteSearchLoading
-                  ? "Searching all 2,826 NSE equities via Angel One SmartAPI..."
+                  ? "Searching NSE & BSE equities via Angel One SmartAPI..."
                   : remoteSearchResults.length > 0
-                    ? `Showing NIFTY 50 + ${remoteSearchResults.filter((r) => !stocks.some((s) => s.symbol === r.symbol)).length} additional NSE matches`
-                    : "Searching NIFTY 50 leaders"}
+                    ? `Showing Indian Market + ${remoteSearchResults.filter((r) => !stocks.some((s) => s.chartSymbol === r.chartSymbol)).length} additional NSE & BSE matches`
+                    : "Searching NSE & BSE leaders"}
               </p>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] p-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] p-1">
+              {(["ALL", "NSE", "BSE"] as const).map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => {
+                    setSelectedExchange(ex);
+                    setShowAllIndia(false);
+                  }}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                    selectedExchange === ex
+                      ? ex === "BSE"
+                        ? "bg-cyan-400 text-slate-950"
+                        : "bg-amber-400 text-slate-950"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {ex === "ALL" ? "All (NSE+BSE)" : ex}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] p-1">
             <button
               type="button"
               onClick={() => setViewMode("cards")}
@@ -569,9 +592,10 @@ export default function IndiaNseSection({
               Screener Table
             </button>
           </div>
+          </div>
         </div>
 
-        {/* Ready-Made NSE Market Lens Screens */}
+        {/* Ready-Made Market Screens */}
         <div className="flex flex-wrap gap-2">
           {LENS_PRESETS.map((preset) => (
             <button
@@ -658,8 +682,8 @@ export default function IndiaNseSection({
 
             return (
               <RgbCard
-                key={stock.symbol}
-                variant="india"
+                key={stock.chartSymbol}
+                variant={stock.exchange === "BSE" ? "gemini" : "india"}
                 className={`flex h-full flex-col justify-between bg-[var(--mtk-card)] p-4 ${
                   selected ? "ring-1 ring-amber-400/70" : ""
                 }`}
@@ -671,8 +695,14 @@ export default function IndiaNseSection({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                        NSE · {stock.sector}
+                      <p
+                        className={`text-[10px] font-bold uppercase tracking-wider ${
+                          stock.exchange === "BSE"
+                            ? "text-cyan-300"
+                            : "text-amber-300"
+                        }`}
+                      >
+                        {stock.exchange || "NSE"} · {stock.sector}
                       </p>
                       <h3 className="mt-0.5 truncate text-base font-bold text-white">
                         {stock.symbol}
@@ -848,7 +878,7 @@ export default function IndiaNseSection({
                 const added = isInWatchlist(s.symbol);
                 return (
                   <tr
-                    key={s.symbol}
+                    key={s.chartSymbol}
                     className="transition hover:bg-[var(--mtk-active)]"
                   >
                     <td className="px-3.5 py-2.5">
@@ -858,6 +888,15 @@ export default function IndiaNseSection({
                         className="text-left font-bold text-white hover:text-amber-300"
                       >
                         {s.symbol}
+                        <span
+                          className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${
+                            s.exchange === "BSE"
+                              ? "bg-cyan-500/20 text-cyan-300"
+                              : "bg-amber-500/20 text-amber-300"
+                          }`}
+                        >
+                          {s.exchange || "NSE"}
+                        </span>
                         <span className="block text-[11px] font-normal text-slate-400">
                           {s.name}
                         </span>
@@ -984,20 +1023,24 @@ export default function IndiaNseSection({
             >
               {showAllIndia
                 ? "Show Less ↑"
-                : `View All ${screenedStocks.length} NSE Stocks ↓`}
+                : `View All ${screenedStocks.length} ${
+                    selectedExchange === "ALL"
+                      ? "Indian"
+                      : selectedExchange
+                  } Stocks ↓`}
             </button>
           </div>
         )}
 
-      {/* Dedicated NSE Chart */}
+      {/* Dedicated Indian Market Chart */}
       <div id="india-nse-chart" className="mt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="mb-1 text-xl font-semibold text-white">
-              {activeLabel} ({selectedChartSymbol}) NSE Chart
+              {activeLabel} ({selectedChartSymbol}) Chart
             </h3>
             <p className="text-sm text-slate-400">
-              Click any NSE index or stock above, or switch tickers below.
+              Click any NIFTY, SENSEX, NSE, or BSE equity above, or switch tickers below.
             </p>
           </div>
 
@@ -1005,7 +1048,7 @@ export default function IndiaNseSection({
             type="button"
             onClick={() =>
               onAskAi(
-                `Analyze Indian NSE asset ${activeLabel} (${selectedChartSymbol}) with Bullish/Bearish verdict, day prediction, fundamentals, and risks.`,
+                `Analyze Indian stock ${activeLabel} (${selectedChartSymbol}) with Bullish/Bearish verdict, day prediction, fundamentals, and risks.`,
                 activeStockMeta?.yahooSymbol || activeIndexMeta?.symbol
               )
             }
@@ -1021,7 +1064,7 @@ export default function IndiaNseSection({
             htmlFor="india-nse-chart-select"
             className="mb-2 block text-sm text-slate-400"
           >
-            Select an NSE stock or index
+            Select an NSE or BSE stock / index
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -1040,9 +1083,12 @@ export default function IndiaNseSection({
               <button
                 type="button"
                 onClick={() => {
+                  const defaultSuffix = selectedChartSymbol.startsWith("BSE:")
+                    ? "BO"
+                    : "NS";
                   const rawSym = !isIndexChart
                     ? activeStockMeta?.yahooSymbol ||
-                      `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.NS`
+                      `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.${defaultSuffix}`
                     : "RELIANCE.NS";
                   onOpenFinancialIntel(rawSym);
                 }}
@@ -1069,19 +1115,32 @@ export default function IndiaNseSection({
 
       {stocks.length > 0 && (
         <TopMoversStrip
-          marketLabel="NSE India"
-          items={stocks.map(
-            (s): TopMoverItem => ({
-              symbol: s.symbol,
-              name: s.name,
-              priceText: `₹${s.price.toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}`,
-              percentChange: Number(s.percentChange),
-              chartSymbol: s.chartSymbol,
-            })
-          )}
+          marketLabel={
+            selectedExchange === "ALL"
+              ? "Indian Market (NSE & BSE)"
+              : `${selectedExchange} India`
+          }
+          items={(() => {
+            const seen = new Set<string>();
+            const list: TopMoverItem[] = [];
+            for (const s of stocks) {
+              const ex = s.exchange || (s.chartSymbol.startsWith("BSE:") ? "BSE" : "NSE");
+              if (selectedExchange !== "ALL" && ex !== selectedExchange) continue;
+              if (seen.has(s.symbol)) continue;
+              seen.add(s.symbol);
+              list.push({
+                symbol: s.symbol,
+                name: `${s.name} · ${ex}`,
+                priceText: `₹${s.price.toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`,
+                percentChange: Number(s.percentChange),
+                chartSymbol: s.chartSymbol,
+              });
+            }
+            return list;
+          })()}
           selectedChartSymbol={selectedChartSymbol}
           onSelectChartSymbol={(chartSym) => handleSelectChart(chartSym)}
         />
@@ -1089,12 +1148,14 @@ export default function IndiaNseSection({
 
       <FinancialStatementEngineSection
         scope="india"
-        title="Indian Equities (NSE) Statement & Red-Flag Analyzer"
+        title="Indian Equities (NSE & BSE) Statement & Red-Flag Analyzer"
         defaultTickers={["RELIANCE.NS", "TCS.NS", "INFY.NS", "ITC.NS"]}
         syncedSymbol={
           !isIndexChart
             ? activeStockMeta?.yahooSymbol ||
-              `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.NS`
+              `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.${
+                selectedChartSymbol.startsWith("BSE:") ? "BO" : "NS"
+              }`
             : undefined
         }
         onAskAi={onAskAi}

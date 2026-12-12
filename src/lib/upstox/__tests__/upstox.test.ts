@@ -29,6 +29,7 @@ import {
 import { NSE_EQUITY_TOKENS } from "../../../data/nseScripTokens";
 import { GET as indiaStreamGet } from "../../../app/api/india/stream/route";
 import { resetIndiaProviderSelectorForTests } from "../../india/providerSelector";
+import { BSE_STOCKS } from "../../india/universe";
 import { fetchUpstoxRestQuotes } from "../rest";
 
 const ENV_BACKUP: Record<string, string | undefined> = {};
@@ -467,7 +468,18 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
             : `NSE_EQ|TEST_${sym}`,
       name: sym,
     }));
-    seedUpstoxInstrumentsForTests(fullUniverse);
+    seedUpstoxInstrumentsForTests(fullUniverse, "NSE");
+    seedUpstoxInstrumentsForTests(
+      BSE_STOCKS.map((s) => ({
+        tradingSymbol: s.symbol,
+        instrumentKey:
+          s.symbol === "RELIANCE"
+            ? "BSE_EQ|INE002A01018"
+            : `BSE_EQ|TEST_${s.symbol}`,
+        name: s.name,
+      })),
+      "BSE"
+    );
 
     let yahooCallsDuringDev = 0;
     globalThis.fetch = async (input) => {
@@ -500,13 +512,31 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
               net_change: 77.0,
               timestamp: Date.now(),
             };
+          } else if (key === "BSE_INDEX|SENSEX") {
+            data["BSE_INDEX:SENSEX"] = {
+              instrument_token: key,
+              last_price: 81520.0,
+              prev_close_price: 81200.0,
+              net_change: 320.0,
+              timestamp: Date.now(),
+            };
+          } else if (key === "BSE_EQ|INE002A01018") {
+            data["BSE_EQ:RELIANCE"] = {
+              instrument_token: key,
+              last_price: 2976.5,
+              prev_close_price: 2951.0,
+              net_change: 25.5,
+              ohlc: { open: 2956, high: 2982, low: 2949, close: 2951 },
+              timestamp: Date.now(),
+            };
           } else {
             const label = key.replace("|", ":");
+            const isIdx = key.startsWith("NSE_INDEX|") || key.startsWith("BSE_INDEX|");
             data[label] = {
               instrument_token: key,
-              last_price: key.startsWith("NSE_INDEX|") ? 22500.0 : 1500.0,
-              prev_close_price: key.startsWith("NSE_INDEX|") ? 22400.0 : 1485.0,
-              net_change: key.startsWith("NSE_INDEX|") ? 100.0 : 15.0,
+              last_price: isIdx ? 22500.0 : 1500.0,
+              prev_close_price: isIdx ? 22400.0 : 1485.0,
+              net_change: isIdx ? 100.0 : 15.0,
               timestamp: Date.now(),
             };
           }
@@ -554,15 +584,20 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
     const devJson = JSON.parse(rawBody) as {
       provider: string;
       dataFreshness: string;
-      indices: Array<{ symbol: string; price: number; sourceProvider?: string }>;
-      stocks: Array<{ symbol: string; price: number; sourceProvider?: string }>;
+      indices: Array<{ symbol: string; price: number; exchange?: string; sourceProvider?: string }>;
+      stocks: Array<{ symbol: string; yahooSymbol?: string; exchange?: string; price: number; sourceProvider?: string }>;
     };
     assert.equal(devJson.provider, "upstox");
     assert.equal(devJson.dataFreshness, "rest_snapshot");
     assert.equal(devJson.indices.find((i) => i.symbol === "^NSEI")?.price, 24777.0);
-    const devRel = devJson.stocks.find((s) => s.symbol === "RELIANCE");
+    assert.equal(devJson.indices.find((i) => i.symbol === "^BSESN")?.price, 81520.0);
+    const devRel = devJson.stocks.find((s) => s.symbol === "RELIANCE" && s.exchange !== "BSE");
     assert.equal(devRel?.price, 2975.0);
     assert.equal(devRel?.sourceProvider, "upstox_rest");
+    const devBseRel = devJson.stocks.find((s) => s.yahooSymbol === "RELIANCE.BO");
+    assert.equal(devBseRel?.exchange, "BSE");
+    assert.equal(devBseRel?.price, 2976.5);
+    assert.equal(devBseRel?.sourceProvider, "upstox_rest");
 
     // Production mode MUST block Upstox and fall back to Yahoo (or Angel One if configured)
     setTestEnv({ NODE_ENV: "production", UPSTOX_ANALYTICS_TOKEN: secretToken });

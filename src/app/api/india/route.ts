@@ -1,9 +1,10 @@
 import {
-  fetchAngelOneNseQuotes,
+  ANGEL_BSE_TOKENS,
+  fetchAngelOneQuotesByExchange,
   getLastAngelStatus,
   isAngelOneConfigured,
   NSE_EQUITY_UNIVERSE_COUNT,
-  resolveAngelNseToken,
+  resolveAngelIndiaToken,
   searchAngelNseEquities,
   type AngelOneQuote,
 } from "@/lib/angelOne";
@@ -19,7 +20,11 @@ import {
   hydrateIndiaFundamentals,
   type IndiaStaticFundamental,
 } from "@/lib/india/fundamentals";
-import { NSE_INDICES, NSE_STOCKS } from "@/lib/india/universe";
+import {
+  ALL_INDIA_INDICES,
+  BSE_STOCKS,
+  NSE_STOCKS,
+} from "@/lib/india/universe";
 import { getYahooAuth } from "@/lib/quantModel";
 import {
   fetchUpstoxPrivateMarketQuotes,
@@ -38,6 +43,7 @@ export type IndiaIndex = {
   symbol: string;
   chartSymbol: string;
   name: string;
+  exchange?: "NSE" | "BSE";
   price: number;
   change: number;
   percentChange: number;
@@ -52,6 +58,7 @@ export type IndiaStock = {
   symbol: string;
   yahooSymbol: string;
   chartSymbol: string;
+  exchange?: "NSE" | "BSE";
   name: string;
   sector: string;
   price: number;
@@ -211,6 +218,7 @@ async function resolveIndiaStockRow(
     symbol: string;
     name: string;
     fallbackSector: string;
+    exchange?: "NSE" | "BSE";
   },
   angelQuotes: Map<string, AngelOneQuote>,
   batchQuotes: Map<string, Record<string, unknown>>,
@@ -226,13 +234,19 @@ async function resolveIndiaStockRow(
   selectedProvider: IndiaProviderId | null;
   sourceTimestampMs: number | null;
 }> {
-  const token = resolveAngelNseToken(item.yahooSymbol);
+  const exchange: "NSE" | "BSE" =
+    item.exchange ??
+    (item.yahooSymbol.toUpperCase().endsWith(".BO") ? "BSE" : "NSE");
+  const angelResolved = resolveAngelIndiaToken(item.yahooSymbol);
+  const token = angelResolved?.token ?? null;
   const uq =
-    upstoxQuotes.get(item.symbol.toUpperCase()) ??
-    upstoxQuotes.get(item.yahooSymbol.toUpperCase());
+    upstoxQuotes.get(item.yahooSymbol.toUpperCase()) ??
+    (exchange === "NSE" ? upstoxQuotes.get(item.symbol.toUpperCase()) : undefined);
   const aq = token ? angelQuotes.get(token) : undefined;
   const q = batchQuotes.get(item.yahooSymbol.toUpperCase());
-  const sf = screenerMap.get(item.yahooSymbol.toUpperCase());
+  const sf =
+    screenerMap.get(item.yahooSymbol.toUpperCase()) ??
+    screenerMap.get(`${item.symbol.toUpperCase()}.NS`);
 
   const candidates: ProviderCandidateQuote[] = [];
   const expectedByProvider: Partial<Record<IndiaProviderId, string[]>> = {};
@@ -412,7 +426,8 @@ async function resolveIndiaStockRow(
     stock: {
       symbol: item.symbol,
       yahooSymbol: item.yahooSymbol,
-      chartSymbol: `NSE:${item.symbol}`,
+      chartSymbol: `${exchange}:${item.symbol}`,
+      exchange,
       name:
         typeof q?.shortName === "string" && q.shortName.trim()
           ? q.shortName.replace(/\s+(LIMITED|LTD\.?)$/i, "").trim()
@@ -454,8 +469,12 @@ function findUncoveredAfterUpstox(
   upstoxQuotes: Map<string, UpstoxQuote>
 ): string[] {
   return symbols.filter((sym) => {
-    const shortSym = sym.replace(/\.NS$/i, "").toUpperCase();
-    return !upstoxQuotes.has(shortSym) && !upstoxQuotes.has(sym.toUpperCase());
+    const upper = sym.toUpperCase();
+    if (upstoxQuotes.has(upper)) return false;
+    if (upper.endsWith(".NS")) {
+      return !upstoxQuotes.has(upper.slice(0, -3));
+    }
+    return true;
   });
 }
 
@@ -465,11 +484,12 @@ function findUncoveredIndiaSymbols(
   angelQuotes: Map<string, AngelOneQuote>
 ): string[] {
   return symbols.filter((sym) => {
-    const shortSym = sym.replace(/\.NS$/i, "").toUpperCase();
+    const upper = sym.toUpperCase();
     const hasUpstox =
-      upstoxQuotes.has(shortSym) || upstoxQuotes.has(sym.toUpperCase());
-    const token = resolveAngelNseToken(sym);
-    const hasAngel = Boolean(token && angelQuotes.has(token));
+      upstoxQuotes.has(upper) ||
+      (upper.endsWith(".NS") && upstoxQuotes.has(upper.slice(0, -3)));
+    const resolved = resolveAngelIndiaToken(sym);
+    const hasAngel = Boolean(resolved && angelQuotes.has(resolved.token));
     return !hasUpstox && !hasAngel;
   });
 }
@@ -477,15 +497,27 @@ function findUncoveredIndiaSymbols(
 async function fetchAllIndiaMarketData(
   forceRefresh = false
 ): Promise<IndiaMarketPayload> {
+  const allStocksUniverse = [...NSE_STOCKS, ...BSE_STOCKS];
   const allSymbols = [
-    ...NSE_INDICES.map((i) => i.symbol),
-    ...NSE_STOCKS.map((s) => s.yahooSymbol),
+    ...ALL_INDIA_INDICES.map((i) => i.symbol),
+    ...allStocksUniverse.map((s) => s.yahooSymbol),
   ];
+
+  // Deduplicate Screener fundamental lookups by base company ticker (.NS covers shared BSE peers cleanly)
+  const uniqueScreenerSymbols: string[] = [];
+  const seenBaseSlugs = new Set<string>();
+  for (const s of allStocksUniverse) {
+    const bare = s.symbol.toUpperCase();
+    if (!seenBaseSlugs.has(bare)) {
+      seenBaseSlugs.add(bare);
+      uniqueScreenerSymbols.push(s.yahooSymbol);
+    }
+  }
 
   const upstoxPrivateEnabled = isUpstoxPrivateModeEnabled();
   const upstoxStart = Date.now();
   const screenerFundamentalsPromise = hydrateIndiaFundamentals(
-    NSE_STOCKS.map((s) => s.yahooSymbol),
+    uniqueScreenerSymbols,
     { priorityCount: 16, syncBudgetMs: 2400 }
   );
 
@@ -531,14 +563,28 @@ async function fetchAllIndiaMarketData(
 
   // Call Angel One only when Upstox is disabled (production) or left symbols uncovered
   const missingAfterUpstox = findUncoveredAfterUpstox(allSymbols, upstoxQuotes);
-  const missingTokens = missingAfterUpstox
-    .map((s) => resolveAngelNseToken(s))
-    .filter((t): t is string => Boolean(t));
+  const missingNseTokens: string[] = [];
+  const missingBseTokens: string[] = [];
+  for (const s of missingAfterUpstox) {
+    const resolved = resolveAngelIndiaToken(s);
+    if (!resolved) continue;
+    if (resolved.exchange === "BSE") {
+      missingBseTokens.push(resolved.token);
+    } else {
+      missingNseTokens.push(resolved.token);
+    }
+  }
 
   let angelQuotes = new Map<string, AngelOneQuote>();
-  if (missingTokens.length > 0 && isAngelOneConfigured()) {
+  if (
+    (missingNseTokens.length > 0 || missingBseTokens.length > 0) &&
+    isAngelOneConfigured()
+  ) {
     const angelStart = Date.now();
-    angelQuotes = await fetchAngelOneNseQuotes(missingTokens);
+    angelQuotes = await fetchAngelOneQuotesByExchange({
+      NSE: missingNseTokens,
+      BSE: missingBseTokens,
+    });
     angelMs = Date.now() - angelStart;
     recordProviderRequestOutcome({
       provider: "angel_one",
@@ -578,8 +624,9 @@ async function fetchAllIndiaMarketData(
   let newestSourceTimestampMs: number | null = null;
 
   const indexResults = await Promise.all(
-    NSE_INDICES.map(async (idx): Promise<IndiaIndex | null> => {
-      const token = resolveAngelNseToken(idx.symbol);
+    ALL_INDIA_INDICES.map(async (idx): Promise<IndiaIndex | null> => {
+      const angelResolved = resolveAngelIndiaToken(idx.symbol);
+      const token = angelResolved?.token ?? null;
       const uq = upstoxQuotes.get(idx.symbol.toUpperCase());
       const aq = token ? angelQuotes.get(token) : undefined;
       const q = batchQuotes.get(idx.symbol.toUpperCase());
@@ -713,6 +760,7 @@ async function fetchAllIndiaMarketData(
         symbol: idx.symbol,
         chartSymbol: idx.chartSymbol,
         name: idx.name,
+        exchange: idx.exchange ?? "NSE",
         price: chosen.ltp,
         change: chosen.netChange,
         percentChange: chosen.percentChange,
@@ -730,7 +778,7 @@ async function fetchAllIndiaMarketData(
   const indices = indexResults.filter((x): x is IndiaIndex => x !== null);
 
   const stockOutcomes = await Promise.all(
-    NSE_STOCKS.map((item) =>
+    allStocksUniverse.map((item) =>
       resolveIndiaStockRow(
         item,
         angelQuotes,
@@ -738,10 +786,11 @@ async function fetchAllIndiaMarketData(
         upstoxQuotes,
         screenerMap,
         {
-        upstoxMs,
-        angelMs,
-        yahooMs,
-      })
+          upstoxMs,
+          angelMs,
+          yahooMs,
+        }
+      )
     )
   );
   const stocks: IndiaStock[] = [];
@@ -809,20 +858,57 @@ async function fetchAllIndiaMarketData(
     providerHealth,
     source:
       activeDetailedProvider === "upstox_ws"
-        ? "Upstox Feed V3 WebSocket (Private Dev) + Market Lens"
+        ? "Upstox Feed V3 WebSocket (Private Dev) · NSE & BSE"
         : activeDetailedProvider === "upstox_rest"
-          ? "Upstox V3 REST Snapshot (Private Dev) + Market Lens"
+          ? "Upstox V3 REST Snapshot (Private Dev) · NSE & BSE"
           : provider === "angel_one"
-            ? "Angel One SmartAPI (Live NSE Exchange Feed) + Market Lens"
-            : "NSE India Feed (Yahoo Finance + Market Lens)",
+            ? "Angel One SmartAPI (Live NSE & BSE Exchange Feed)"
+            : "Indian Market Feed (NSE & BSE)",
     marketLensPortal: "https://marketlens.nseindia.com",
     totalUniverse: NSE_EQUITY_UNIVERSE_COUNT,
   };
 }
 
-async function searchAllNseStocks(rawQuery: string) {
-  const matches = searchAngelNseEquities(rawQuery, 12);
-  if (matches.length === 0) {
+async function searchAllIndiaStocks(rawQuery: string) {
+  const normalizedQ = rawQuery.trim().toUpperCase();
+  const explicitBse = normalizedQ.startsWith("BSE:") || normalizedQ.endsWith(".BO");
+  const explicitNse = normalizedQ.startsWith("NSE:") || normalizedQ.endsWith(".NS");
+  const bareQuery = normalizedQ
+    .replace(/^(NSE|BSE):/, "")
+    .replace(/\.(NS|BO)$/, "");
+
+  const nseMatches = explicitBse ? [] : searchAngelNseEquities(bareQuery, 10);
+  const bseMatches = explicitNse
+    ? []
+    : Object.entries(ANGEL_BSE_TOKENS)
+        .filter(([k]) => !k.startsWith("^") && !k.startsWith("BSE:") && k.includes(bareQuery))
+        .slice(0, 6)
+        .map(([ticker, token]) => ({ ticker, token }));
+
+  const searchItems: Array<{
+    yahooSymbol: string;
+    symbol: string;
+    name: string;
+    fallbackSector: string;
+    exchange: "NSE" | "BSE";
+  }> = [
+    ...nseMatches.map((m) => ({
+      yahooSymbol: `${m.ticker}.NS`,
+      symbol: m.ticker,
+      name: m.ticker,
+      fallbackSector: "NSE Equity",
+      exchange: "NSE" as const,
+    })),
+    ...bseMatches.map((m) => ({
+      yahooSymbol: `${m.ticker}.BO`,
+      symbol: m.ticker,
+      name: m.ticker,
+      fallbackSector: "BSE Equity",
+      exchange: "BSE" as const,
+    })),
+  ].slice(0, 14);
+
+  if (searchItems.length === 0) {
     return {
       results: [] as IndiaStock[],
       totalUniverse: NSE_EQUITY_UNIVERSE_COUNT,
@@ -834,7 +920,7 @@ async function searchAllNseStocks(rawQuery: string) {
     };
   }
 
-  const yahooSymbols = matches.map((m) => `${m.ticker}.NS`);
+  const yahooSymbols = searchItems.map((m) => m.yahooSymbol);
 
   const upstoxSearchResult = isUpstoxPrivateModeEnabled()
     ? await fetchUpstoxPrivateMarketQuotes(yahooSymbols, { preferStream: false })
@@ -846,22 +932,37 @@ async function searchAllNseStocks(rawQuery: string) {
         status: getLastUpstoxStatus(),
       };
 
-  const searchScreenerPromise = hydrateIndiaFundamentals(yahooSymbols, {
-    priorityCount: Math.min(yahooSymbols.length, 12),
-    syncBudgetMs: 1800,
-  });
+  const uniqueSearchScreenerSymbols = Array.from(
+    new Set(searchItems.map((m) => `${m.symbol}.NS`))
+  );
+  const searchScreenerPromise = hydrateIndiaFundamentals(
+    uniqueSearchScreenerSymbols,
+    {
+      priorityCount: Math.min(uniqueSearchScreenerSymbols.length, 10),
+      syncBudgetMs: 1800,
+    }
+  );
 
   const missingSearchAfterUpstox = findUncoveredAfterUpstox(
     yahooSymbols,
     upstoxSearchResult.quotesBySymbol
   );
-  const missingSearchTokens = missingSearchAfterUpstox
-    .map((sym) => resolveAngelNseToken(sym))
-    .filter((t): t is string => Boolean(t));
+  const missingSearchNse: string[] = [];
+  const missingSearchBse: string[] = [];
+  for (const sym of missingSearchAfterUpstox) {
+    const resolved = resolveAngelIndiaToken(sym);
+    if (!resolved) continue;
+    if (resolved.exchange === "BSE") missingSearchBse.push(resolved.token);
+    else missingSearchNse.push(resolved.token);
+  }
 
   const angelQuotes =
-    missingSearchTokens.length > 0 && isAngelOneConfigured()
-      ? await fetchAngelOneNseQuotes(missingSearchTokens)
+    (missingSearchNse.length > 0 || missingSearchBse.length > 0) &&
+    isAngelOneConfigured()
+      ? await fetchAngelOneQuotesByExchange({
+          NSE: missingSearchNse,
+          BSE: missingSearchBse,
+        })
       : new Map<string, AngelOneQuote>();
 
   const missingSearchSymbols = findUncoveredIndiaSymbols(
@@ -877,14 +978,9 @@ async function searchAllNseStocks(rawQuery: string) {
   ]);
 
   const rows = await Promise.all(
-    matches.map((m) =>
+    searchItems.map((item) =>
       resolveIndiaStockRow(
-        {
-          yahooSymbol: `${m.ticker}.NS`,
-          symbol: m.ticker,
-          name: m.ticker,
-          fallbackSector: "NSE Equity",
-        },
+        item,
         angelQuotes,
         batchQuotes,
         upstoxSearchResult.quotesBySymbol,
@@ -927,7 +1023,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("q") || "").trim();
     if (searchQuery.length >= 2) {
-      const searchResult = await searchAllNseStocks(searchQuery);
+      const searchResult = await searchAllIndiaStocks(searchQuery);
       return NextResponse.json(searchResult);
     }
 

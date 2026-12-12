@@ -1012,16 +1012,20 @@ export default function MarketHeatmapSection({
   }, [usStocks, sizingMode, displayCurrency, displayRate, displaySymbol, inrPerUsd]);
 
   const indiaTiles = useMemo<HeatmapTileInput[]>(() => {
-    return indiaStocks.map((s) => {
+    const seen = new Set<string>();
+    const list: HeatmapTileInput[] = [];
+    for (const s of indiaStocks) {
+      if (seen.has(s.symbol)) continue;
+      seen.add(s.symbol);
       const mcapCr =
         s.marketCapCr !== null && s.marketCapCr > 0 ? s.marketCapCr : null;
       const mcapLabel =
         mcapCr !== null ? `₹${mcapCr.toLocaleString("en-IN")} Cr` : "";
-      return {
-        id: `india:${s.symbol}`,
+      list.push({
+        id: `india:${s.chartSymbol}`,
         symbol: s.symbol,
         name: s.name,
-        sector: s.sector || "NSE Leaders",
+        sector: s.sector || "Indian Leaders",
         priceDisplay: formatConvertedPrice(
           s.price,
           "INR",
@@ -1038,8 +1042,9 @@ export default function MarketHeatmapSection({
             : 1,
         chartSymbol: s.chartSymbol,
         market: "india" as const,
-      };
-    });
+      });
+    }
+    return list;
   }, [
     indiaStocks,
     sizingMode,

@@ -309,7 +309,7 @@ export default function TradingViewHeroStage({
             href="#india-nse"
             className="rounded-full border border-amber-500/40 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:-translate-y-0.5 hover:border-amber-400"
           >
-            India NSE ({indiaCount})
+            Indian Market ({indiaCount})
           </a>
           <a
             href="#ipo"

@@ -35,6 +35,38 @@ export const ANGEL_NSE_TOKENS: Record<string, string> = {
   "NSE:CNXPHARMA": "99926023",
 };
 
+export const ANGEL_BSE_TOKENS: Record<string, string> = {
+  "^BSESN": "99919000",
+  "^BSEBANK": "99919012",
+  "BSE:SENSEX": "99919000",
+  "BSE:BANKEX": "99919012",
+  RELIANCE: "500325",
+  TCS: "532540",
+  HDFCBANK: "500180",
+  ICICIBANK: "532174",
+  INFY: "500209",
+  SBIN: "500112",
+  LT: "500510",
+  ITC: "500875",
+  BHARTIARTL: "532454",
+  HINDUNILVR: "500696",
+  BAJFINANCE: "500034",
+  SUNPHARMA: "524715",
+  MARUTI: "532500",
+  AXISBANK: "532215",
+  WIPRO: "507685",
+  TATASTEEL: "500470",
+  KOTAKBANK: "500247",
+  TITAN: "500114",
+  ADANIPORTS: "532921",
+  BHEL: "500103",
+  TATACHEM: "500770",
+  DIXON: "540699",
+  HAL: "541154",
+  SUZLON: "532667",
+  PNB: "532461",
+};
+
 export function resolveAngelNseToken(symbolOrYahoo: string): string | null {
   const upper = symbolOrYahoo.trim().toUpperCase();
   if (!upper) return null;
@@ -48,6 +80,26 @@ export function resolveAngelNseToken(symbolOrYahoo: string): string | null {
     ticker = ticker.slice(0, -3);
   }
   return NSE_EQUITY_TOKENS[ticker] || null;
+}
+
+export function resolveAngelIndiaToken(
+  symbolOrYahoo: string
+): { exchange: "NSE" | "BSE"; token: string } | null {
+  const upper = symbolOrYahoo.trim().toUpperCase();
+  if (!upper) return null;
+
+  if (ANGEL_BSE_TOKENS[upper]) {
+    return { exchange: "BSE", token: ANGEL_BSE_TOKENS[upper] };
+  }
+  if (upper.startsWith("BSE:") || upper.endsWith(".BO")) {
+    const bare = upper.replace(/^BSE:/, "").replace(/\.BO$/, "");
+    const bseTok = ANGEL_BSE_TOKENS[bare];
+    if (bseTok) return { exchange: "BSE", token: bseTok };
+    return null;
+  }
+
+  const nseTok = resolveAngelNseToken(upper);
+  return nseTok ? { exchange: "NSE", token: nseTok } : null;
 }
 
 export function searchAngelNseEquities(
@@ -211,17 +263,33 @@ function toFinite(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export async function fetchAngelOneNseQuotes(
-  tokens: string[]
-): Promise<Map<string, AngelOneQuote>> {
+export async function fetchAngelOneQuotesByExchange(tokensByExchange: {
+  NSE?: string[];
+  BSE?: string[];
+}): Promise<Map<string, AngelOneQuote>> {
+  const nseUnique = Array.from(new Set((tokensByExchange.NSE ?? []).filter(Boolean)));
+  const bseUnique = Array.from(new Set((tokensByExchange.BSE ?? []).filter(Boolean)));
+  const combined: Array<{ exch: "NSE" | "BSE"; token: string }> = [
+    ...nseUnique.map((token) => ({ exch: "NSE" as const, token })),
+    ...bseUnique.map((token) => ({ exch: "BSE" as const, token })),
+  ];
+
   const result = new Map<string, AngelOneQuote>();
   const apiKey = process.env.ANGEL_API_KEY?.trim();
-  const uniqueTokens = Array.from(new Set(tokens.filter(Boolean)));
-  if (!apiKey || !isAngelOneConfigured() || uniqueTokens.length === 0) {
+  if (!apiKey || !isAngelOneConfigured() || combined.length === 0) {
     return result;
   }
 
-  const callQuoteEndpoint = async (jwt: string, batch: string[]) => {
+  const callQuoteEndpoint = async (
+    jwt: string,
+    batch: Array<{ exch: "NSE" | "BSE"; token: string }>
+  ) => {
+    const nseBatch = batch.filter((b) => b.exch === "NSE").map((b) => b.token);
+    const bseBatch = batch.filter((b) => b.exch === "BSE").map((b) => b.token);
+    const exchangeTokens: Record<string, string[]> = {};
+    if (nseBatch.length > 0) exchangeTokens.NSE = nseBatch;
+    if (bseBatch.length > 0) exchangeTokens.BSE = bseBatch;
+
     return fetch(
       "https://apiconnect.angelone.in/rest/secure/angelbroking/market/v1/quote/",
       {
@@ -229,9 +297,7 @@ export async function fetchAngelOneNseQuotes(
         headers: buildAngelHeaders(apiKey, jwt),
         body: JSON.stringify({
           mode: "FULL",
-          exchangeTokens: {
-            NSE: batch,
-          },
+          exchangeTokens,
         }),
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
@@ -243,12 +309,12 @@ export async function fetchAngelOneNseQuotes(
     let jwt = await getAngelJwtToken(false);
     if (!jwt) return result;
 
-    // Angel One accepts up to 50 tokens per /quote call (1 req/sec rate limit)
-    for (let i = 0; i < uniqueTokens.length; i += 50) {
+    // Angel One accepts up to 50 total tokens per /quote call (1 req/sec rate limit)
+    for (let i = 0; i < combined.length; i += 50) {
       if (i > 0) {
         await new Promise((r) => setTimeout(r, 1050));
       }
-      const batch = uniqueTokens.slice(i, i + 50);
+      const batch = combined.slice(i, i + 50);
 
       let res = await callQuoteEndpoint(jwt, batch);
       if (res.status === 401) {
@@ -343,10 +409,16 @@ export async function fetchAngelOneNseQuotes(
       }
     }
   } catch {
-    // Caller falls back cleanly to Yahoo Finance quotes
+    // Caller falls back cleanly
   }
 
   return result;
+}
+
+export async function fetchAngelOneNseQuotes(
+  tokens: string[]
+): Promise<Map<string, AngelOneQuote>> {
+  return fetchAngelOneQuotesByExchange({ NSE: tokens });
 }
 
 export type AngelCandle = {
@@ -440,11 +512,12 @@ export async function fetchAngelOneCandles(
   range: string,
   interval = "1d"
 ): Promise<AngelCandle[] | null> {
-  const token = resolveAngelNseToken(yahooSymbol);
+  const resolved = resolveAngelIndiaToken(yahooSymbol);
   const apiKey = process.env.ANGEL_API_KEY?.trim();
-  if (!token || !apiKey || !isAngelOneConfigured()) {
+  if (!resolved || !apiKey || !isAngelOneConfigured()) {
     return null;
   }
+  const { exchange: angelExchange, token } = resolved;
 
   const config =
     ANGEL_INTERVAL_MAP[interval.toLowerCase()] || ANGEL_INTERVAL_MAP["1d"];
@@ -475,7 +548,7 @@ export async function fetchAngelOneCandles(
         method: "POST",
         headers: buildAngelHeaders(apiKey, jwt),
         body: JSON.stringify({
-          exchange: "NSE",
+          exchange: angelExchange,
           symboltoken: token,
           interval: config.apiInterval,
           fromdate,

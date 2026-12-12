@@ -2,19 +2,33 @@ export const NSE_INDICES: Array<{
   symbol: string;
   chartSymbol: string;
   name: string;
+  exchange?: "NSE" | "BSE";
 }> = [
-  { symbol: "^NSEI", chartSymbol: "NSE:NIFTY", name: "NIFTY 50" },
-  { symbol: "^NSEBANK", chartSymbol: "NSE:BANKNIFTY", name: "NIFTY BANK" },
-  { symbol: "^CNXIT", chartSymbol: "NSE:CNXIT", name: "NIFTY IT" },
-  { symbol: "^CNXAUTO", chartSymbol: "NSE:CNXAUTO", name: "NIFTY AUTO" },
-  { symbol: "^CNXPHARMA", chartSymbol: "NSE:CNXPHARMA", name: "NIFTY PHARMA" },
+  { symbol: "^NSEI", chartSymbol: "NSE:NIFTY", name: "NIFTY 50", exchange: "NSE" },
+  { symbol: "^NSEBANK", chartSymbol: "NSE:BANKNIFTY", name: "NIFTY BANK", exchange: "NSE" },
+  { symbol: "^CNXIT", chartSymbol: "NSE:CNXIT", name: "NIFTY IT", exchange: "NSE" },
+  { symbol: "^CNXAUTO", chartSymbol: "NSE:CNXAUTO", name: "NIFTY AUTO", exchange: "NSE" },
+  { symbol: "^CNXPHARMA", chartSymbol: "NSE:CNXPHARMA", name: "NIFTY PHARMA", exchange: "NSE" },
 ];
+
+export const BSE_INDICES: Array<{
+  symbol: string;
+  chartSymbol: string;
+  name: string;
+  exchange: "BSE";
+}> = [
+  { symbol: "^BSESN", chartSymbol: "BSE:SENSEX", name: "SENSEX", exchange: "BSE" },
+  { symbol: "^BSEBANK", chartSymbol: "BSE:BANKEX", name: "BSE BANKEX", exchange: "BSE" },
+];
+
+export const ALL_INDIA_INDICES = [...NSE_INDICES, ...BSE_INDICES];
 
 export const NSE_STOCKS: Array<{
   yahooSymbol: string;
   symbol: string;
   name: string;
   fallbackSector: string;
+  exchange?: "NSE" | "BSE";
 }> = [
   { yahooSymbol: "RELIANCE.NS", symbol: "RELIANCE", name: "Reliance Industries", fallbackSector: "Energy" },
   { yahooSymbol: "TCS.NS", symbol: "TCS", name: "Tata Consultancy Services", fallbackSector: "Technology" },
@@ -68,7 +82,43 @@ export const NSE_STOCKS: Array<{
   { yahooSymbol: "MAXHEALTH.NS", symbol: "MAXHEALTH", name: "Max Healthcare", fallbackSector: "Healthcare" },
 ];
 
+export const BSE_STOCKS: Array<{
+  yahooSymbol: string;
+  symbol: string;
+  name: string;
+  fallbackSector: string;
+  exchange: "BSE";
+}> = [
+  { yahooSymbol: "RELIANCE.BO", symbol: "RELIANCE", name: "Reliance Industries", fallbackSector: "Energy", exchange: "BSE" },
+  { yahooSymbol: "TCS.BO", symbol: "TCS", name: "Tata Consultancy Services", fallbackSector: "Technology", exchange: "BSE" },
+  { yahooSymbol: "HDFCBANK.BO", symbol: "HDFCBANK", name: "HDFC Bank", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "ICICIBANK.BO", symbol: "ICICIBANK", name: "ICICI Bank", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "INFY.BO", symbol: "INFY", name: "Infosys", fallbackSector: "Technology", exchange: "BSE" },
+  { yahooSymbol: "SBIN.BO", symbol: "SBIN", name: "State Bank of India", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "BHARTIARTL.BO", symbol: "BHARTIARTL", name: "Bharti Airtel", fallbackSector: "Communication Services", exchange: "BSE" },
+  { yahooSymbol: "LT.BO", symbol: "LT", name: "Larsen & Toubro", fallbackSector: "Industrials", exchange: "BSE" },
+  { yahooSymbol: "ITC.BO", symbol: "ITC", name: "ITC Limited", fallbackSector: "Consumer Defensive", exchange: "BSE" },
+  { yahooSymbol: "HINDUNILVR.BO", symbol: "HINDUNILVR", name: "Hindustan Unilever", fallbackSector: "Consumer Defensive", exchange: "BSE" },
+  { yahooSymbol: "BAJFINANCE.BO", symbol: "BAJFINANCE", name: "Bajaj Finance", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "SUNPHARMA.BO", symbol: "SUNPHARMA", name: "Sun Pharma", fallbackSector: "Healthcare", exchange: "BSE" },
+  { yahooSymbol: "MARUTI.BO", symbol: "MARUTI", name: "Maruti Suzuki", fallbackSector: "Consumer Cyclical", exchange: "BSE" },
+  { yahooSymbol: "AXISBANK.BO", symbol: "AXISBANK", name: "Axis Bank", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "WIPRO.BO", symbol: "WIPRO", name: "Wipro Limited", fallbackSector: "Technology", exchange: "BSE" },
+  { yahooSymbol: "TATASTEEL.BO", symbol: "TATASTEEL", name: "Tata Steel", fallbackSector: "Basic Materials", exchange: "BSE" },
+  { yahooSymbol: "KOTAKBANK.BO", symbol: "KOTAKBANK", name: "Kotak Mahindra Bank", fallbackSector: "Financial Services", exchange: "BSE" },
+  { yahooSymbol: "TITAN.BO", symbol: "TITAN", name: "Titan Company", fallbackSector: "Consumer Cyclical", exchange: "BSE" },
+  { yahooSymbol: "ADANIPORTS.BO", symbol: "ADANIPORTS", name: "Adani Ports & SEZ", fallbackSector: "Industrials", exchange: "BSE" },
+  { yahooSymbol: "BHEL.BO", symbol: "BHEL", name: "Bharat Heavy Electricals", fallbackSector: "Industrials", exchange: "BSE" },
+  { yahooSymbol: "TATACHEM.BO", symbol: "TATACHEM", name: "Tata Chemicals", fallbackSector: "Basic Materials", exchange: "BSE" },
+  { yahooSymbol: "DIXON.BO", symbol: "DIXON", name: "Dixon Technologies", fallbackSector: "Consumer Cyclical", exchange: "BSE" },
+  { yahooSymbol: "HAL.BO", symbol: "HAL", name: "Hindustan Aeronautics", fallbackSector: "Industrials", exchange: "BSE" },
+  { yahooSymbol: "SUZLON.BO", symbol: "SUZLON", name: "Suzlon Energy", fallbackSector: "Utilities", exchange: "BSE" },
+  { yahooSymbol: "PNB.BO", symbol: "PNB", name: "Punjab National Bank", fallbackSector: "Financial Services", exchange: "BSE" },
+];
+
 export const INDIA_ALL_MARKET_SYMBOLS: string[] = [
   ...NSE_INDICES.map((i) => i.symbol),
+  ...BSE_INDICES.map((i) => i.symbol),
   ...NSE_STOCKS.map((s) => s.yahooSymbol),
+  ...BSE_STOCKS.map((s) => s.yahooSymbol),
 ];

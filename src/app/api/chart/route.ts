@@ -1,8 +1,8 @@
 import {
   fetchAngelOneCandles,
-  fetchAngelOneNseQuotes,
+  fetchAngelOneQuotesByExchange,
   isAngelOneConfigured,
-  resolveAngelNseToken,
+  resolveAngelIndiaToken,
 } from "@/lib/angelOne";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
@@ -97,6 +97,8 @@ const SYMBOL_MAP: Record<string, string> = {
   "NSE:CNXIT": "^CNXIT",
   "NSE:CNXAUTO": "^CNXAUTO",
   "NSE:CNXPHARMA": "^CNXPHARMA",
+  "BSE:SENSEX": "^BSESN",
+  "BSE:BANKEX": "^BSEBANK",
 };
 
 const cache = new Map<string, CacheEntry>();
@@ -109,6 +111,11 @@ function resolveYahooSymbol(rawSymbol: string): string {
   if (upper.startsWith("NSE:")) {
     const ticker = upper.slice("NSE:".length);
     return ticker.endsWith(".NS") ? ticker : `${ticker.replace(".", "-")}.NS`;
+  }
+
+  if (upper.startsWith("BSE:")) {
+    const ticker = upper.slice("BSE:".length);
+    return ticker.endsWith(".BO") ? ticker : `${ticker.replace(".", "-")}.BO`;
   }
 
   if (upper.startsWith("FX:") || upper.startsWith("FX_IDC:")) {
@@ -334,13 +341,17 @@ async function getChartPerformance(
   }
 
   const job = (async (): Promise<ChartPerformance | null> => {
-    const token =
-      resolveAngelNseToken(symbol) ?? resolveAngelNseToken(yahooSymbol);
+    const resolved =
+      resolveAngelIndiaToken(symbol) ?? resolveAngelIndiaToken(yahooSymbol);
     let angelPerf: ChartPerformance | null = null;
 
-    if (!preferYahoo && token && isAngelOneConfigured()) {
-      const quotes = await fetchAngelOneNseQuotes([token]);
-      const q = quotes.get(token);
+    if (!preferYahoo && resolved && isAngelOneConfigured()) {
+      const quotes = await fetchAngelOneQuotesByExchange(
+        resolved.exchange === "BSE"
+          ? { BSE: [resolved.token] }
+          : { NSE: [resolved.token] }
+      );
+      const q = quotes.get(resolved.token);
       if (q) {
         angelPerf = {
           currentPrice: q.ltp,
@@ -471,8 +482,8 @@ export async function GET(request: Request) {
       ? pendingRequests.get(cacheKey)!
       : (async (): Promise<CacheEntry["data"]> => {
           if (
-            (resolveAngelNseToken(symbol) ??
-              resolveAngelNseToken(yahooSymbol)) &&
+            (resolveAngelIndiaToken(symbol) ??
+              resolveAngelIndiaToken(yahooSymbol)) &&
             isAngelOneConfigured()
           ) {
             const angelCandles = await fetchAngelOneCandles(

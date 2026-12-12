@@ -148,7 +148,7 @@ export default function TopMoversStrip({
               const isPositive = item.percentChange >= 0;
               return (
                 <button
-                  key={`${activeTab}-${item.symbol}`}
+                  key={`${activeTab}-${item.chartSymbol}`}
                   type="button"
                   onClick={() => onSelectChartSymbol(item.chartSymbol)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition ${

@@ -1358,9 +1358,9 @@ export default function Home() {
                       onClick={() => setStocksMenuOpen(false)}
                       className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800/90 hover:text-amber-300"
                     >
-                      <span>Indian (NSE)</span>
+                      <span>Indian Market</span>
                       <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                        INR
+                        NSE·BSE
                       </span>
                     </a>
                     <a
