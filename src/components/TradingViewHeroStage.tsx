@@ -275,9 +275,9 @@ export default function TradingViewHeroStage({
           transition={{ duration: 0.5, delay: 0.06 }}
           className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-6xl"
         >
-          Look first.
-          <span className="mt-1 block bg-gradient-to-r from-[#4f8dff] via-cyan-300 to-emerald-300 bg-clip-text text-transparent">
-            Then leap.
+          The future of
+          <span className="mt-1 block bg-gradient-to-r from-[#4f8dff] via-cyan-300 to-emerald-300 bg-clip-text pb-1 text-transparent">
+            global markets
           </span>
         </motion.h1>
 
