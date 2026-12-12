@@ -153,17 +153,29 @@ export async function fetchFmpUsStatements(
 
   const prof = Array.isArray(profRes.data) ? profRes.data[0] : undefined;
   const retrievedAt = new Date().toISOString();
+  const profileCik =
+    typeof prof?.cik === "string" && prof.cik.trim()
+      ? prof.cik.trim().padStart(10, "0")
+      : typeof incRes.data[0]?.cik === "string" && incRes.data[0].cik.trim()
+        ? incRes.data[0].cik.trim().padStart(10, "0")
+        : null;
 
   const mapMeta = (row: Record<string, unknown>) => {
     const reportDate = String(row.date || "").slice(0, 10);
     const fy = finiteOrNull(row.fiscalYear);
     const calYr = Number(reportDate.slice(0, 4));
+    const rowCik =
+      typeof row.cik === "string" && row.cik.trim()
+        ? row.cik.trim().padStart(10, "0")
+        : profileCik;
     const filingLink =
       typeof row.finalLink === "string" && row.finalLink.startsWith("http")
         ? row.finalLink
         : typeof row.link === "string" && row.link.startsWith("http")
           ? row.link
-          : null;
+          : rowCik
+            ? `https://www.sec.gov/edgar/browse/?CIK=${rowCik}`
+            : null;
     return {
       periodKey: reportDate,
       label: formatFmpLabel(row, periodType),

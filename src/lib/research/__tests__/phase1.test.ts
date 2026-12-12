@@ -16,6 +16,12 @@ import { resetRedisClientForTests } from "../../security/redis";
 import { resetIpHashStateForTests } from "../../security/requestIp";
 import { redactSensitiveText } from "../../security/routeGuard";
 import { getDbConfigStatus, getResearchDb, resetResearchDbForTests } from "../db/client";
+import {
+  computeAssumptionsHash,
+  computeSnapshotHash,
+  runNeonHealthCheck,
+  verifyResearchSnapshotIntegrity,
+} from "../db/repository";
 import { researchSchema } from "../db/schema";
 import {
   classifySectorArchetype,
@@ -329,5 +335,204 @@ describe("Phase 1 — Core Research Schema & Neon Drizzle Persistence Setup", ()
     const bseOnly = await searchCompaniesGlobal("SUZLON", "BSE");
     assert.ok(bseOnly.some((r) => r.exchange === "BSE" && r.symbol === "SUZLON.BO"));
     assert.equal(bseOnly.some((r) => r.exchange !== "BSE"), false);
+  });
+
+  it("verifies immutable snapshot and assumption integrity hashes and detects tampering", async () => {
+    setEnv({ DATABASE_URL: undefined });
+    const ping = await runNeonHealthCheck();
+    assert.equal(ping.ok, false);
+
+    const waccInputs = {
+      riskFreeRatePct: 4.2,
+      equityRiskPremiumPct: 5.0,
+      beta: 1.1,
+      preTaxCostOfDebtPct: 4.8,
+      effectiveTaxRatePct: 16,
+      debtWeightPct: 10,
+      equityWeightPct: 90,
+      computedWaccPct: 9.2,
+      methodologyNote: "CAPM + market cap weights",
+    };
+    const scenarioBase = {
+      scenario: "base" as const,
+      revenueGrowthPct: 7,
+      ebitMarginPct: 30,
+      daPctOfRev: 3,
+      capexPctOfRev: 2.5,
+      nwcPctOfRev: 1,
+      taxRatePct: 16,
+      waccPct: 9.2,
+      terminalGrowthPct: 3,
+      rationale: "Audited baseline",
+    };
+    const scenarios = {
+      bear: { ...scenarioBase, scenario: "bear" as const, revenueGrowthPct: 4 },
+      base: scenarioBase,
+      bull: { ...scenarioBase, scenario: "bull" as const, revenueGrowthPct: 10 },
+    };
+    const monteCarloConfig = {
+      paths: 2000,
+      degreesOfFreedom: 5,
+      seed: 42,
+      lookbackDays: 252,
+      methodologyNote: "Student-t empirical calibration",
+    };
+
+    const assumptionsHash = computeAssumptionsHash({
+      version: 1,
+      methodology: "fcff_fcfe_dcf",
+      waccInputs,
+      scenarios,
+      monteCarloConfig,
+    });
+
+    const quoteDate = new Date("2026-12-12T20:00:00.000Z");
+    const fundDate = new Date("2026-12-12T18:00:00.000Z");
+    const emptyBundle = {
+      overview: {
+        symbol: "AAPL",
+        displayTicker: "AAPL",
+        name: "Apple Inc.",
+        exchange: "NASDAQ" as const,
+        region: "US" as const,
+        sector: "Technology",
+        industry: "Consumer Electronics",
+        industryClass: "industrial" as const,
+        currency: "USD",
+        marketCap: null,
+        spotPrice: 230,
+        priceChangePct: 0.5,
+        priceSource: "TradingView",
+        latestReportDate: "2026-09-26",
+        statementProvider: "FMP + SEC EDGAR Verified",
+        retrievedAt: fundDate.toISOString(),
+      },
+      periodMode: "annual" as const,
+      range: "5y" as const,
+      incomeStatements: [],
+      balanceSheets: [],
+      cashFlows: [],
+      ratios: [],
+      historicalTrends: [],
+      validation: {
+        passed: true,
+        checkedPeriods: 0,
+        errorCount: 0,
+        warningCount: 0,
+        issues: [],
+      },
+      dcfInputs: {
+        available: false,
+        reportingPeriod: null,
+        currency: "USD",
+        sourceProvider: "Unavailable",
+        baseRevenue: null,
+        operatingMarginPct: null,
+        daPctOfRevenue: null,
+        capexPctOfRevenue: null,
+        workingCapitalPctOfRevenue: null,
+        effectiveTaxRatePct: null,
+        totalDebt: null,
+        cashAndEquivalents: null,
+        netDebt: null,
+        dilutedShares: null,
+      },
+      providerHealth: [],
+    };
+    const quantSummary = {
+      symbol: "AAPL",
+      asOfDate: "2026-12-12",
+      lookbackDays: 252,
+      annualizedReturnPct: unavailableMetric(),
+      annualizedVolPct: unavailableMetric(),
+      sharpeRatio: unavailableMetric(),
+      sortinoRatio: unavailableMetric(),
+      betaVsBenchmark: unavailableMetric(),
+      benchmarkSymbol: "SPY",
+      maxDrawdownPct: unavailableMetric(),
+      var95Pct: unavailableMetric(),
+      cvar95Pct: unavailableMetric(),
+      rsi14: unavailableMetric(),
+      macdLine: unavailableMetric(),
+      macdSignal: unavailableMetric(),
+      regimeLabel: null,
+      heuristicScoresOmitted: true as const,
+      methodologyDisclosures: [],
+    };
+    const verificationSummary = {
+      passed: true,
+      overallQuality: "verified" as const,
+      verifiedClaimCount: 0,
+      unverifiedClaimCount: 0,
+      discrepancyCount: 0,
+      missingFieldDisclosures: [],
+      warnings: [],
+    };
+    const reportSections = {} as Parameters<typeof computeSnapshotHash>[0]["reportSections"];
+
+    const snapshotHash = computeSnapshotHash({
+      version: 1,
+      canonicalSymbol: "AAPL",
+      researchHorizon: "3y",
+      sectorArchetype: "IT",
+      assumptionsHash,
+      marketQuoteRetrievedAt: quoteDate.toISOString(),
+      fundamentalRetrievedAt: fundDate.toISOString(),
+      fundamentalBundle: emptyBundle,
+      quantSummary,
+      valuationOutputs: { baseImpliedPrice: 240 },
+      reportSections,
+      verificationSummary,
+      modelVersion: "institutional-v1.0.0",
+      geminiModel: null,
+    });
+
+    const assumptionRow = {
+      version: 1,
+      methodology: "fcff_fcfe_dcf" as const,
+      waccInputsJson: waccInputs,
+      bearJson: scenarios.bear,
+      baseJson: scenarios.base,
+      bullJson: scenarios.bull,
+      monteCarloConfigJson: monteCarloConfig,
+      assumptionsHash,
+    };
+
+    const snapshotRow = {
+      version: 1,
+      canonicalSymbol: "AAPL",
+      researchHorizon: "3y" as const,
+      sectorArchetype: "IT" as const,
+      marketQuoteRetrievedAt: quoteDate,
+      fundamentalRetrievedAt: fundDate,
+      fundamentalBundleJson: emptyBundle,
+      quantSummaryJson: quantSummary,
+      valuationOutputsJson: { baseImpliedPrice: 240 },
+      reportSectionsJson: reportSections,
+      verificationSummaryJson: verificationSummary,
+      modelVersion: "institutional-v1.0.0",
+      geminiModel: null,
+      snapshotHash,
+      isImmutable: true,
+    };
+
+    const validReport = verifyResearchSnapshotIntegrity(snapshotRow, assumptionRow);
+    assert.equal(validReport.valid, true);
+    assert.equal(validReport.snapshotHashValid, true);
+    assert.equal(validReport.assumptionsHashValid, true);
+
+    const tamperedSnapshot = verifyResearchSnapshotIntegrity(
+      { ...snapshotRow, valuationOutputsJson: { baseImpliedPrice: 999 } },
+      assumptionRow
+    );
+    assert.equal(tamperedSnapshot.valid, false);
+    assert.equal(tamperedSnapshot.snapshotHashValid, false);
+
+    const tamperedAssumption = verifyResearchSnapshotIntegrity(snapshotRow, {
+      ...assumptionRow,
+      baseJson: { ...scenarios.base, revenueGrowthPct: 25 },
+    });
+    assert.equal(tamperedAssumption.valid, false);
+    assert.equal(tamperedAssumption.assumptionsHashValid, false);
   });
 });

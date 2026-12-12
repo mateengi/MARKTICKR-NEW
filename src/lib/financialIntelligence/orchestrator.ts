@@ -251,6 +251,16 @@ function mergeUsFmpAndSec(
       .slice(0, maxTarget);
   };
 
+  const resolvedCik = fmp.cik || sec.cik || null;
+  const fallbackSecUrl = resolvedCik
+    ? `https://www.sec.gov/edgar/browse/?CIK=${resolvedCik.padStart(10, "0")}`
+    : null;
+
+  const attachFallbackUrl = <T extends { sourceUrl?: string | null }>(rows: T[]): T[] =>
+    fallbackSecUrl
+      ? rows.map((r) => (r.sourceUrl ? r : { ...r, sourceUrl: fallbackSecUrl }))
+      : rows;
+
   return {
     bundle: {
       providerName:
@@ -261,11 +271,11 @@ function mergeUsFmpAndSec(
       currency: fmp.currency || sec.currency || "USD",
       marketCap: fmp.marketCap,
       spotPrice: fmp.spotPrice,
-      cik: fmp.cik || sec.cik,
+      cik: resolvedCik,
       retrievedAt: fmp.retrievedAt || sec.retrievedAt || new Date().toISOString(),
-      incomeStatements: mergeLists(fmp.incomeStatements, sec.incomeStatements),
-      balanceSheets: mergeLists(fmp.balanceSheets, sec.balanceSheets),
-      cashFlows: mergeLists(fmp.cashFlows, sec.cashFlows),
+      incomeStatements: attachFallbackUrl(mergeLists(fmp.incomeStatements, sec.incomeStatements)),
+      balanceSheets: attachFallbackUrl(mergeLists(fmp.balanceSheets, sec.balanceSheets)),
+      cashFlows: attachFallbackUrl(mergeLists(fmp.cashFlows, sec.cashFlows)),
     },
     discrepancies,
   };

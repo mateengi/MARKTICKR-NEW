@@ -304,14 +304,22 @@ export function classifySectorArchetype(params: {
 }
 
 function canonicalStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
+  if (value === null || value === undefined) {
+    return "null";
+  }
+  if (value instanceof Date) {
+    return JSON.stringify(value.toISOString());
+  }
+  if (typeof value !== "object") {
+    return JSON.stringify(value) ?? "null";
   }
   if (Array.isArray(value)) {
     return `[${value.map((item) => canonicalStringify(item)).join(",")}]`;
   }
   const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj).sort();
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined && typeof obj[k] !== "function")
+    .sort();
   return `{${keys
     .map((k) => `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`)
     .join(",")}}`;
