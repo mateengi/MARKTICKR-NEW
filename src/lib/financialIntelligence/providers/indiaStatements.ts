@@ -551,7 +551,12 @@ export async function fetchIndiaStatementsBundle(
   ]
     .map((m) => ({
       href: m[1],
-      text: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+      text: m[2]
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/gi, "&")
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/\s+/g, " ")
+        .trim(),
     }))
     .filter((b) => b.text && !/screener/i.test(b.text));
   const sector = marketBreadcrumbs[0]?.text || null;

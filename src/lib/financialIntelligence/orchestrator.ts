@@ -305,7 +305,7 @@ async function getCachedStatementBundle(
   bundle: StatementBundleResult | null;
   discrepancies: ValidationIssue[];
 }> {
-  const cacheKey = `mtk:fi:stmt:${canonical}:${periodType}:${range}`;
+  const cacheKey = `mtk:fi:stmt:v2:${canonical}:${periodType}:${range}`;
 
   if (!bypassCache) {
     const mem = statementCache.get(cacheKey);
