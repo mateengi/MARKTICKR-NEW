@@ -9,6 +9,7 @@ import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbCard from "@/components/RgbCard";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 type IndianIpoSectionProps = {
   ipos: IndianIpoItem[];
@@ -187,6 +188,8 @@ export default function IndianIpoSection({
       }
     }
 
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     document.addEventListener("keydown", handleKey);
     void fetchDetail();
 
@@ -194,6 +197,7 @@ export default function IndianIpoSection({
       cancelled = true;
       controller.abort();
       document.removeEventListener("keydown", handleKey);
+      document.body.style.overflow = prevOverflow;
     };
   }, [selectedIpo]);
 
@@ -685,7 +689,7 @@ function IpoDetailModal({
     Profit: "bg-emerald-400",
   };
 
-  return (
+  const modalMarkup = (
     <div
       role="dialog"
       aria-modal="true"
@@ -693,7 +697,7 @@ function IpoDetailModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[var(--mtk-panel)] p-6 shadow-2xl">
         {/* Modal Header */}
@@ -1047,4 +1051,8 @@ function IpoDetailModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalMarkup, document.body)
+    : null;
 }

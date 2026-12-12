@@ -16,6 +16,8 @@ import IndiaNseSection from "@/components/IndiaNseSection";
 import IndianIpoSection from "@/components/IndianIpoSection";
 import MarketHeatmapSection from "@/components/MarketHeatmapSection";
 import EconomyMapSection from "@/components/EconomyMapSection";
+import FinancialIntelligenceSection from "@/components/FinancialIntelligenceSection";
+import FinancialStatementEngineSection from "@/components/FinancialStatementEngineSection";
 import TopMoversStrip, {
   type TopMoverItem,
 } from "@/components/TopMoversStrip";
@@ -30,7 +32,7 @@ import TradingViewHeroStage, {
 } from "@/components/TradingViewHeroStage";
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import type { IndianIpoItem, IndianIpoStatus } from "@/app/api/ipo/route";
-import type { QuantAnalysis } from "@/lib/quantModel";
+import type { QuantAnalysis } from "@/lib/dcfMath";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   useCallback,
@@ -352,9 +354,8 @@ export default function Home() {
   const [indiaStocks, setIndiaStocks] = useState<IndiaStock[]>([]);
   const [indiaUpdatedAt, setIndiaUpdatedAt] = useState("");
   const [indiaMarketState, setIndiaMarketState] = useState("");
-  const [indiaProvider, setIndiaProvider] = useState<
-    "upstox" | "angel_one" | "yahoo"
-  >("yahoo");
+  const [indiaPrivateStreamAllowed, setIndiaPrivateStreamAllowed] =
+    useState(false);
   const [indianIpos, setIndianIpos] = useState<IndianIpoItem[]>([]);
   const [indianIpoCounts, setIndianIpoCounts] = useState<
     Record<IndianIpoStatus, number>
@@ -446,6 +447,7 @@ export default function Home() {
   const [forexError, setForexError] = useState("");
 
   const [selectedSymbol, setSelectedSymbol] = useState("NASDAQ:AAPL");
+  const [intelSymbol, setIntelSymbol] = useState("AAPL");
   const [selectedIndiaSymbol, setSelectedIndiaSymbol] =
     useState("NSE:RELIANCE");
   const [selectedCryptoSymbol, setSelectedCryptoSymbol] =
@@ -865,13 +867,9 @@ export default function Home() {
         setIndiaMarketState(
           typeof data.marketState === "string" ? data.marketState : ""
         );
-        if (
-          data.provider === "upstox" ||
-          data.provider === "angel_one" ||
-          data.provider === "yahoo"
-        ) {
-          setIndiaProvider(data.provider);
-        }
+        setIndiaPrivateStreamAllowed(
+          Boolean(data.providerHealth?.upstoxAllowedInEnvironment)
+        );
       } catch (err) {
         if (!silent) {
           setIndiaError(
@@ -939,15 +937,101 @@ export default function Home() {
     loadNews,
   ]);
 
-  // Poll live NSE prices every 15s while page is visible
+  // Real-time Upstox V3 WebSocket tick stream via SSE in private local development
   useEffect(() => {
+    if (!indiaPrivateStreamAllowed) return;
+    const es = new EventSource("/api/india/stream");
+
+    const onTicks = (event: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(event.data) as {
+          updatedAt?: string;
+          ticks?: Array<{
+            symbol: string;
+            price: number;
+            change: number;
+            percentChange: number;
+            dayHigh: number | null;
+            dayLow: number | null;
+            sourceProvider?: "upstox_ws";
+            sourceTimestamp?: string;
+          }>;
+        };
+        if (!Array.isArray(parsed.ticks) || parsed.ticks.length === 0) return;
+        const bySymbol = new Map(parsed.ticks.map((t) => [t.symbol, t]));
+
+        setIndiaIndices((prev) =>
+          prev.map((idx) => {
+            const t = bySymbol.get(idx.symbol);
+            if (!t) return idx;
+            return {
+              ...idx,
+              price: t.price,
+              change: t.change,
+              percentChange: t.percentChange,
+              dayHigh: t.dayHigh ?? idx.dayHigh,
+              dayLow: t.dayLow ?? idx.dayLow,
+              sourceProvider: t.sourceProvider ?? idx.sourceProvider,
+              sourceTimestamp: t.sourceTimestamp ?? idx.sourceTimestamp,
+            };
+          })
+        );
+
+        setIndiaStocks((prev) =>
+          prev.map((stock) => {
+            const t = bySymbol.get(stock.symbol);
+            if (!t) return stock;
+            return {
+              ...stock,
+              price: t.price,
+              change: t.change,
+              percentChange: t.percentChange,
+              dayHigh: t.dayHigh ?? stock.dayHigh,
+              dayLow: t.dayLow ?? stock.dayLow,
+              above50Dma:
+                stock.fiftyDayAvg !== null ? t.price >= stock.fiftyDayAvg : false,
+              above200Dma:
+                stock.twoHundredDayAvg !== null
+                  ? t.price >= stock.twoHundredDayAvg
+                  : false,
+              sourceProvider: t.sourceProvider ?? stock.sourceProvider,
+              sourceTimestamp: t.sourceTimestamp ?? stock.sourceTimestamp,
+            };
+          })
+        );
+
+        if (parsed.updatedAt) {
+          setIndiaUpdatedAt(parsed.updatedAt);
+        }
+      } catch {
+        // Ignore malformed SSE event
+      }
+    };
+
+    es.addEventListener("ticks", onTicks as EventListener);
+    es.onerror = () => {
+      // Production returns 403; close stream cleanly and rely on REST polling
+      if (es.readyState === EventSource.CLOSED) {
+        es.close();
+      }
+    };
+
+    return () => {
+      es.removeEventListener("ticks", onTicks as EventListener);
+      es.close();
+    };
+  }, [indiaPrivateStreamAllowed]);
+
+  // Fast 3s live polling during open NSE session (15s when market is closed)
+  useEffect(() => {
+    const intervalMs = indiaMarketState === "REGULAR" ? 3000 : 15000;
     const id = setInterval(() => {
       if (document.visibilityState === "visible") {
         void loadIndiaMarkets(true, false);
       }
-    }, 15000);
+    }, intervalMs);
     return () => clearInterval(id);
-  }, [loadIndiaMarkets]);
+  }, [indiaMarketState, loadIndiaMarkets]);
 
   function triggerFaaaahMeme(symbol: string) {
     try {
@@ -1343,6 +1427,12 @@ export default function Home() {
               Charts
             </a>
             <a
+              href="#financial-intelligence"
+              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
+            >
+              Financial Intel
+            </a>
+            <a
               href="#analyst"
               className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-sky-300"
             >
@@ -1562,33 +1652,6 @@ export default function Home() {
                 </button>
               </div>
             )}
-
-            {!marketLoading && !marketError && workingStocks.length > 0 && (
-              <TopMoversStrip
-                marketLabel="US Equities"
-                items={workingStocks.map((stock): TopMoverItem => {
-                  const converted = convertUsd(Number(stock.price));
-                  const dec = getConvertedDecimals(converted, 2);
-                  return {
-                    symbol: stock.symbol,
-                    name: stock.name || stock.symbol,
-                    priceText: `${displayPrefix}${converted.toFixed(dec)}`,
-                    percentChange: Number(stock.percent_change),
-                    chartSymbol: getStockChartSymbol(
-                      stock.symbol,
-                      stock.exchange
-                    ),
-                  };
-                })}
-                selectedChartSymbol={selectedSymbol}
-                onSelectChartSymbol={(sym) => {
-                  setSelectedSymbol(sym);
-                  document
-                    .getElementById("charts")
-                    ?.scrollIntoView({ behavior: "smooth" });
-                }}
-              />
-            )}
           </section>
         </Reveal>
 
@@ -1602,7 +1665,52 @@ export default function Home() {
           displaySymbol={displaySymbol}
           theme={bgTheme}
           onAskAi={(prompt) => askAboutAsset(prompt)}
+          onOpenFinancialIntel={(sym) => {
+            setIntelSymbol(sym.toUpperCase());
+            document
+              .getElementById("financial-intelligence")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
         />
+
+        {!marketLoading && !marketError && workingStocks.length > 0 && (
+          <div className="mb-8">
+            <TopMoversStrip
+              marketLabel="US Equities"
+              items={workingStocks.map((stock): TopMoverItem => {
+                const converted = convertUsd(Number(stock.price));
+                const dec = getConvertedDecimals(converted, 2);
+                return {
+                  symbol: stock.symbol,
+                  name: stock.name || stock.symbol,
+                  priceText: `${displayPrefix}${converted.toFixed(dec)}`,
+                  percentChange: Number(stock.percent_change),
+                  chartSymbol: getStockChartSymbol(
+                    stock.symbol,
+                    stock.exchange
+                  ),
+                };
+              })}
+              selectedChartSymbol={selectedSymbol}
+              onSelectChartSymbol={(sym) => {
+                setSelectedSymbol(sym);
+                document
+                  .getElementById("charts")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+            />
+          </div>
+        )}
+
+        <div className="mb-12">
+          <FinancialStatementEngineSection
+            scope="us"
+            title="US Equities Statement & Red-Flag Analyzer"
+            defaultTickers={["AAPL", "MSFT", "NVDA", "KO"]}
+            syncedSymbol={(selectedSymbol.split(":").pop() || "AAPL").toUpperCase()}
+            onAskAi={(prompt, ticker) => askAboutAsset(prompt, ticker)}
+          />
+        </div>
 
         <IndiaNseSection
           indices={indiaIndices}
@@ -1610,8 +1718,6 @@ export default function Home() {
           loading={indiaLoading}
           error={indiaError}
           updatedAt={indiaUpdatedAt}
-          marketState={indiaMarketState}
-          provider={indiaProvider}
           onRefresh={() => void loadIndiaMarkets(false, true)}
           displayCurrency={displayCurrency}
           displayRate={displayRate}
@@ -1627,6 +1733,12 @@ export default function Home() {
               : addToWatchlist(sym, "india")
           }
           onAskAi={(prompt, yahooSymbol) => askAboutAsset(prompt, yahooSymbol)}
+          onOpenFinancialIntel={(sym) => {
+            setIntelSymbol(sym.toUpperCase());
+            document
+              .getElementById("financial-intelligence")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
         />
 
         <IndianIpoSection
@@ -1815,33 +1927,6 @@ export default function Home() {
             </div>
           )}
 
-          {!cryptoLoading && !cryptoError && workingCrypto.length > 0 && (
-            <TopMoversStrip
-              marketLabel="Crypto 24h"
-              items={workingCrypto.map((coin): TopMoverItem => {
-                const converted = convertUsd(Number(coin.price));
-                const dec = getConvertedDecimals(
-                  converted,
-                  getCryptoDecimals(Number(coin.price))
-                );
-                return {
-                  symbol: coin.symbol,
-                  name: cryptoNames[coin.symbol] || coin.symbol,
-                  priceText: `${displayPrefix}${converted.toFixed(dec)}`,
-                  percentChange: Number(coin.percent_change),
-                  chartSymbol: `BINANCE:${coin.symbol}USDT`,
-                };
-              })}
-              selectedChartSymbol={selectedCryptoSymbol}
-              onSelectChartSymbol={(sym) => {
-                setSelectedCryptoSymbol(sym);
-                document
-                  .getElementById("crypto-chart")
-                  ?.scrollIntoView({ behavior: "smooth" });
-              }}
-            />
-          )}
-
           <div id="crypto-chart" className="mt-8">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1901,6 +1986,33 @@ export default function Home() {
               theme={bgTheme}
             />
           </div>
+
+          {!cryptoLoading && !cryptoError && workingCrypto.length > 0 && (
+            <TopMoversStrip
+              marketLabel="Crypto 24h"
+              items={workingCrypto.map((coin): TopMoverItem => {
+                const converted = convertUsd(Number(coin.price));
+                const dec = getConvertedDecimals(
+                  converted,
+                  getCryptoDecimals(Number(coin.price))
+                );
+                return {
+                  symbol: coin.symbol,
+                  name: cryptoNames[coin.symbol] || coin.symbol,
+                  priceText: `${displayPrefix}${converted.toFixed(dec)}`,
+                  percentChange: Number(coin.percent_change),
+                  chartSymbol: `BINANCE:${coin.symbol}USDT`,
+                };
+              })}
+              selectedChartSymbol={selectedCryptoSymbol}
+              onSelectChartSymbol={(sym) => {
+                setSelectedCryptoSymbol(sym);
+                document
+                  .getElementById("crypto-chart")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+            />
+          )}
         </section>
 
         {/* METALS COMMODITIES */}
@@ -2785,6 +2897,12 @@ export default function Home() {
           </div>
         </section>
 
+        <FinancialIntelligenceSection
+          controlledSymbol={intelSymbol}
+          onSymbolChange={setIntelSymbol}
+          onRunDcfAndAnalyst={(prompt, sym) => askAboutAsset(prompt, sym)}
+        />
+
         {/* AI ANALYST */}
         <RgbCard
           hoverable={false}
@@ -3306,6 +3424,17 @@ export default function Home() {
               })}
             </div>
           )}
+
+          <FinancialStatementEngineSection
+            scope="watchlist"
+            title="Watchlist Equities Statement & Red-Flag Analyzer"
+            defaultTickers={watchlist
+              .filter((w) => w.type === "stock" || w.type === "india")
+              .map((w) =>
+                w.type === "india" ? `${w.symbol}.NS` : w.symbol.toUpperCase()
+              )}
+            onAskAi={(prompt, ticker) => askAboutAsset(prompt, ticker)}
+          />
         </section>
 
         <FinancialNewsSection

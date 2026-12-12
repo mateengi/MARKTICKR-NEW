@@ -425,6 +425,7 @@ type TradingViewSuperchartWorkbenchProps = {
   displaySymbol: string;
   theme: "oled" | "navy";
   onAskAi: (promptText: string) => void;
+  onOpenFinancialIntel?: (symbol: string) => void;
 };
 
 export function TradingViewSuperchartWorkbench({
@@ -437,6 +438,7 @@ export function TradingViewSuperchartWorkbench({
   displaySymbol,
   theme,
   onAskAi,
+  onOpenFinancialIntel,
 }: TradingViewSuperchartWorkbenchProps) {
   const reduceMotion = useReducedMotion();
   const [activeTool, setActiveTool] = useState<string>("crosshair");
@@ -502,7 +504,7 @@ export function TradingViewSuperchartWorkbench({
               id="stock-chart-select"
               value={selectedSymbol}
               onChange={(e) => onSelectSymbol(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-3 py-1.5 text-xs font-semibold text-white outline-none focus:border-cyan-400"
+              className="w-36 truncate rounded-lg border border-slate-700 bg-[var(--mtk-inset)] px-2.5 py-1.5 text-[11px] font-semibold text-white outline-none focus:border-cyan-400 sm:w-40"
             >
               {chartStocks.map((stock) => (
                 <option key={stock.symbol} value={stock.symbol}>
@@ -513,6 +515,22 @@ export function TradingViewSuperchartWorkbench({
                 <option value={selectedSymbol}>{selectedSymbol}</option>
               )}
             </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenFinancialIntel) {
+                  onOpenFinancialIntel(cleanSym);
+                } else {
+                  document
+                    .getElementById("financial-intelligence")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                }
+              }}
+              className="flex items-center gap-1 rounded-lg border border-cyan-500/45 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-400 hover:bg-cyan-400/20"
+            >
+              <span>Financial Intel</span>
+            </button>
 
             <button
               type="button"

@@ -2,6 +2,7 @@
 
 import type { IndiaIndex, IndiaStock } from "@/app/api/india/route";
 import AnimatedNumber from "@/components/AnimatedNumber";
+import FinancialStatementEngineSection from "@/components/FinancialStatementEngineSection";
 import GeminiSparkle from "@/components/GeminiSparkle";
 import RgbButton from "@/components/RgbButton";
 import RgbCard from "@/components/RgbCard";
@@ -17,8 +18,6 @@ type IndiaNseSectionProps = {
   loading: boolean;
   error: string;
   updatedAt?: string;
-  marketState?: string;
-  provider?: "upstox" | "angel_one" | "yahoo";
   onRefresh: () => void;
   displayCurrency: string;
   displayRate: number;
@@ -29,6 +28,7 @@ type IndiaNseSectionProps = {
   isInWatchlist: (symbol: string) => boolean;
   onToggleWatchlist: (symbol: string) => void;
   onAskAi: (prompt: string, yahooSymbol?: string) => void;
+  onOpenFinancialIntel?: (symbol: string) => void;
   theme?: "oled" | "navy";
 };
 
@@ -95,8 +95,6 @@ export default function IndiaNseSection({
   loading,
   error,
   updatedAt,
-  marketState,
-  provider,
   onRefresh,
   displayCurrency,
   displayRate,
@@ -107,6 +105,7 @@ export default function IndiaNseSection({
   isInWatchlist,
   onToggleWatchlist,
   onAskAi,
+  onOpenFinancialIntel,
   theme = "oled",
 }: IndiaNseSectionProps) {
   const [selectedPreset, setSelectedPreset] = useState<LensPreset>("all");
@@ -381,16 +380,6 @@ export default function IndiaNseSection({
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
               🇮🇳 INDIA · NSE MARKET LENS
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              {provider === "upstox"
-                ? "UPSTOX PRIVATE · DEV"
-                : provider === "angel_one"
-                  ? "ANGEL ONE LIVE NSE · 15s"
-                  : marketState === "REGULAR"
-                    ? "LIVE NSE · 15s AUTO"
-                    : "NSE FEED · 15s AUTO"}
             </span>
             {stocks.length > 0 && (
               <span className="rounded-full border border-slate-700 bg-[var(--mtk-control)] px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
@@ -973,26 +962,6 @@ export default function IndiaNseSection({
           </div>
         )}
 
-      {stocks.length > 0 && (
-        <TopMoversStrip
-          marketLabel="NSE India"
-          items={stocks.map(
-            (s): TopMoverItem => ({
-              symbol: s.symbol,
-              name: s.name,
-              priceText: `₹${s.price.toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}`,
-              percentChange: Number(s.percentChange),
-              chartSymbol: s.chartSymbol,
-            })
-          )}
-          selectedChartSymbol={selectedChartSymbol}
-          onSelectChartSymbol={(chartSym) => handleSelectChart(chartSym)}
-        />
-      )}
-
       {/* Dedicated NSE Chart */}
       <div id="india-nse-chart" className="mt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -1027,18 +996,35 @@ export default function IndiaNseSection({
           >
             Select an NSE stock or index
           </label>
-          <select
-            id="india-nse-chart-select"
-            value={selectedChartSymbol}
-            onChange={(e) => onSelectChartSymbol(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-[var(--mtk-card)] px-4 py-3 text-white outline-none focus:border-amber-400"
-          >
-            {chartSelectOptions.map((opt) => (
-              <option key={opt.symbol} value={opt.symbol}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              id="india-nse-chart-select"
+              value={selectedChartSymbol}
+              onChange={(e) => onSelectChartSymbol(e.target.value)}
+              className="w-44 truncate rounded-lg border border-slate-700 bg-[var(--mtk-card)] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400 sm:w-52"
+            >
+              {chartSelectOptions.map((opt) => (
+                <option key={opt.symbol} value={opt.symbol}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {onOpenFinancialIntel && (
+              <button
+                type="button"
+                onClick={() => {
+                  const rawSym = !isIndexChart
+                    ? activeStockMeta?.yahooSymbol ||
+                      `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.NS`
+                    : "RELIANCE.NS";
+                  onOpenFinancialIntel(rawSym);
+                }}
+                className="rounded-lg border border-amber-500/45 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:border-amber-400 hover:bg-amber-400/20"
+              >
+                Financial Intel
+              </button>
+            )}
+          </div>
         </div>
 
         <StockChart
@@ -1053,6 +1039,39 @@ export default function IndiaNseSection({
           theme={theme}
         />
       </div>
+
+      {stocks.length > 0 && (
+        <TopMoversStrip
+          marketLabel="NSE India"
+          items={stocks.map(
+            (s): TopMoverItem => ({
+              symbol: s.symbol,
+              name: s.name,
+              priceText: `₹${s.price.toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}`,
+              percentChange: Number(s.percentChange),
+              chartSymbol: s.chartSymbol,
+            })
+          )}
+          selectedChartSymbol={selectedChartSymbol}
+          onSelectChartSymbol={(chartSym) => handleSelectChart(chartSym)}
+        />
+      )}
+
+      <FinancialStatementEngineSection
+        scope="india"
+        title="Indian Equities (NSE) Statement & Red-Flag Analyzer"
+        defaultTickers={["RELIANCE.NS", "TCS.NS", "INFY.NS", "ITC.NS"]}
+        syncedSymbol={
+          !isIndexChart
+            ? activeStockMeta?.yahooSymbol ||
+              `${(selectedChartSymbol.split(":").pop() || "RELIANCE").replace(/\.(NS|BO)$/i, "")}.NS`
+            : undefined
+        }
+        onAskAi={onAskAi}
+      />
     </section>
   );
 }

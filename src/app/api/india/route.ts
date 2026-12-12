@@ -15,6 +15,7 @@ import {
   type IndiaProviderId,
   type ProviderCandidateQuote,
 } from "@/lib/india/providerSelector";
+import { NSE_INDICES, NSE_STOCKS } from "@/lib/india/universe";
 import { getYahooAuth } from "@/lib/quantModel";
 import {
   fetchUpstoxPrivateMarketQuotes,
@@ -27,7 +28,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_DURATION = 15 * 1000; // 15s live market cache
+const CACHE_DURATION = 3 * 1000; // 3s coalesced live market cache
 const FUNDAMENTALS_TTL = 30 * 60 * 1000; // 30m cache for static debt/equity & exact ROE
 
 export type IndiaIndex = {
@@ -95,72 +96,6 @@ type IndiaMarketPayload = {
   totalUniverse: number;
 };
 
-const NSE_INDICES: Array<{ symbol: string; chartSymbol: string; name: string }> = [
-  { symbol: "^NSEI", chartSymbol: "NSE:NIFTY", name: "NIFTY 50" },
-  { symbol: "^NSEBANK", chartSymbol: "NSE:BANKNIFTY", name: "NIFTY BANK" },
-  { symbol: "^CNXIT", chartSymbol: "NSE:CNXIT", name: "NIFTY IT" },
-  { symbol: "^CNXAUTO", chartSymbol: "NSE:CNXAUTO", name: "NIFTY AUTO" },
-  { symbol: "^CNXPHARMA", chartSymbol: "NSE:CNXPHARMA", name: "NIFTY PHARMA" },
-];
-
-const NSE_STOCKS: Array<{
-  yahooSymbol: string;
-  symbol: string;
-  name: string;
-  fallbackSector: string;
-}> = [
-  { yahooSymbol: "RELIANCE.NS", symbol: "RELIANCE", name: "Reliance Industries", fallbackSector: "Energy" },
-  { yahooSymbol: "TCS.NS", symbol: "TCS", name: "Tata Consultancy Services", fallbackSector: "Technology" },
-  { yahooSymbol: "HDFCBANK.NS", symbol: "HDFCBANK", name: "HDFC Bank", fallbackSector: "Financial Services" },
-  { yahooSymbol: "ICICIBANK.NS", symbol: "ICICIBANK", name: "ICICI Bank", fallbackSector: "Financial Services" },
-  { yahooSymbol: "INFY.NS", symbol: "INFY", name: "Infosys", fallbackSector: "Technology" },
-  { yahooSymbol: "BHARTIARTL.NS", symbol: "BHARTIARTL", name: "Bharti Airtel", fallbackSector: "Communication Services" },
-  { yahooSymbol: "SBIN.NS", symbol: "SBIN", name: "State Bank of India", fallbackSector: "Financial Services" },
-  { yahooSymbol: "ITC.NS", symbol: "ITC", name: "ITC Limited", fallbackSector: "Consumer Defensive" },
-  { yahooSymbol: "LT.NS", symbol: "LT", name: "Larsen & Toubro", fallbackSector: "Industrials" },
-  { yahooSymbol: "HINDUNILVR.NS", symbol: "HINDUNILVR", name: "Hindustan Unilever", fallbackSector: "Consumer Defensive" },
-  { yahooSymbol: "BAJFINANCE.NS", symbol: "BAJFINANCE", name: "Bajaj Finance", fallbackSector: "Financial Services" },
-  { yahooSymbol: "SUNPHARMA.NS", symbol: "SUNPHARMA", name: "Sun Pharma", fallbackSector: "Healthcare" },
-  { yahooSymbol: "MARUTI.NS", symbol: "MARUTI", name: "Maruti Suzuki", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "AXISBANK.NS", symbol: "AXISBANK", name: "Axis Bank", fallbackSector: "Financial Services" },
-  { yahooSymbol: "WIPRO.NS", symbol: "WIPRO", name: "Wipro Limited", fallbackSector: "Technology" },
-  { yahooSymbol: "TATASTEEL.NS", symbol: "TATASTEEL", name: "Tata Steel", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "ONGC.NS", symbol: "ONGC", name: "Oil & Natural Gas Corp", fallbackSector: "Energy" },
-  { yahooSymbol: "NTPC.NS", symbol: "NTPC", name: "NTPC Limited", fallbackSector: "Utilities" },
-  { yahooSymbol: "M&M.NS", symbol: "M&M", name: "Mahindra & Mahindra", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "HCLTECH.NS", symbol: "HCLTECH", name: "HCL Technologies", fallbackSector: "Technology" },
-  { yahooSymbol: "KOTAKBANK.NS", symbol: "KOTAKBANK", name: "Kotak Mahindra Bank", fallbackSector: "Financial Services" },
-  { yahooSymbol: "TITAN.NS", symbol: "TITAN", name: "Titan Company", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "ULTRACEMCO.NS", symbol: "ULTRACEMCO", name: "UltraTech Cement", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "ASIANPAINT.NS", symbol: "ASIANPAINT", name: "Asian Paints", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "POWERGRID.NS", symbol: "POWERGRID", name: "Power Grid Corp", fallbackSector: "Utilities" },
-  { yahooSymbol: "BAJAJFINSV.NS", symbol: "BAJAJFINSV", name: "Bajaj Finserv", fallbackSector: "Financial Services" },
-  { yahooSymbol: "COALINDIA.NS", symbol: "COALINDIA", name: "Coal India", fallbackSector: "Energy" },
-  { yahooSymbol: "ADANIENT.NS", symbol: "ADANIENT", name: "Adani Enterprises", fallbackSector: "Industrials" },
-  { yahooSymbol: "ADANIPORTS.NS", symbol: "ADANIPORTS", name: "Adani Ports & SEZ", fallbackSector: "Industrials" },
-  { yahooSymbol: "JSWSTEEL.NS", symbol: "JSWSTEEL", name: "JSW Steel", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "GRASIM.NS", symbol: "GRASIM", name: "Grasim Industries", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "TECHM.NS", symbol: "TECHM", name: "Tech Mahindra", fallbackSector: "Technology" },
-  { yahooSymbol: "HINDALCO.NS", symbol: "HINDALCO", name: "Hindalco Industries", fallbackSector: "Basic Materials" },
-  { yahooSymbol: "NESTLEIND.NS", symbol: "NESTLEIND", name: "Nestle India", fallbackSector: "Consumer Defensive" },
-  { yahooSymbol: "TRENT.NS", symbol: "TRENT", name: "Trent Limited", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "BEL.NS", symbol: "BEL", name: "Bharat Electronics", fallbackSector: "Industrials" },
-  { yahooSymbol: "INDIGO.NS", symbol: "INDIGO", name: "InterGlobe Aviation", fallbackSector: "Industrials" },
-  { yahooSymbol: "ETERNAL.NS", symbol: "ETERNAL", name: "Eternal Limited", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "JIOFIN.NS", symbol: "JIOFIN", name: "Jio Financial Services", fallbackSector: "Financial Services" },
-  { yahooSymbol: "CIPLA.NS", symbol: "CIPLA", name: "Cipla Limited", fallbackSector: "Healthcare" },
-  { yahooSymbol: "DRREDDY.NS", symbol: "DRREDDY", name: "Dr. Reddy's Labs", fallbackSector: "Healthcare" },
-  { yahooSymbol: "EICHERMOT.NS", symbol: "EICHERMOT", name: "Eicher Motors", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "APOLLOHOSP.NS", symbol: "APOLLOHOSP", name: "Apollo Hospitals", fallbackSector: "Healthcare" },
-  { yahooSymbol: "SBILIFE.NS", symbol: "SBILIFE", name: "SBI Life Insurance", fallbackSector: "Financial Services" },
-  { yahooSymbol: "HDFCLIFE.NS", symbol: "HDFCLIFE", name: "HDFC Life Insurance", fallbackSector: "Financial Services" },
-  { yahooSymbol: "SHRIRAMFIN.NS", symbol: "SHRIRAMFIN", name: "Shriram Finance", fallbackSector: "Financial Services" },
-  { yahooSymbol: "TATACONSUM.NS", symbol: "TATACONSUM", name: "Tata Consumer Products", fallbackSector: "Consumer Defensive" },
-  { yahooSymbol: "TMPV.NS", symbol: "TMPV", name: "Tata Motors PV", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "BAJAJ-AUTO.NS", symbol: "BAJAJ-AUTO", name: "Bajaj Auto", fallbackSector: "Consumer Cyclical" },
-  { yahooSymbol: "MAXHEALTH.NS", symbol: "MAXHEALTH", name: "Max Healthcare", fallbackSector: "Healthcare" },
-];
-
 type StaticFundamental = {
   sector?: string;
   roePct?: number | null;
@@ -177,6 +112,15 @@ function toNum(v: unknown): number | null {
   if (v === null || v === undefined) return null;
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+function getNseMarketState(): "REGULAR" | "CLOSED" {
+  // IST is UTC + 5h30m; NSE regular session runs Mon-Fri 09:15-15:30 IST
+  const ist = new Date(Date.now() + 330 * 60_000);
+  const day = ist.getUTCDay();
+  if (day === 0 || day === 6) return "CLOSED";
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30 ? "REGULAR" : "CLOSED";
 }
 
 async function fetchChartQuote(symbol: string) {
@@ -379,7 +323,10 @@ async function resolveIndiaStockRow(
       week52High: uq.week52High,
       week52Low: uq.week52Low,
       sourceTimestampMs: Number.isFinite(uqTs) && uqTs > 0 ? uqTs : null,
-      marketState: typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+      marketState:
+        typeof q?.marketState === "string"
+          ? q.marketState
+          : getNseMarketState(),
       latencyMs: latencies.upstoxMs,
     });
   }
@@ -402,7 +349,10 @@ async function resolveIndiaStockRow(
       week52High: aq.week52High,
       week52Low: aq.week52Low,
       sourceTimestampMs: aq.sourceTimestampMs ?? null,
-      marketState: typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+      marketState:
+        typeof q?.marketState === "string"
+          ? q.marketState
+          : getNseMarketState(),
       latencyMs: latencies.angelMs,
     });
   }
@@ -552,6 +502,31 @@ async function resolveIndiaStockRow(
   };
 }
 
+function findUncoveredAfterUpstox(
+  symbols: string[],
+  upstoxQuotes: Map<string, UpstoxQuote>
+): string[] {
+  return symbols.filter((sym) => {
+    const shortSym = sym.replace(/\.NS$/i, "").toUpperCase();
+    return !upstoxQuotes.has(shortSym) && !upstoxQuotes.has(sym.toUpperCase());
+  });
+}
+
+function findUncoveredIndiaSymbols(
+  symbols: string[],
+  upstoxQuotes: Map<string, UpstoxQuote>,
+  angelQuotes: Map<string, AngelOneQuote>
+): string[] {
+  return symbols.filter((sym) => {
+    const shortSym = sym.replace(/\.NS$/i, "").toUpperCase();
+    const hasUpstox =
+      upstoxQuotes.has(shortSym) || upstoxQuotes.has(sym.toUpperCase());
+    const token = resolveAngelNseToken(sym);
+    const hasAngel = Boolean(token && angelQuotes.has(token));
+    return !hasUpstox && !hasAngel;
+  });
+}
+
 async function fetchAllIndiaMarketData(
   forceRefresh = false
 ): Promise<IndiaMarketPayload> {
@@ -560,83 +535,100 @@ async function fetchAllIndiaMarketData(
     ...NSE_STOCKS.map((s) => s.yahooSymbol),
   ];
 
-  const allTokens = allSymbols
-    .map((s) => resolveAngelNseToken(s))
-    .filter((t): t is string => Boolean(t));
-
   const upstoxPrivateEnabled = isUpstoxPrivateModeEnabled();
-  const yahooStart = Date.now();
   const upstoxStart = Date.now();
-  const angelStart = Date.now();
 
   let yahooMs: number | null = null;
   let upstoxMs: number | null = null;
   let angelMs: number | null = null;
 
-  const [auth, batchQuotes, upstoxResult, angelQuotes] = await Promise.all([
-    getYahooAuth(false),
-    fetchBatchV7Quotes(allSymbols).then((m) => {
-      yahooMs = Date.now() - yahooStart;
-      recordProviderRequestOutcome({
-        provider: "yahoo",
-        ok: m.size > 0,
-        latencyMs: yahooMs,
-        errorCode: m.size > 0 ? undefined : "yahoo_batch_empty",
-      });
-      return m;
-    }),
-    upstoxPrivateEnabled
-      ? fetchUpstoxPrivateMarketQuotes(allSymbols, {
-          preferStream: true,
-          forceRestRefresh: forceRefresh,
-        }).then((res) => {
-          upstoxMs = Date.now() - upstoxStart;
-          const wsHit = res.freshness === "live_stream" || res.freshness === "initial_feed";
-          if (res.streamConnected || wsHit) {
-            recordProviderRequestOutcome({
-              provider: "upstox_ws",
-              ok: wsHit || res.streamConnected,
-              latencyMs: upstoxMs,
-              connected: res.streamConnected,
-            });
-          }
-          if (res.freshness === "rest_snapshot" || !res.streamConnected) {
-            recordProviderRequestOutcome({
-              provider: "upstox_rest",
-              ok: res.quotesBySymbol.size > 0,
-              latencyMs: upstoxMs,
-              errorCode: res.quotesBySymbol.size > 0 ? undefined : res.status,
-            });
-          }
-          return res;
-        })
-      : Promise.resolve({
-          enabled: false,
-          quotesBySymbol: new Map<string, UpstoxQuote>(),
-          freshness: "unavailable" as const,
-          streamConnected: false,
-          status: getLastUpstoxStatus(),
-        }),
-    isAngelOneConfigured()
-      ? fetchAngelOneNseQuotes(allTokens).then((m) => {
-          angelMs = Date.now() - angelStart;
+  const upstoxResult = upstoxPrivateEnabled
+    ? await fetchUpstoxPrivateMarketQuotes(allSymbols, {
+        preferStream: true,
+        forceRestRefresh: forceRefresh,
+      }).then((res) => {
+        upstoxMs = Date.now() - upstoxStart;
+        const wsHit =
+          res.freshness === "live_stream" || res.freshness === "initial_feed";
+        if (res.streamConnected || wsHit) {
           recordProviderRequestOutcome({
-            provider: "angel_one",
-            ok: m.size > 0,
-            latencyMs: angelMs,
-            errorCode: m.size > 0 ? undefined : getLastAngelStatus(),
+            provider: "upstox_ws",
+            ok: wsHit || res.streamConnected,
+            latencyMs: upstoxMs,
+            connected: res.streamConnected,
           });
-          return m;
-        })
-      : Promise.resolve(new Map<string, AngelOneQuote>()),
-  ]);
+        }
+        if (res.freshness === "rest_snapshot" || !res.streamConnected) {
+          recordProviderRequestOutcome({
+            provider: "upstox_rest",
+            ok: res.quotesBySymbol.size > 0,
+            latencyMs: upstoxMs,
+            errorCode: res.quotesBySymbol.size > 0 ? undefined : res.status,
+          });
+        }
+        return res;
+      })
+    : {
+        enabled: false,
+        quotesBySymbol: new Map<string, UpstoxQuote>(),
+        freshness: "unavailable" as const,
+        streamConnected: false,
+        status: getLastUpstoxStatus(),
+      };
 
   const upstoxQuotes = upstoxResult.quotesBySymbol;
 
-  await warmStaticFundamentals(
-    NSE_STOCKS.map((s) => s.yahooSymbol),
-    auth
+  // Call Angel One only when Upstox is disabled (production) or left symbols uncovered
+  const missingAfterUpstox = findUncoveredAfterUpstox(allSymbols, upstoxQuotes);
+  const missingTokens = missingAfterUpstox
+    .map((s) => resolveAngelNseToken(s))
+    .filter((t): t is string => Boolean(t));
+
+  let angelQuotes = new Map<string, AngelOneQuote>();
+  if (missingTokens.length > 0 && isAngelOneConfigured()) {
+    const angelStart = Date.now();
+    angelQuotes = await fetchAngelOneNseQuotes(missingTokens);
+    angelMs = Date.now() - angelStart;
+    recordProviderRequestOutcome({
+      provider: "angel_one",
+      ok: angelQuotes.size > 0,
+      latencyMs: angelMs,
+      errorCode: angelQuotes.size > 0 ? undefined : getLastAngelStatus(),
+    });
+  }
+
+  // Skip Yahoo Finance quotes whenever Upstox or Angel One already cover the symbol
+  const missingYahooSymbols = findUncoveredIndiaSymbols(
+    allSymbols,
+    upstoxQuotes,
+    angelQuotes
   );
+  let batchQuotes = new Map<string, Record<string, unknown>>();
+  if (missingYahooSymbols.length > 0) {
+    const yahooStart = Date.now();
+    batchQuotes = await fetchBatchV7Quotes(missingYahooSymbols);
+    yahooMs = Date.now() - yahooStart;
+    recordProviderRequestOutcome({
+      provider: "yahoo",
+      ok: batchQuotes.size > 0,
+      latencyMs: yahooMs,
+      errorCode: batchQuotes.size > 0 ? undefined : "yahoo_batch_empty",
+    });
+  }
+
+  // Non-blocking fundamentals hydration only when Yahoo auth is already warm or fallback active
+  const hasStaleFundamentals = NSE_STOCKS.some((s) => {
+    const cached = fundamentalsCache.get(s.yahooSymbol);
+    return !cached || Date.now() >= cached.expiresAt;
+  });
+  if (missingYahooSymbols.length > 0 && hasStaleFundamentals) {
+    void getYahooAuth(false).then((auth) =>
+      warmStaticFundamentals(
+        NSE_STOCKS.map((s) => s.yahooSymbol),
+        auth
+      )
+    );
+  }
 
   const selectedProviderCounts: Record<IndiaProviderId, number> = {
     upstox_ws: 0,
@@ -679,7 +671,9 @@ async function fetchAllIndiaMarketData(
           volume: uq.volume,
           sourceTimestampMs: Number.isFinite(uqTs) && uqTs > 0 ? uqTs : null,
           marketState:
-            typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+            typeof q?.marketState === "string"
+              ? q.marketState
+              : getNseMarketState(),
           latencyMs: upstoxMs,
         });
       }
@@ -701,7 +695,9 @@ async function fetchAllIndiaMarketData(
           volume: aq.volume,
           sourceTimestampMs: aq.sourceTimestampMs ?? null,
           marketState:
-            typeof q?.marketState === "string" ? q.marketState : "REGULAR",
+            typeof q?.marketState === "string"
+              ? q.marketState
+              : getNseMarketState(),
           latencyMs: angelMs,
         });
       }
@@ -894,23 +890,39 @@ async function searchAllNseStocks(rawQuery: string) {
   }
 
   const yahooSymbols = matches.map((m) => `${m.ticker}.NS`);
-  const tokens = matches.map((m) => m.token);
 
-  const [batchQuotes, upstoxSearchResult, angelQuotes] = await Promise.all([
-    fetchBatchV7Quotes(yahooSymbols),
-    isUpstoxPrivateModeEnabled()
-      ? fetchUpstoxPrivateMarketQuotes(yahooSymbols, { preferStream: false })
-      : Promise.resolve({
-          enabled: false,
-          quotesBySymbol: new Map<string, UpstoxQuote>(),
-          freshness: "unavailable" as const,
-          streamConnected: false,
-          status: getLastUpstoxStatus(),
-        }),
-    isAngelOneConfigured()
-      ? fetchAngelOneNseQuotes(tokens)
-      : Promise.resolve(new Map<string, AngelOneQuote>()),
-  ]);
+  const upstoxSearchResult = isUpstoxPrivateModeEnabled()
+    ? await fetchUpstoxPrivateMarketQuotes(yahooSymbols, { preferStream: false })
+    : {
+        enabled: false,
+        quotesBySymbol: new Map<string, UpstoxQuote>(),
+        freshness: "unavailable" as const,
+        streamConnected: false,
+        status: getLastUpstoxStatus(),
+      };
+
+  const missingSearchAfterUpstox = findUncoveredAfterUpstox(
+    yahooSymbols,
+    upstoxSearchResult.quotesBySymbol
+  );
+  const missingSearchTokens = missingSearchAfterUpstox
+    .map((sym) => resolveAngelNseToken(sym))
+    .filter((t): t is string => Boolean(t));
+
+  const angelQuotes =
+    missingSearchTokens.length > 0 && isAngelOneConfigured()
+      ? await fetchAngelOneNseQuotes(missingSearchTokens)
+      : new Map<string, AngelOneQuote>();
+
+  const missingSearchSymbols = findUncoveredIndiaSymbols(
+    yahooSymbols,
+    upstoxSearchResult.quotesBySymbol,
+    angelQuotes
+  );
+  const batchQuotes =
+    missingSearchSymbols.length > 0
+      ? await fetchBatchV7Quotes(missingSearchSymbols)
+      : new Map<string, Record<string, unknown>>();
 
   const rows = await Promise.all(
     matches.map((m) =>

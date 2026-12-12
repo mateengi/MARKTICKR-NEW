@@ -455,6 +455,7 @@ export class UpstoxFeedV3Client {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private lastMessageAtMs = 0;
+  private readonly tickListeners = new Set<(ticks: UpstoxQuote[]) => void>();
   private readonly authorizeFn: typeof authorizeUpstoxFeedV3;
   private readonly createSocketFn?: (url: string) => WebSocket;
   private readonly restFallbackFn?: (
@@ -484,6 +485,15 @@ export class UpstoxFeedV3Client {
   public isFeedStale(maxAgeMs = STALE_STREAM_MS): boolean {
     if (this.lastMessageAtMs <= 0) return true;
     return Date.now() - this.lastMessageAtMs > maxAgeMs;
+  }
+
+  public subscribeTickUpdates(
+    listener: (ticks: UpstoxQuote[]) => void
+  ): () => void {
+    this.tickListeners.add(listener);
+    return () => {
+      this.tickListeners.delete(listener);
+    };
   }
 
   public getFreshQuotes(maxAgeMs = STALE_STREAM_MS): Map<string, UpstoxQuote> {
@@ -599,6 +609,7 @@ export class UpstoxFeedV3Client {
         const now = Date.now();
         this.lastMessageAtMs = now;
 
+        const emittedTicks: UpstoxQuote[] = [];
         for (const tick of decoded.ticks) {
           if (
             this.tickStore.size >= MAX_CACHED_TICKS &&
@@ -608,8 +619,7 @@ export class UpstoxFeedV3Client {
             if (oldestKey) this.tickStore.delete(oldestKey);
           }
           const prev = this.tickStore.get(tick.instrumentKey);
-          this.tickStore.delete(tick.instrumentKey);
-          this.tickStore.set(tick.instrumentKey, {
+          const merged: CachedFeedEntry = {
             ...tick,
             open: tick.open ?? prev?.open ?? null,
             high: tick.high ?? prev?.high ?? null,
@@ -619,7 +629,10 @@ export class UpstoxFeedV3Client {
             week52High: tick.week52High ?? prev?.week52High ?? null,
             week52Low: tick.week52Low ?? prev?.week52Low ?? null,
             receivedAtMs: now,
-          });
+          };
+          this.tickStore.delete(tick.instrumentKey);
+          this.tickStore.set(tick.instrumentKey, merged);
+          emittedTicks.push(merged);
         }
         if (decoded.ticks.length > 0) {
           setLastUpstoxStatus(
@@ -627,6 +640,15 @@ export class UpstoxFeedV3Client {
               ? "stream_live_ticks"
               : "stream_initial_feed"
           );
+          if (emittedTicks.length > 0 && this.tickListeners.size > 0) {
+            for (const listener of this.tickListeners) {
+              try {
+                listener(emittedTicks);
+              } catch {
+                // Keep stream healthy if a downstream subscriber fails
+              }
+            }
+          }
         }
       } catch {
         setLastUpstoxStatus("stream_decode_error");
@@ -739,6 +761,7 @@ export class UpstoxFeedV3Client {
 
   public disconnect(): void {
     this.intentionallyClosed = true;
+    this.tickListeners.clear();
     this.stopHeartbeat();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -766,6 +789,17 @@ export function getSharedUpstoxFeedClient(): UpstoxFeedV3Client | null {
       globalThis.__mtkUpstoxFeedSingleton = undefined;
     }
     return null;
+  }
+  if (
+    globalThis.__mtkUpstoxFeedSingleton &&
+    typeof globalThis.__mtkUpstoxFeedSingleton.subscribeTickUpdates !== "function"
+  ) {
+    try {
+      globalThis.__mtkUpstoxFeedSingleton.disconnect();
+    } catch {
+      // Ignore disconnect errors on stale HMR instances
+    }
+    globalThis.__mtkUpstoxFeedSingleton = undefined;
   }
   if (!globalThis.__mtkUpstoxFeedSingleton) {
     globalThis.__mtkUpstoxFeedSingleton = new UpstoxFeedV3Client({

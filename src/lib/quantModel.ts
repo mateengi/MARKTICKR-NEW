@@ -1,139 +1,30 @@
-export type MonteCarloBucket = {
-  label: string;
-  minPrice: number;
-  maxPrice: number;
-  count: number;
-  pct: number;
-  isAboveSpot: boolean;
-};
+import {
+  computeDcfModel,
+  type DailyPrediction,
+  type DcfDrivers,
+  type DcfYearRow,
+  type GiantFirmCall,
+  type MarketVerdict,
+  type MonteCarloBucket,
+  type QuantAnalysis,
+  type RiskFeatureContribution,
+  type SignalVerdictItem,
+  type WallStreetConsensus,
+} from "@/lib/dcfMath";
+import { getCompanyFinancialIntelligence } from "@/lib/financialIntelligence/orchestrator";
 
-export type RiskFeatureContribution = {
-  factor: string;
-  valueLabel: string;
-  impactPoints: number;
-  status: "positive" | "neutral" | "negative";
-};
-
-export type SignalVerdictItem = {
-  label: string;
-  reading: string;
-  stance: "Bullish" | "Neutral" | "Bearish";
-};
-
-export type MarketVerdict = {
-  stance: "BULLISH" | "BEARISH" | "NEUTRAL";
-  sentimentScore: number; // 0 (Strong Bearish) - 100 (Strong Bullish)
-  sentimentBand: "Strong Bear" | "Bearish" | "Neutral" | "Bullish" | "Strong Bull";
-  convictionPct: number;
-  headline: string;
-  signals: SignalVerdictItem[];
-};
-
-export type DailyPrediction = {
-  dayChangePct: number;
-  prevClose: number;
-  expectedMovePct: number;
-  projectedLow: number;
-  projectedHigh: number;
-  support20D: number;
-  resistance20D: number;
-  sma20: number;
-  sma50: number;
-  rsi14: number;
-  dailyBias: "Bullish Intraday" | "Consolidation / Range" | "Bearish Pressure";
-  summary: string;
-};
-
-export type GiantFirmCall = {
-  firm: string;
-  ratingBucket: "BUY" | "HOLD" | "SELL";
-  rawGrade: string;
-  action: string;
-  dateLabel: string;
-};
-
-export type WallStreetConsensus = {
-  hasLiveCoverage: boolean;
-  consensusLabel: string;
-  totalAnalysts: number;
-  strongBuy: number;
-  buy: number;
-  hold: number;
-  sell: number;
-  strongSell: number;
-  targetLow: number | null;
-  targetMean: number | null;
-  targetHigh: number | null;
-  firmCalls: GiantFirmCall[];
-  note: string;
-};
-
-export type DcfYearRow = {
-  year: number;
-  revenue: number;
-  ebitda: number;
-  ebit: number;
-  nopat: number;
-  capex: number;
-  deltaNwc: number;
-  ufcf: number;
-  pvFcf: number;
-};
-
-export type DcfDrivers = {
-  baseRevenueBn: number;
-  revenueGrowthPct: number;
-  ebitMarginPct: number;
-  daPctOfRev: number;
-  capexPctOfRev: number;
-  nwcPctOfRev: number;
-  taxRatePct: number;
-  waccPct: number;
-  terminalGrowthPct: number;
-  netDebtBn: number;
-  sharesBn: number;
-  isEquity: boolean;
-  sourceNote: string;
-};
-
-export type QuantAnalysis = {
-  symbol: string;
-  displayName: string;
-  spotPrice: number;
-  currency: string;
-  oneYearReturnPct: number;
-  annualizedVolPct: number;
-  skewness: number;
-  excessKurtosis: number;
-  var95Pct: number;
-  var99Pct: number;
-  cvar95Pct: number;
-  maxDrawdownPct: number;
-  sharpeProxy: number;
-  monteCarlo: {
-    paths: number;
-    degreesOfFreedom: number;
-    p5: number;
-    p25: number;
-    p50: number;
-    p75: number;
-    p95: number;
-    probPositivePct: number;
-    probDrawdown20Pct: number;
-    buckets: MonteCarloBucket[];
-  };
-  riskModel: {
-    score: number; // 300 - 850
-    band: "Poor" | "Fair" | "Good" | "Very Good" | "Excellent";
-    pd1YrPct: number;
-    modelLabel: string;
-    features: RiskFeatureContribution[];
-  };
-  dcfDrivers: DcfDrivers;
-  verdict: MarketVerdict;
-  dailyPrediction: DailyPrediction;
-  giantsConsensus: WallStreetConsensus;
-  generatedAt: number;
+export {
+  computeDcfModel,
+  type DailyPrediction,
+  type DcfDrivers,
+  type DcfYearRow,
+  type GiantFirmCall,
+  type MarketVerdict,
+  type MonteCarloBucket,
+  type QuantAnalysis,
+  type RiskFeatureContribution,
+  type SignalVerdictItem,
+  type WallStreetConsensus,
 };
 
 const TIER1_WALL_STREET_GIANTS = [
@@ -722,97 +613,6 @@ function scoreToBand(
   return "Excellent";
 }
 
-export function computeDcfModel(drivers: DcfDrivers) {
-  const wacc = Math.max(0.03, drivers.waccPct / 100);
-  const g = Math.min(wacc - 0.01, drivers.terminalGrowthPct / 100);
-  const growth = drivers.revenueGrowthPct / 100;
-  const ebitMargin = drivers.ebitMarginPct / 100;
-  const daPct = drivers.daPctOfRev / 100;
-  const capexPct = drivers.capexPctOfRev / 100;
-  const nwcPct = drivers.nwcPctOfRev / 100;
-  const taxRate = drivers.taxRatePct / 100;
-
-  const rows: DcfYearRow[] = [];
-  let prevRev = drivers.baseRevenueBn;
-  let sumPvFcf = 0;
-
-  for (let year = 1; year <= 5; year++) {
-    // Fade hyper-growth gradually toward terminal rate by Year 5
-    const stepGrowth = growth + ((g - growth) * (year - 1)) / 6;
-    const revenue = prevRev * (1 + stepGrowth);
-    const ebit = revenue * ebitMargin;
-    const da = revenue * daPct;
-    const ebitda = ebit + da;
-    const nopat = ebit * (1 - taxRate);
-    const capex = revenue * capexPct;
-    const deltaNwc = (revenue - prevRev) * nwcPct;
-    const ufcf = nopat + da - capex - deltaNwc;
-    const pvFcf = ufcf / Math.pow(1 + wacc, year);
-
-    sumPvFcf += pvFcf;
-    rows.push({
-      year,
-      revenue,
-      ebitda,
-      ebit,
-      nopat,
-      capex,
-      deltaNwc,
-      ufcf,
-      pvFcf,
-    });
-    prevRev = revenue;
-  }
-
-  const terminalFcf = rows[rows.length - 1].ufcf * (1 + g);
-  const terminalValue = terminalFcf / Math.max(0.01, wacc - g);
-  const pvTerminalValue = terminalValue / Math.pow(1 + wacc, 5);
-  const enterpriseValueBn = sumPvFcf + pvTerminalValue;
-  const equityValueBn = enterpriseValueBn - drivers.netDebtBn;
-  const impliedSharePrice =
-    drivers.sharesBn > 0 ? (equityValueBn / drivers.sharesBn) : 0;
-
-  // 3x3 WACC x Terminal Growth sensitivity matrix
-  const waccSteps = [
-    drivers.waccPct - 1,
-    drivers.waccPct,
-    drivers.waccPct + 1,
-  ];
-  const gSteps = [
-    drivers.terminalGrowthPct - 0.5,
-    drivers.terminalGrowthPct,
-    drivers.terminalGrowthPct + 0.5,
-  ];
-
-  const sensitivity = waccSteps.map((w) =>
-    gSteps.map((tg) => {
-      const wDec = Math.max(0.03, w / 100);
-      const gDec = Math.min(wDec - 0.01, tg / 100);
-      let pvSum = 0;
-      for (const r of rows) {
-        pvSum += r.ufcf / Math.pow(1 + wDec, r.year);
-      }
-      const tv =
-        (rows[rows.length - 1].ufcf * (1 + gDec)) / Math.max(0.01, wDec - gDec);
-      const ev = pvSum + tv / Math.pow(1 + wDec, 5);
-      const eq = ev - drivers.netDebtBn;
-      return drivers.sharesBn > 0 ? eq / drivers.sharesBn : 0;
-    })
-  );
-
-  return {
-    rows,
-    sumPvFcfBn: sumPvFcf,
-    pvTerminalValueBn: pvTerminalValue,
-    enterpriseValueBn,
-    equityValueBn,
-    impliedSharePrice,
-    waccSteps,
-    gSteps,
-    sensitivity,
-  };
-}
-
 export async function buildQuantAnalysis(
   yahooSymbol: string
 ): Promise<QuantAnalysis | null> {
@@ -841,13 +641,14 @@ async function computeQuantAnalysisUncached(
     const isCrypto = yahooSymbol.endsWith("-USD");
     const isCommodity = yahooSymbol.endsWith("=F");
     const isForex = yahooSymbol.endsWith("=X");
-    const isEquity = !isCrypto && !isCommodity && !isForex;
+    const isEquity =
+      !isCrypto && !isCommodity && !isForex && !yahooSymbol.startsWith("^");
 
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
       yahooSymbol
     )}?interval=1d&range=1y`;
 
-    const [response, liveConsensus] = await Promise.all([
+    const [response, liveConsensus, liveIntel] = await Promise.all([
       fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (compatible; MARKTICKR/1.0)",
@@ -856,6 +657,12 @@ async function computeQuantAnalysisUncached(
         signal: AbortSignal.timeout(5500),
       }),
       isEquity ? fetchLiveWallStreetConsensus(yahooSymbol) : Promise.resolve(null),
+      isEquity
+        ? getCompanyFinancialIntelligence(yahooSymbol, {
+            periodMode: "annual",
+            range: "5y",
+          }).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     if (!response.ok) return null;
@@ -1145,42 +952,134 @@ async function computeQuantAnalysisUncached(
         status: assetTierContribution >= 0 ? "positive" : "negative",
       },
     ];
-    const isIndian = yahooSymbol.endsWith(".NS") || yahooSymbol.startsWith("^NSE") || yahooSymbol.startsWith("^CNX");
-    const dcfDrivers: DcfDrivers = baseline
-      ? {
-          ...baseline,
-          isEquity: true,
-          sourceNote: isIndian
-            ? "Baseline INR (₹B) 3-statement scenario — adjust any driver slider below."
-            : "Baseline 3-statement scenario calibrated to company scale — adjust any driver slider below.",
-        }
-      : {
-          baseRevenueBn: isIndian ? 1200 : isEquity ? 50 : 100,
-          revenueGrowthPct: isIndian ? 11.0 : isEquity ? 10.0 : 6.0,
-          ebitMarginPct: isEquity ? 22.0 : 25.0,
-          daPctOfRev: 4.5,
-          capexPctOfRev: 5.5,
-          nwcPctOfRev: 1.5,
-          taxRatePct: isIndian ? 25.0 : 18.0,
-          waccPct: clamp(
-            Number((annualizedVolPct * 0.28).toFixed(1)),
-            isIndian ? 9.5 : 7.5,
-            14.5
-          ),
-          terminalGrowthPct: isIndian ? 4.2 : 2.8,
-          netDebtBn: isIndian ? 40 : 5,
-          sharesBn: isIndian
-            ? 2400 / Math.max(1, spotPrice)
-            : isEquity
-              ? 1.0
-              : 100 / Math.max(0.01, spotPrice),
-          isEquity,
-          sourceNote: isIndian
-            ? "Illustrative NSE INR (₹B) 3-statement & DCF template — customize Revenue, Margin, WACC & Growth sliders."
-            : isEquity
-              ? "Illustrative 3-statement & DCF template — customize Revenue, Margin, WACC & Growth sliders."
-              : "Scenario cash-flow proxy calibrated to spot price & volatility — customize sliders to stress-test.",
-        };
+    const isIndian = yahooSymbol.endsWith(".NS") || yahooSymbol.endsWith(".BO") || yahooSymbol.startsWith("^NSE") || yahooSymbol.startsWith("^CNX");
+    const liveDcf = liveIntel?.dcfInputs;
+    const isBankExcluded =
+      liveIntel?.overview.industryClass === "financial_institution";
+
+    let dcfDrivers: DcfDrivers;
+    if (isBankExcluded && liveIntel) {
+      dcfDrivers = {
+        ...(baseline ?? {
+          baseRevenueBn:
+            liveDcf?.baseRevenue ? liveDcf.baseRevenue / 1e9 : isIndian ? 2800 : 175,
+          revenueGrowthPct: isIndian ? 11.0 : 6.0,
+          ebitMarginPct: 0,
+          daPctOfRev: 0,
+          capexPctOfRev: 0,
+          nwcPctOfRev: 0,
+          taxRatePct: liveDcf?.effectiveTaxRatePct ?? (isIndian ? 25.0 : 21.0),
+          waccPct: isIndian ? 11.0 : 9.5,
+          terminalGrowthPct: isIndian ? 4.5 : 2.5,
+          netDebtBn: 0,
+          sharesBn:
+            liveDcf?.dilutedShares ? liveDcf.dilutedShares / 1e9 : 1.0,
+        }),
+        isEquity: true,
+        dataProvenance: "bank_excluded",
+        reportingPeriod: liveDcf?.reportingPeriod ?? null,
+        providerName: liveIntel.overview.statementProvider,
+        industryExcludedReason:
+          liveDcf?.industryExcludedReason ||
+          "Industrial unlevered DCF is excluded for banks & financial institutions.",
+        sourceNote: `Financial Institution Detected (${liveIntel.overview.name}): industrial DCF excluded — evaluate Price/Book and ROE instead.`,
+      };
+    } else if (
+      liveIntel &&
+      liveDcf?.available &&
+      liveDcf.baseRevenue &&
+      liveDcf.baseRevenue > 0 &&
+      liveDcf.operatingMarginPct !== null
+    ) {
+      const latestRevGrowth =
+        liveIntel?.historicalTrends
+          .slice()
+          .reverse()
+          .find((t) => t.revenueGrowthPct !== null)?.revenueGrowthPct ?? null;
+      const revBn = Number((liveDcf.baseRevenue / 1e9).toFixed(2));
+      const ebitM = Number(clamp(liveDcf.operatingMarginPct, -30, 75).toFixed(1));
+      const daPct = Number(
+        clamp(liveDcf.daPctOfRevenue ?? baseline?.daPctOfRev ?? 4.0, 0, 25).toFixed(1)
+      );
+      const capexPct = Number(
+        clamp(liveDcf.capexPctOfRevenue ?? baseline?.capexPctOfRev ?? 5.0, 0, 35).toFixed(1)
+      );
+      const nwcPct = Number(
+        clamp(liveDcf.workingCapitalPctOfRevenue ?? baseline?.nwcPctOfRev ?? 1.5, 0, 15).toFixed(1)
+      );
+      const taxPct = Number(
+        clamp(liveDcf.effectiveTaxRatePct ?? baseline?.taxRatePct ?? (isIndian ? 25 : 18), 5, 40).toFixed(1)
+      );
+      const netDebtBn = Number(
+        ((liveDcf.netDebt ?? (baseline?.netDebtBn ? baseline.netDebtBn * 1e9 : 0)) / 1e9).toFixed(2)
+      );
+      const sharesBn =
+        liveDcf.dilutedShares && liveDcf.dilutedShares > 0
+          ? Number((liveDcf.dilutedShares / 1e9).toFixed(3))
+          : baseline?.sharesBn ??
+            (spotPrice > 0 && liveIntel.overview.marketCap
+              ? Number((liveIntel.overview.marketCap / spotPrice / 1e9).toFixed(3))
+              : 1.0);
+      const revGrowth = Number(
+        clamp(latestRevGrowth ?? baseline?.revenueGrowthPct ?? (isIndian ? 10 : 8), -10, 35).toFixed(1)
+      );
+
+      dcfDrivers = {
+        baseRevenueBn: revBn,
+        revenueGrowthPct: revGrowth,
+        ebitMarginPct: ebitM,
+        daPctOfRev: daPct,
+        capexPctOfRev: capexPct,
+        nwcPctOfRev: nwcPct,
+        taxRatePct: taxPct,
+        waccPct: baseline?.waccPct ?? clamp(Number((annualizedVolPct * 0.28).toFixed(1)), isIndian ? 9.5 : 8.0, 14.0),
+        terminalGrowthPct: baseline?.terminalGrowthPct ?? (isIndian ? 4.5 : 3.0),
+        netDebtBn,
+        sharesBn,
+        isEquity: true,
+        dataProvenance: "live_statements",
+        reportingPeriod: liveDcf.reportingPeriod,
+        providerName: liveDcf.sourceProvider,
+        historicalInputsSummary: `Actual (${liveDcf.reportingPeriod} · ${liveDcf.currency}): Rev ${revBn}B | EBIT Margin ${ebitM}% | D&A ${daPct}% | Capex ${capexPct}% | Tax ${taxPct}% | Net Debt ${netDebtBn}B | Shares ${sharesBn}B`,
+        sourceNote: `Live statement baseline (${liveDcf.reportingPeriod} via ${liveDcf.sourceProvider}). Projected 5-year cash flows & terminal growth are forecast estimates.`,
+      };
+    } else if (baseline) {
+      dcfDrivers = {
+        ...baseline,
+        isEquity: true,
+        dataProvenance: "baseline_fallback",
+        sourceNote: isIndian
+          ? "Illustrative baseline INR (₹B) template (live filings unavailable right now) — adjust sliders below."
+          : "Illustrative baseline scenario template (live filings unavailable right now) — adjust sliders below.",
+      };
+    } else {
+      dcfDrivers = {
+        baseRevenueBn: isIndian ? 1200 : isEquity ? 50 : 100,
+        revenueGrowthPct: isIndian ? 11.0 : isEquity ? 10.0 : 6.0,
+        ebitMarginPct: isEquity ? 22.0 : 25.0,
+        daPctOfRev: 4.5,
+        capexPctOfRev: 5.5,
+        nwcPctOfRev: 1.5,
+        taxRatePct: isIndian ? 25.0 : 18.0,
+        waccPct: clamp(
+          Number((annualizedVolPct * 0.28).toFixed(1)),
+          isIndian ? 9.5 : 7.5,
+          14.5
+        ),
+        terminalGrowthPct: isIndian ? 4.2 : 2.8,
+        netDebtBn: isIndian ? 40 : 5,
+        sharesBn: isIndian
+          ? 2400 / Math.max(1, spotPrice)
+          : isEquity
+            ? 1.0
+            : 100 / Math.max(0.01, spotPrice),
+        isEquity,
+        dataProvenance: isEquity ? "baseline_fallback" : "asset_proxy",
+        sourceNote: isEquity
+          ? "Illustrative 3-statement & DCF template (live statements unavailable) — customize Revenue, Margin, WACC & Growth sliders."
+          : "Scenario cash-flow proxy calibrated to spot price & volatility — customize sliders to stress-test.",
+      };
+    }
 
     // Technicals for Prediction of the Day
     const recent20 = closes.slice(-20);

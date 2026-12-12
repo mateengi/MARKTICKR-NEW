@@ -27,6 +27,7 @@ import {
   seedUpstoxInstrumentsForTests,
 } from "../instruments";
 import { NSE_EQUITY_TOKENS } from "../../../data/nseScripTokens";
+import { GET as indiaStreamGet } from "../../../app/api/india/stream/route";
 import { resetIndiaProviderSelectorForTests } from "../../india/providerSelector";
 import { fetchUpstoxRestQuotes } from "../rest";
 
@@ -468,8 +469,12 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
     }));
     seedUpstoxInstrumentsForTests(fullUniverse);
 
+    let yahooCallsDuringDev = 0;
     globalThis.fetch = async (input) => {
       const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("yahoo.com")) {
+        yahooCallsDuringDev += 1;
+      }
       if (url.includes("api.upstox.com/v3/market-quote/quotes")) {
         const parsed = new URL(url);
         const requested = (parsed.searchParams.get("instrument_key") || "")
@@ -542,6 +547,7 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
       new Request("https://marktickr.test/api/india?refresh=1")
     );
     assert.equal(devRes.status, 200);
+    assert.equal(yahooCallsDuringDev, 0);
     const rawBody = await devRes.text();
     assert.equal(rawBody.includes(secretToken), false);
 
@@ -574,5 +580,23 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
     const prodRel = prodJson.stocks.find((s) => s.symbol === "RELIANCE");
     assert.equal(prodRel?.price, 1000);
     assert.equal(prodRel?.sourceProvider, "yahoo");
+
+    // SSE stream endpoint must fail closed with 403 in production
+    const streamProdRes = await indiaStreamGet(
+      new Request("http://localhost:3000/api/india/stream", {
+        headers: { host: "localhost:3000" },
+      })
+    );
+    assert.equal(streamProdRes.status, 403);
+  });
+
+  it("blocks /api/india/stream on non-loopback hosts even in dev", async () => {
+    setTestEnv({ NODE_ENV: "development", UPSTOX_ANALYTICS_TOKEN: "dev-tok" });
+    const res = await indiaStreamGet(
+      new Request("https://public.example.com/api/india/stream", {
+        headers: { host: "public.example.com" },
+      })
+    );
+    assert.equal(res.status, 403);
   });
 });

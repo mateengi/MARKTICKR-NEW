@@ -323,6 +323,31 @@ describe("India Provider Selection & Health Engine", () => {
     );
     assert.equal(third.quote?.provider, "upstox_ws");
     assert.equal(third.quote?.sourceType, "websocket_tick");
+
+    // Outside market hours (CLOSED), Upstox retains priority over same-session Angel One settlement timestamps
+    const closedFourth = selectBestIndiaQuote(
+      "RELIANCE",
+      [
+        makeCandidate({
+          provider: "angel_one",
+          sourceType: "exchange_rest",
+          instrumentId: "2885",
+          ltp: 2952,
+          sourceTimestampMs: baseTs + 8 * 60_000 + 20_000,
+          marketState: "CLOSED",
+        }),
+        makeCandidate({
+          provider: "upstox_ws",
+          sourceType: "websocket_tick",
+          instrumentId: "NSE_EQ|INE002A01018",
+          ltp: 2952,
+          sourceTimestampMs: baseTs + 20_000,
+          marketState: "CLOSED",
+        }),
+      ],
+      { nowMs: baseTs + 3600_000 }
+    );
+    assert.equal(closedFourth.quote?.provider, "upstox_ws");
   });
 
   it("detects stale WS ticks during market hours, triggers fallback, and flags >= 1% discrepancies", () => {

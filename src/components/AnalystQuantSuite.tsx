@@ -6,7 +6,7 @@ import {
   computeDcfModel,
   type DcfDrivers,
   type QuantAnalysis,
-} from "@/lib/quantModel";
+} from "@/lib/dcfMath";
 
 type AnalystQuantSuiteProps = {
   quant: QuantAnalysis;
@@ -1030,12 +1030,39 @@ export default function AnalystQuantSuite({
         >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
-                Three-Statement + DCF Core Valuation Workbench
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+                  Three-Statement + DCF Core Valuation Workbench
+                </h3>
+                {drivers.dataProvenance === "live_statements" && (
+                  <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                    Actual Statement Baseline ({drivers.reportingPeriod})
+                  </span>
+                )}
+                {drivers.dataProvenance === "bank_excluded" && (
+                  <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+                    Bank / Financial Institution Exclusion
+                  </span>
+                )}
+                {drivers.dataProvenance === "baseline_fallback" && (
+                  <span className="rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300">
+                    Illustrative Fallback (Not Reported)
+                  </span>
+                )}
+              </div>
               <p className="mt-1 text-xs text-slate-400">
                 {drivers.sourceNote}
               </p>
+              {drivers.historicalInputsSummary && (
+                <p className="mt-1 font-mono text-[11px] text-cyan-200/90">
+                  {drivers.historicalInputsSummary}
+                </p>
+              )}
+              {drivers.industryExcludedReason && (
+                <p className="mt-1 text-xs font-medium text-amber-300">
+                  {drivers.industryExcludedReason}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-3 text-right">

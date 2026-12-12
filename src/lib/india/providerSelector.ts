@@ -514,8 +514,12 @@ export function selectBestIndiaQuote(
     const tsB = b.quote.sourceTimestampMs;
 
     if (tsA !== null && tsB !== null) {
-      // Allow 2s jitter tolerance within the same live tick/snapshot so higher-priority source keeps tie
-      if (Math.abs(tsA - tsB) > 2000) {
+      // During live market hours, allow 2s jitter within the same tick;
+      // after market close (CLOSED), treat same-day close settlement feeds within 1h equally so preferred provider rank wins
+      const bothClosed =
+        a.quote.marketState !== "REGULAR" && b.quote.marketState !== "REGULAR";
+      const toleranceMs = bothClosed ? 60 * 60 * 1000 : 2000;
+      if (Math.abs(tsA - tsB) > toleranceMs) {
         return tsB - tsA;
       }
     } else if (tsA !== null && tsB === null) {
