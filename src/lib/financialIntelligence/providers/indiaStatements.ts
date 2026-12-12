@@ -212,13 +212,12 @@ function indianQuarterLabel(header: string): {
 }
 
 function toScreenerSlug(symbol: string): string {
-  const bare = symbol
+  return symbol
     .trim()
     .toUpperCase()
     .replace(/^NSE:/, "")
     .replace(/^BSE:/, "")
     .replace(/\.(NS|BO)$/i, "");
-  return bare === "M&M" ? "MM" : bare;
 }
 
 const TS_ANNUAL_KEYS = [
@@ -532,6 +531,12 @@ export async function fetchIndiaStatementsBundle(
   const isCons = screenerHtmlRes.isConsolidated;
   const companyId = html.match(/data-company-id="(\d+)"/)?.[1] || "";
   const nameMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const rawLogoSrc = nameMatch?.[1]?.match(/<img[^>]+src="([^"]+)"/i)?.[1]?.trim() || null;
+  const logoUrl = rawLogoSrc
+    ? rawLogoSrc.startsWith("http")
+      ? rawLogoSrc
+      : `https://www.screener.in${rawLogoSrc.startsWith("/") ? "" : "/"}${rawLogoSrc}`
+    : null;
   const companyName = nameMatch
     ? nameMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()
     : slug;
@@ -539,10 +544,53 @@ export async function fetchIndiaStatementsBundle(
     /Face Value[\s\S]*?<span class="number">([\d.]+)<\/span>/i
   );
   const faceValue = fvMatch ? Number(fvMatch[1]) : NaN;
-  const sectorMatch = html.match(/Sector[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i);
-  const sector = sectorMatch
-    ? sectorMatch[1].replace(/<[^>]+>/g, "").trim()
-    : null;
+
+  // Extract true Sector & Industry from Screener /market/... breadcrumbs
+  const marketBreadcrumbs = [
+    ...html.matchAll(/<a[^>]+href="([^"]*\/market\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi),
+  ]
+    .map((m) => ({
+      href: m[1],
+      text: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+    }))
+    .filter((b) => b.text && !/screener/i.test(b.text));
+  const sector = marketBreadcrumbs[0]?.text || null;
+  const industry = marketBreadcrumbs[1]?.text || null;
+
+  // Extract official company website domain from external links in the header
+  let websiteDomain: string | null = null;
+  for (const m of html.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>/gi)) {
+    try {
+      const host = new URL(m[1]).hostname.replace(/^www\./i, "").toLowerCase();
+      if (
+        host &&
+        !host.includes("screener.in") &&
+        !host.includes("nseindia.com") &&
+        !host.includes("bseindia.com") &&
+        !host.includes("youtube.com") &&
+        !host.includes("linkedin.com") &&
+        !host.includes("twitter.com") &&
+        !host.includes("x.com")
+      ) {
+        websiteDomain = host;
+        break;
+      }
+    } catch {
+      // Ignore malformed href
+    }
+  }
+
+  // Extract official Screener Market Cap (₹ Cr)
+  const mcapMatch = html.match(
+    /Market Cap[\s\S]{0,160}?<span class="number">([\d,]+(?:\.\d+)?)<\/span>/i
+  );
+  const screenerMcapCr = mcapMatch
+    ? Number(mcapMatch[1].replace(/,/g, ""))
+    : NaN;
+  const marketCap =
+    Number.isFinite(screenerMcapCr) && screenerMcapCr > 0
+      ? screenerMcapCr * CRORE
+      : null;
 
   const pl = extractHtmlTable(html, "profit-loss");
   const bs = extractHtmlTable(html, "balance-sheet");
@@ -663,6 +711,10 @@ export async function fetchIndiaStatementsBundle(
         : "Screener.in + Exchange Timeseries (Standalone)",
       companyName,
       sector,
+      industry,
+      logoUrl,
+      websiteDomain,
+      marketCap,
       currency: "INR",
       incomeStatements,
       balanceSheets: (yahooComplement?.balance || []).slice(0, maxPeriods),
@@ -945,6 +997,10 @@ export async function fetchIndiaStatementsBundle(
       : "Screener.in Standalone Filings (NSE/BSE)",
     companyName,
     sector,
+    industry,
+    logoUrl,
+    websiteDomain,
+    marketCap,
     currency: "INR",
     incomeStatements,
     balanceSheets,

@@ -1,7 +1,9 @@
 "use client";
 
 import MarkdownRenderer from "@/components/MarkdownRenderer";
+import RgbCard from "@/components/RgbCard";
 import { computeDcfModel, type DcfDrivers } from "@/lib/dcfMath";
+import Image from "next/image";
 import type {
   BalanceSheetRecord,
   CashFlowRecord,
@@ -319,6 +321,76 @@ function RevenueProfitSvgChart({
         </g>
       ))}
     </svg>
+  );
+}
+
+function CompanyLogoBadge({
+  displayTicker,
+  name,
+  region,
+  logoUrl,
+  websiteDomain,
+}: {
+  displayTicker: string;
+  name: string;
+  region: "INDIA" | "US";
+  logoUrl?: string | null;
+  websiteDomain?: string | null;
+}) {
+  const candidates = useMemo(() => {
+    const urls: string[] = [];
+    const bare = displayTicker.trim().toUpperCase();
+    if (logoUrl) urls.push(logoUrl);
+    if (region === "US" && bare) {
+      urls.push(
+        `https://images.financialmodelingprep.com/symbol/${encodeURIComponent(bare)}.png`,
+        `https://assets.parqet.com/logos/symbol/${encodeURIComponent(bare)}?format=png`
+      );
+    }
+    if (websiteDomain) {
+      urls.push(
+        `https://www.google.com/s2/favicons?domain=${encodeURIComponent(websiteDomain)}&sz=128`
+      );
+    }
+    if (region === "INDIA" && bare) {
+      urls.push(
+        `https://financialmodelingprep.com/image-stock/${encodeURIComponent(bare)}.NS.png`
+      );
+    }
+    return [...new Set(urls)];
+  }, [displayTicker, logoUrl, region, websiteDomain]);
+
+  const [attemptIdx, setAttemptIdx] = useState(0);
+
+  const activeSrc = attemptIdx < candidates.length ? candidates[attemptIdx] : null;
+
+  return (
+    <RgbCard
+      variant="rgb"
+      hoverable={false}
+      interactiveSpotlight={false}
+      outerClassName="shrink-0 rounded-2xl shadow-[0_0_24px_rgba(56,189,248,0.28)]"
+      className="flex h-14 w-14 items-center justify-center rounded-[14px] bg-[#071127] p-1.5"
+    >
+      {activeSrc ? (
+        <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-[10px] bg-white/95 p-1">
+          <Image
+            key={activeSrc}
+            src={activeSrc}
+            alt={`${name} logo`}
+            width={44}
+            height={44}
+            unoptimized
+            className="h-full w-full object-contain"
+            onError={() => setAttemptIdx((i) => i + 1)}
+          />
+        </div>
+      ) : (
+        <span className="text-base font-extrabold tracking-tight text-white">
+          {displayTicker.slice(0, 4)}
+        </span>
+      )}
+    </RgbCard>
   );
 }
 
@@ -944,12 +1016,25 @@ export default function FinancialIntelligenceSection({
         {!loading && !loadError && overview && data && (
           <>
             {/* Hero Company Identity Card */}
-            <div className="mtk-glass-card mt-4 rounded-xl p-4">
+            <div className="mtk-glass-card relative mt-4 overflow-hidden rounded-xl p-4">
+              <div
+                aria-hidden="true"
+                className="mtk-rgb-animated pointer-events-none absolute inset-x-0 top-0 h-[2px] opacity-85"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(90deg, #ff004c, #ff8a00, #ffee00, #00ff85, #00d5ff, #7a00ff, #ff00c8, #ff004c)",
+                }}
+              />
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-blue-400/35 bg-gradient-to-br from-[#0f234a] to-[#060f24] text-base font-extrabold tracking-tight text-white shadow-[0_0_24px_rgba(37,99,235,0.28)]">
-                    {overview.displayTicker.slice(0, 4)}
-                  </div>
+                  <CompanyLogoBadge
+                    key={`${overview.symbol}:${overview.logoUrl ?? ""}`}
+                    displayTicker={overview.displayTicker}
+                    name={overview.name}
+                    region={overview.region}
+                    logoUrl={overview.logoUrl}
+                    websiteDomain={overview.websiteDomain}
+                  />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-xl font-bold text-white">

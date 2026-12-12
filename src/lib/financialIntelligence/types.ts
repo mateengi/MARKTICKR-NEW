@@ -185,6 +185,8 @@ export interface CompanyOverviewMeta {
   statementProvider: string;
   retrievedAt: string;
   cik?: string | null;
+  logoUrl?: string | null;
+  websiteDomain?: string | null;
 }
 
 export interface DcfLiveInputs {

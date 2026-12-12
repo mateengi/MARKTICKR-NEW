@@ -23,6 +23,8 @@ export interface StatementBundleResult {
   marketCap?: number | null;
   spotPrice?: number | null;
   cik?: string | null;
+  logoUrl?: string | null;
+  websiteDomain?: string | null;
   incomeStatements: IncomeStatementRecord[];
   balanceSheets: BalanceSheetRecord[];
   cashFlows: CashFlowRecord[];

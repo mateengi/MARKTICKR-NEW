@@ -431,7 +431,10 @@ export async function getCompanyFinancialIntelligence(
   const currency =
     rawBundle?.currency || (region === "INDIA" ? "INR" : "USD");
   const spotPrice = spotMeta.spotPrice ?? rawBundle?.spotPrice ?? null;
-  const marketCap = spotMeta.marketCap ?? rawBundle?.marketCap ?? null;
+  const marketCap =
+    region === "INDIA"
+      ? rawBundle?.marketCap ?? spotMeta.marketCap ?? null
+      : spotMeta.marketCap ?? rawBundle?.marketCap ?? null;
 
   const quoteCurrency = region === "INDIA" ? "INR" : "USD";
   const crossDiscrepancies: ValidationIssue[] = [...stmtOutcome.discrepancies];
@@ -506,6 +509,14 @@ export async function getCompanyFinancialIntelligence(
         : `No verified financial statements returned for ${canonical} across active providers.`
       : undefined;
 
+  const resolvedLogoUrl =
+    rawBundle?.logoUrl ??
+    (region === "US"
+      ? `https://images.financialmodelingprep.com/symbol/${encodeURIComponent(
+          displayTicker
+        )}.png`
+      : null);
+
   return {
     overview: {
       symbol: canonical,
@@ -526,6 +537,8 @@ export async function getCompanyFinancialIntelligence(
       statementProvider: rawBundle?.providerName || "Unavailable",
       retrievedAt: new Date().toISOString(),
       cik: rawBundle?.cik ?? null,
+      logoUrl: resolvedLogoUrl,
+      websiteDomain: rawBundle?.websiteDomain ?? null,
     },
     periodMode,
     range,
