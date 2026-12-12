@@ -1,6 +1,7 @@
 import { fetchAngelOneNseQuotes, isAngelOneConfigured } from "@/lib/angelOne";
 import { getUpstashRedis } from "@/lib/security/redis";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
+import { buildEvidenceLedger } from "./evidence";
 import { fetchFmpUsStatements } from "./providers/fmp";
 import { fetchIndiaStatementsBundle } from "./providers/indiaStatements";
 import {
@@ -45,6 +46,7 @@ const quoteCache = new Map<
   string,
   {
     expiresAt: number;
+    retrievedAt: string | null;
     spotPrice: number | null;
     changePct: number | null;
     marketCap: number | null;
@@ -176,6 +178,7 @@ async function fetchLiveSpotMeta(
 
   const entry = {
     expiresAt: Date.now() + QUOTE_MEM_TTL_MS,
+    retrievedAt: spotPrice !== null ? new Date().toISOString() : null,
     spotPrice,
     changePct,
     marketCap,
@@ -259,6 +262,7 @@ function mergeUsFmpAndSec(
       marketCap: fmp.marketCap,
       spotPrice: fmp.spotPrice,
       cik: fmp.cik || sec.cik,
+      retrievedAt: fmp.retrievedAt || sec.retrievedAt || new Date().toISOString(),
       incomeStatements: mergeLists(fmp.incomeStatements, sec.incomeStatements),
       balanceSheets: mergeLists(fmp.balanceSheets, sec.balanceSheets),
       cashFlows: mergeLists(fmp.cashFlows, sec.cashFlows),
@@ -517,6 +521,27 @@ export async function getCompanyFinancialIntelligence(
         )}.png`
       : null);
 
+  const fundamentalRetrievedAt =
+    rawBundle?.retrievedAt ||
+    incomeStatements[0]?.retrievedAt ||
+    balanceSheets[0]?.retrievedAt ||
+    new Date().toISOString();
+
+  const { ledger: evidenceLedger, freshness } = buildEvidenceLedger({
+    ticker: canonical,
+    exchange: resolvedExchange,
+    currency,
+    spotPrice,
+    priceSource: spotMeta.source,
+    marketQuoteRetrievedAt: spotMeta.retrievedAt,
+    fundamentalRetrievedAt,
+    incomeStatements,
+    balanceSheets,
+    cashFlows,
+    dcfInputs,
+    validation,
+  });
+
   return {
     overview: {
       symbol: canonical,
@@ -535,10 +560,11 @@ export async function getCompanyFinancialIntelligence(
       latestReportDate:
         incomeStatements[0]?.reportDate || balanceSheets[0]?.reportDate || null,
       statementProvider: rawBundle?.providerName || "Unavailable",
-      retrievedAt: new Date().toISOString(),
+      retrievedAt: fundamentalRetrievedAt,
       cik: rawBundle?.cik ?? null,
       logoUrl: resolvedLogoUrl,
       websiteDomain: rawBundle?.websiteDomain ?? null,
+      freshness,
     },
     periodMode,
     range,
@@ -550,6 +576,7 @@ export async function getCompanyFinancialIntelligence(
     validation,
     dcfInputs,
     providerHealth,
+    evidenceLedger,
     availabilityNote,
   };
 }

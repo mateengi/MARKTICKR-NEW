@@ -1,4 +1,11 @@
 
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  checkAdminAuth,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -480,28 +487,46 @@ async function fetchNewsWithFallback(batch = 0): Promise<CachedNews> {
 }
 
 export async function GET(request: Request) {
+  let rlHeaders: HeadersInit | undefined;
   try {
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "1";
     const batchParam = Number(searchParams.get("batch") || "0");
     const batch = Number.isFinite(batchParam) && batchParam > 0 ? Math.floor(batchParam) : 0;
+
+    const isAdmin = forceRefresh && checkAdminAuth(request).authenticated;
+    const rl = await guardEndpointRateLimit(request, {
+      rules:
+        forceRefresh && !isAdmin
+          ? SECURITY_RATE_LIMIT_POLICIES.refreshNews
+          : SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: forceRefresh
+        ? "News refresh rate limit exceeded. Please retry shortly."
+        : "News feed rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
+    rlHeaders = rl.headers;
+
     const now = Date.now();
     const cacheAge = now - lastUpdated;
 
     if (!forceRefresh && cachedNews && cacheAge < CACHE_DURATION) {
-      return NextResponse.json(
-        {
-          success: true,
-          cached: true,
-          provider: cachedNews.provider,
-          totalResults: cachedNews.totalResults,
-          articles: cachedNews.articles,
-        },
-        {
-          headers: {
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+      return applyRateLimitHeaders(
+        NextResponse.json(
+          {
+            success: true,
+            cached: true,
+            provider: cachedNews.provider,
+            totalResults: cachedNews.totalResults,
+            articles: cachedNews.articles,
           },
-        }
+          {
+            headers: {
+              "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            },
+          }
+        ),
+        rl.headers
       );
     }
 
@@ -514,28 +539,29 @@ export async function GET(request: Request) {
       cachedNews = result;
       lastUpdated = Date.now();
 
-      return NextResponse.json(
-        {
-          success: true,
-          cached: false,
-          provider: result.provider,
-          totalResults: result.totalResults,
-          articles: result.articles,
-        },
-        {
-          headers: forceRefresh
-            ? { "Cache-Control": "no-store" }
-            : { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
-        }
+      return applyRateLimitHeaders(
+        NextResponse.json(
+          {
+            success: true,
+            cached: false,
+            provider: result.provider,
+            totalResults: result.totalResults,
+            articles: result.articles,
+          },
+          {
+            headers: forceRefresh
+              ? { "Cache-Control": "no-store" }
+              : { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" },
+          }
+        ),
+        rl.headers
       );
     } finally {
       pendingRequest = null;
     }
   } catch (error) {
-    console.error("News API error:", error);
-
     if (cachedNews) {
-      return NextResponse.json({
+      const res = NextResponse.json({
         success: true,
         cached: true,
         stale: true,
@@ -543,11 +569,14 @@ export async function GET(request: Request) {
         totalResults: cachedNews.totalResults,
         articles: cachedNews.articles,
       });
+      return rlHeaders ? applyRateLimitHeaders(res, rlHeaders) : res;
     }
 
-    return NextResponse.json(
-      { error: "Failed to fetch financial news" },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Failed to fetch financial news.",
+      status: 502,
+      headers: rlHeaders,
+      logEvent: "api.news.error",
+    });
   }
 }

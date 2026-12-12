@@ -5,7 +5,12 @@ import {
   type StatementMatrix,
 } from "./engine";
 
-const SEC_USER_AGENT = "MARKTICKR/1.0 (research@marktickr.app)";
+function getSecUserAgent(): string {
+  return (
+    process.env.SEC_EDGAR_USER_AGENT?.trim() ||
+    "MARKTICKR/1.0 (research@marktickr.app)"
+  );
+}
 const TICKER_MAP_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface SecTickerEntry {
@@ -52,7 +57,7 @@ async function getSecTickerMap(): Promise<
   }
 
   const res = await fetch("https://www.sec.gov/files/company_tickers.json", {
-    headers: { "User-Agent": SEC_USER_AGENT },
+    headers: { "User-Agent": getSecUserAgent() },
     cache: "no-store",
     signal: AbortSignal.timeout(8000),
   });
@@ -163,7 +168,7 @@ export async function fetchSecEdgarStatements(
     const res = await fetch(
       `https://data.sec.gov/api/xbrl/companyfacts/CIK${meta.cik}.json`,
       {
-        headers: { "User-Agent": SEC_USER_AGENT },
+        headers: { "User-Agent": getSecUserAgent() },
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
       }

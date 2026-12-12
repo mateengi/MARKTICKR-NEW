@@ -10,6 +10,11 @@ import {
   resolveUpstoxInstrumentKeys,
 } from "@/lib/upstox/instruments";
 import type { UpstoxQuote } from "@/lib/upstox/rest";
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -61,6 +66,12 @@ export async function GET(request: Request) {
       { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
+
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Stream rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
 
   const resolved = await resolveUpstoxInstrumentKeys(INDIA_ALL_MARKET_SYMBOLS);
   const keys = Array.from(resolved.keyToSymbol.keys());
@@ -196,12 +207,15 @@ export async function GET(request: Request) {
     },
   });
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  return applyRateLimitHeaders(
+    new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    }),
+    rl.headers
+  );
 }

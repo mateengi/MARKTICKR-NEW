@@ -30,6 +30,9 @@ import { NSE_EQUITY_TOKENS } from "../../../data/nseScripTokens";
 import { GET as indiaStreamGet } from "../../../app/api/india/stream/route";
 import { resetIndiaProviderSelectorForTests } from "../../india/providerSelector";
 import { BSE_STOCKS } from "../../india/universe";
+import { resetRateLimitStateForTests } from "../../security/rateLimit";
+import { resetRedisClientForTests } from "../../security/redis";
+import { resetIpHashStateForTests } from "../../security/requestIp";
 import { fetchUpstoxRestQuotes } from "../rest";
 
 const ENV_BACKUP: Record<string, string | undefined> = {};
@@ -111,6 +114,9 @@ afterEach(() => {
   resetUpstoxInstrumentsForTests();
   resetUpstoxFeedSingletonForTests();
   resetIndiaProviderSelectorForTests();
+  resetRateLimitStateForTests();
+  resetRedisClientForTests();
+  resetIpHashStateForTests();
 });
 
 describe("Phase Upstox — Private Mode Guard, Token Validation & Production Block", () => {
@@ -573,8 +579,19 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
       return new Response(JSON.stringify({}), { status: 404 });
     };
 
+    setTestEnv({
+      MARKTICKR_ADMIN_TOKEN: "owner-admin-secret-token-32-chars-minimum!",
+      MARKTICKR_IP_HASH_SALT: "prod-ip-hash-salt-32-chars-minimum-ok!",
+      UPSTASH_REDIS_REST_URL: undefined,
+      UPSTASH_REDIS_REST_TOKEN: undefined,
+    });
+
     const devRes = await indiaGet(
-      new Request("https://marktickr.test/api/india?refresh=1")
+      new Request("https://marktickr.test/api/india?refresh=1", {
+        headers: {
+          Authorization: "Bearer owner-admin-secret-token-32-chars-minimum!",
+        },
+      })
     );
     assert.equal(devRes.status, 200);
     assert.equal(yahooCallsDuringDev, 0);
@@ -600,9 +617,19 @@ describe("Phase Upstox — Market Data Feed V3 Protobuf, Stream, Reconnect & API
     assert.equal(devBseRel?.sourceProvider, "upstox_rest");
 
     // Production mode MUST block Upstox and fall back to Yahoo (or Angel One if configured)
-    setTestEnv({ NODE_ENV: "production", UPSTOX_ANALYTICS_TOKEN: secretToken });
+    setTestEnv({
+      NODE_ENV: "production",
+      UPSTOX_ANALYTICS_TOKEN: secretToken,
+      MARKTICKR_ADMIN_TOKEN: "owner-admin-secret-token-32-chars-minimum!",
+      MARKTICKR_IP_HASH_SALT: "prod-ip-hash-salt-32-chars-minimum-ok!",
+    });
     const prodRes = await indiaGet(
-      new Request("https://marktickr.test/api/india?refresh=1")
+      new Request("https://marktickr.test/api/india?refresh=1", {
+        headers: {
+          "x-vercel-forwarded-for": "203.0.113.88",
+          Authorization: "Bearer owner-admin-secret-token-32-chars-minimum!",
+        },
+      })
     );
     assert.equal(prodRes.status, 200);
     const prodJson = (await prodRes.json()) as {

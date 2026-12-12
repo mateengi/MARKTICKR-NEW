@@ -1,3 +1,9 @@
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
@@ -230,17 +236,26 @@ async function fetchForex(): Promise<CachedForex> {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Forex feed rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     const now = Date.now();
 
     if (cachedForex && now - lastUpdated < CACHE_DURATION) {
-      return NextResponse.json({
-        pairs: cachedForex.pairs,
-        usdRates: cachedForex.usdRates,
-        cached: true,
-        source: cachedForex.source,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          pairs: cachedForex.pairs,
+          usdRates: cachedForex.usdRates,
+          cached: true,
+          source: cachedForex.source,
+        }),
+        rl.headers
+      );
     }
 
     if (!pendingRequest) {
@@ -256,31 +271,37 @@ export async function GET() {
         lastUpdated = Date.now();
       }
 
-      return NextResponse.json({
-        pairs: result.pairs,
-        usdRates: result.usdRates,
-        cached: false,
-        source: result.source,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          pairs: result.pairs,
+          usdRates: result.usdRates,
+          cached: false,
+          source: result.source,
+        }),
+        rl.headers
+      );
     } finally {
       pendingRequest = null;
     }
   } catch (error) {
-    console.error("Forex API error:", error);
-
     if (cachedForex) {
-      return NextResponse.json({
-        pairs: cachedForex.pairs,
-        usdRates: cachedForex.usdRates,
-        cached: true,
-        stale: true,
-        source: cachedForex.source,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          pairs: cachedForex.pairs,
+          usdRates: cachedForex.usdRates,
+          cached: true,
+          stale: true,
+          source: cachedForex.source,
+        }),
+        rl.headers
+      );
     }
 
-    return NextResponse.json(
-      { error: "Unable to load currency exchange rates." },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load currency exchange rates.",
+      status: 502,
+      headers: rl.headers,
+      logEvent: "api.forex.error",
+    });
   }
 }

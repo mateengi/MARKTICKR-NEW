@@ -1,4 +1,10 @@
 
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
@@ -328,7 +334,13 @@ async function fetchMarkets(): Promise<Stock[]> {
   });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Market feed rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     const now = Date.now();
     const allFresh = SYMBOLS.every((symbol) => {
@@ -337,10 +349,13 @@ export async function GET() {
     });
 
     if (allFresh) {
-      return NextResponse.json({
-        markets: SYMBOLS.map((symbol) => symbolCache.get(symbol)!.stock),
-        cached: true,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          markets: SYMBOLS.map((symbol) => symbolCache.get(symbol)!.stock),
+          cached: true,
+        }),
+        rl.headers
+      );
     }
 
     if (!pendingRequest) {
@@ -350,33 +365,39 @@ export async function GET() {
     try {
       const markets = await pendingRequest;
 
-      return NextResponse.json({
-        markets,
-        cached: false,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          markets,
+          cached: false,
+        }),
+        rl.headers
+      );
     } finally {
       pendingRequest = null;
     }
   } catch (error) {
-    console.error("Market data error:", error);
-
     if (symbolCache.size > 0) {
-      return NextResponse.json({
-        markets: SYMBOLS.map(
-          (symbol) =>
-            symbolCache.get(symbol)?.stock ?? {
-              symbol,
-              error: "Data unavailable",
-            }
-        ),
-        cached: true,
-        stale: true,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          markets: SYMBOLS.map(
+            (symbol) =>
+              symbolCache.get(symbol)?.stock ?? {
+                symbol,
+                error: "Data unavailable",
+              }
+          ),
+          cached: true,
+          stale: true,
+        }),
+        rl.headers
+      );
     }
 
-    return NextResponse.json(
-      { error: "Unable to fetch market data." },
-      { status: 500 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to fetch market data.",
+      status: 500,
+      headers: rl.headers,
+      logEvent: "api.markets.error",
+    });
   }
 }

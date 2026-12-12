@@ -10,6 +10,12 @@ import {
   DEFAULT_AUTO_SCAN_TICKERS,
   fetchCompanyStatements,
 } from "@/lib/financialAnalysis/companyLoader";
+import {
+  applyRateLimitHeaders,
+  guardEndpointRateLimit,
+  requireAdminAuth,
+} from "@/lib/security/routeGuard";
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -32,18 +38,19 @@ export interface AutoScanSummary {
   warningCount: number;
 }
 
-function handleAnalysisResult(dataset: StatementDataset) {
+function handleAnalysisResult(dataset: StatementDataset, rateHeaders?: HeadersInit) {
   try {
     const report = analyzeFinancialStatements(dataset);
-    return NextResponse.json({
+    const res = NextResponse.json({
       ok: true,
       report,
     });
+    return rateHeaders ? applyRateLimitHeaders(res, rateHeaders) : res;
   } catch (err) {
     if (err instanceof StatementValidationError) {
       const balanceChecks =
         err.code === "UNBALANCED_SHEET" ? checkBalance(dataset, 0.01) : [];
-      return NextResponse.json(
+      const res = NextResponse.json(
         {
           ok: false,
           code: err.code,
@@ -54,6 +61,7 @@ function handleAnalysisResult(dataset: StatementDataset) {
         },
         { status: 422 }
       );
+      return rateHeaders ? applyRateLimitHeaders(res, rateHeaders) : res;
     }
     throw err;
   }
@@ -67,6 +75,17 @@ export async function GET(request: Request) {
     const rawTickers = (searchParams.get("tickers") || "").trim();
     const symbol = (searchParams.get("symbol") || "").trim();
     const preset = (searchParams.get("preset") || "healthy").toLowerCase();
+
+    if (refresh) {
+      const admin = requireAdminAuth(request);
+      if (!admin.ok) return admin.response;
+    }
+
+    const rl = await guardEndpointRateLimit(request, {
+      rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: "Financial analysis rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
 
     if (autoScan) {
       const requested = rawTickers
@@ -116,12 +135,15 @@ export async function GET(request: Request) {
         });
       }
 
-      return NextResponse.json({
-        ok: true,
-        scannedAt: new Date().toISOString(),
-        summaries,
-        reportsBySymbol,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          ok: true,
+          scannedAt: new Date().toISOString(),
+          summaries,
+          reportsBySymbol,
+        }),
+        rl.headers
+      );
     }
 
     if (symbol) {
@@ -129,21 +151,24 @@ export async function GET(request: Request) {
         bypassCache: refresh,
       });
       if (!dataset) {
-        return NextResponse.json(
-          {
-            ok: false,
-            code: "COMPANY_LOAD_FAILED",
-            error: warnings[0] || `Unable to load statements for ${symbol}.`,
-            warnings,
-          },
-          { status: 404 }
+        return applyRateLimitHeaders(
+          NextResponse.json(
+            {
+              ok: false,
+              code: "COMPANY_LOAD_FAILED",
+              error: warnings[0] || `Unable to load statements for ${symbol}.`,
+              warnings,
+            },
+            { status: 404 }
+          ),
+          rl.headers
         );
       }
-      return handleAnalysisResult(dataset);
+      return handleAnalysisResult(dataset, rl.headers);
     }
 
     const sample = generateSampleStatements(preset === "troubled");
-    return handleAnalysisResult(sample);
+    return handleAnalysisResult(sample, rl.headers);
   } catch {
     return NextResponse.json(
       { ok: false, error: "Failed to run financial statement analysis." },
@@ -153,14 +178,23 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Financial analysis rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     let body: unknown;
     try {
       body = await request.json();
     } catch {
-      return NextResponse.json(
-        { ok: false, error: "Invalid JSON payload." },
-        { status: 400 }
+      return applyRateLimitHeaders(
+        NextResponse.json(
+          { ok: false, error: "Invalid JSON payload." },
+          { status: 400 }
+        ),
+        rl.headers
       );
     }
 
@@ -170,12 +204,15 @@ export async function POST(request: Request) {
         : {};
 
     if (reqObj.dataset && typeof reqObj.dataset === "object") {
-      return handleAnalysisResult(reqObj.dataset as StatementDataset);
+      return handleAnalysisResult(reqObj.dataset as StatementDataset, rl.headers);
     }
 
-    return NextResponse.json(
-      { ok: false, error: "Provide a statement dataset payload." },
-      { status: 400 }
+    return applyRateLimitHeaders(
+      NextResponse.json(
+        { ok: false, error: "Provide a statement dataset payload." },
+        { status: 400 }
+      ),
+      rl.headers
     );
   } catch (err) {
     if (err instanceof StatementValidationError) {

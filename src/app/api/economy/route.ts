@@ -1,3 +1,10 @@
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  checkAdminAuth,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -126,41 +133,63 @@ async function buildEconomyPayload(): Promise<EconomyPayload> {
 }
 
 export async function GET(request: Request) {
+  let rlHeaders: HeadersInit | undefined;
   try {
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "1";
+
+    const isAdmin = forceRefresh && checkAdminAuth(request).authenticated;
+    const rl = await guardEndpointRateLimit(request, {
+      rules:
+        forceRefresh && !isAdmin
+          ? SECURITY_RATE_LIMIT_POLICIES.refreshEconomy
+          : SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: forceRefresh
+        ? "Economy refresh rate limit exceeded. Please retry later."
+        : "Economy data rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
+    rlHeaders = rl.headers;
 
     if (
       !forceRefresh &&
       cachedEconomy &&
       Date.now() - cachedAt < CACHE_DURATION_MS
     ) {
-      return NextResponse.json(cachedEconomy, {
-        headers: {
-          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=21600",
-        },
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json(cachedEconomy, {
+          headers: {
+            "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=21600",
+          },
+        }),
+        rl.headers
+      );
     }
 
     const payload = await buildEconomyPayload();
     cachedEconomy = payload;
     cachedAt = Date.now();
 
-    return NextResponse.json(payload, {
-      headers: forceRefresh
-        ? { "Cache-Control": "no-store" }
-        : {
-            "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=21600",
-          },
-    });
-  } catch (error) {
-    console.error("Economy API error:", error);
-    if (cachedEconomy) {
-      return NextResponse.json(cachedEconomy);
-    }
-    return NextResponse.json(
-      { error: "Unable to load global macro economy data" },
-      { status: 502 }
+    return applyRateLimitHeaders(
+      NextResponse.json(payload, {
+        headers: forceRefresh
+          ? { "Cache-Control": "no-store" }
+          : {
+              "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=21600",
+            },
+      }),
+      rl.headers
     );
+  } catch (error) {
+    if (cachedEconomy) {
+      const res = NextResponse.json(cachedEconomy);
+      return rlHeaders ? applyRateLimitHeaders(res, rlHeaders) : res;
+    }
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load global macro economy data.",
+      status: 502,
+      headers: rlHeaders,
+      logEvent: "api.economy.error",
+    });
   }
 }

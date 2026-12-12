@@ -1,3 +1,9 @@
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
@@ -218,16 +224,25 @@ async function fetchCommodities(): Promise<{
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Commodities feed rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     const now = Date.now();
 
     if (cachedCommodities && now - lastUpdated < CACHE_DURATION) {
-      return NextResponse.json({
-        commodities: cachedCommodities,
-        cached: true,
-        source: cachedSource,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          commodities: cachedCommodities,
+          cached: true,
+          source: cachedSource,
+        }),
+        rl.headers
+      );
     }
 
     if (!pendingRequest) {
@@ -244,29 +259,35 @@ export async function GET() {
         lastUpdated = Date.now();
       }
 
-      return NextResponse.json({
-        commodities,
-        cached: false,
-        source,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          commodities,
+          cached: false,
+          source,
+        }),
+        rl.headers
+      );
     } finally {
       pendingRequest = null;
     }
   } catch (error) {
-    console.error("Commodities API error:", error);
-
     if (cachedCommodities) {
-      return NextResponse.json({
-        commodities: cachedCommodities,
-        cached: true,
-        stale: true,
-        source: cachedSource,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          commodities: cachedCommodities,
+          cached: true,
+          stale: true,
+          source: cachedSource,
+        }),
+        rl.headers
+      );
     }
 
-    return NextResponse.json(
-      { error: "Unable to load commodity data." },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load commodity data.",
+      status: 502,
+      headers: rl.headers,
+      logEvent: "api.commodities.error",
+    });
   }
 }

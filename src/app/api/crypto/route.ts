@@ -1,4 +1,10 @@
 
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
@@ -111,16 +117,25 @@ async function fetchCrypto(): Promise<{
   return { crypto: cg, source: "CoinGecko" };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Crypto feed rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     const now = Date.now();
 
     if (cachedCrypto && now - lastUpdated < CACHE_DURATION) {
-      return NextResponse.json({
-        crypto: cachedCrypto,
-        cached: true,
-        source: cachedSource,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          crypto: cachedCrypto,
+          cached: true,
+          source: cachedSource,
+        }),
+        rl.headers
+      );
     }
 
     if (!pendingRequest) {
@@ -134,29 +149,35 @@ export async function GET() {
       cachedSource = source;
       lastUpdated = Date.now();
 
-      return NextResponse.json({
-        crypto,
-        cached: false,
-        source,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          crypto,
+          cached: false,
+          source,
+        }),
+        rl.headers
+      );
     } finally {
       pendingRequest = null;
     }
   } catch (error) {
-    console.error("Crypto API error:", error);
-
     if (cachedCrypto) {
-      return NextResponse.json({
-        crypto: cachedCrypto,
-        cached: true,
-        stale: true,
-        source: cachedSource,
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          crypto: cachedCrypto,
+          cached: true,
+          stale: true,
+          source: cachedSource,
+        }),
+        rl.headers
+      );
     }
 
-    return NextResponse.json(
-      { error: "Unable to load cryptocurrency data." },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load cryptocurrency data.",
+      status: 502,
+      headers: rl.headers,
+      logEvent: "api.crypto.error",
+    });
   }
 }

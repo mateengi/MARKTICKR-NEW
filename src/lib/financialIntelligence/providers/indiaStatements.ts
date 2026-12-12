@@ -352,6 +352,8 @@ async function fetchYahooIndiaTimeseries(
   const val = (base: string, d: string): number | null =>
     byKeyAndDate.get(base)?.get(d) ?? null;
 
+  const retrievedAt = new Date().toISOString();
+  const yahooQuoteUrl = `https://finance.yahoo.com/quote/${encodeURIComponent(yahooSym)}/financials`;
   const makeMeta = (d: string) => {
     const yr = Number(d.slice(0, 4));
     const monNum = Number(d.slice(5, 7));
@@ -376,6 +378,10 @@ async function fetchYahooIndiaTimeseries(
       classification: "standardized" as const,
       restated: null,
       sourceProvider: "Yahoo Fundamentals Timeseries",
+      sourceUrl: yahooQuoteUrl,
+      consolidationType: "consolidated" as const,
+      unitScale: "base_currency" as const,
+      retrievedAt,
     };
   };
 
@@ -512,6 +518,7 @@ export async function fetchIndiaStatementsBundle(
       providerName: "Yahoo Fundamentals Timeseries (India)",
       companyName: slug,
       currency: yahooComplement.currency,
+      retrievedAt: new Date().toISOString(),
       incomeStatements: yahooComplement.income.slice(0, maxPeriods),
       balanceSheets: yahooComplement.balance.slice(0, maxPeriods),
       cashFlows: yahooComplement.cashFlow.slice(0, maxPeriods),
@@ -529,6 +536,10 @@ export async function fetchIndiaStatementsBundle(
 
   const html = screenerHtmlRes.html;
   const isCons = screenerHtmlRes.isConsolidated;
+  const screenerRetrievedAt = new Date().toISOString();
+  const screenerUrl = `https://www.screener.in/company/${encodeURIComponent(slug)}${
+    isCons ? "/consolidated/" : "/"
+  }`;
   const companyId = html.match(/data-company-id="(\d+)"/)?.[1] || "";
   const nameMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
   const rawLogoSrc = nameMatch?.[1]?.match(/<img[^>]+src="([^"]+)"/i)?.[1]?.trim() || null;
@@ -689,6 +700,10 @@ export async function fetchIndiaStatementsBundle(
         sourceProvider: isCons
           ? "Screener.in Quarterly (Consolidated)"
           : "Screener.in Quarterly (Standalone)",
+        sourceUrl: screenerUrl,
+        consolidationType: isCons ? "consolidated" : "standalone",
+        unitScale: "crores_normalized",
+        retrievedAt: screenerRetrievedAt,
         revenue: revInr,
         costOfRevenue: yComp?.costOfRevenue ?? null,
         grossProfit: yComp?.grossProfit ?? null,
@@ -721,6 +736,7 @@ export async function fetchIndiaStatementsBundle(
       websiteDomain,
       marketCap,
       currency: "INR",
+      retrievedAt: screenerRetrievedAt,
       incomeStatements,
       balanceSheets: (yahooComplement?.balance || []).slice(0, maxPeriods),
       cashFlows: (yahooComplement?.cashFlow || []).slice(0, maxPeriods),
@@ -818,6 +834,10 @@ export async function fetchIndiaStatementsBundle(
       sourceProvider: isCons
         ? "Screener.in Consolidated Filings"
         : "Screener.in Standalone Filings",
+      sourceUrl: screenerUrl,
+      consolidationType: isCons ? "consolidated" : "standalone",
+      unitScale: "crores_normalized",
+      retrievedAt: screenerRetrievedAt,
       revenue: revInr,
       costOfRevenue: cogsInr,
       grossProfit: grossInr,
@@ -901,6 +921,10 @@ export async function fetchIndiaStatementsBundle(
       sourceProvider: isCons
         ? "Screener.in Consolidated Balance Sheet"
         : "Screener.in Standalone Balance Sheet",
+      sourceUrl: screenerUrl,
+      consolidationType: isCons ? "consolidated" : "standalone",
+      unitScale: "crores_normalized",
+      retrievedAt: screenerRetrievedAt,
       cashAndCashEquivalents: cashInr,
       shortTermInvestments: yComp?.shortTermInvestments ?? null,
       accountsReceivable: recCr !== null ? recCr * CRORE : yComp?.accountsReceivable ?? null,
@@ -976,6 +1000,10 @@ export async function fetchIndiaStatementsBundle(
       sourceProvider: isCons
         ? "Screener.in Consolidated Cash Flow"
         : "Screener.in Standalone Cash Flow",
+      sourceUrl: screenerUrl,
+      consolidationType: isCons ? "consolidated" : "standalone",
+      unitScale: "crores_normalized",
+      retrievedAt: screenerRetrievedAt,
       netIncome: npCr !== null ? npCr * CRORE : yComp?.netIncome ?? null,
       depreciationAndAmortization:
         depCfCr !== null ? Math.abs(depCfCr) * CRORE : yComp?.depreciationAndAmortization ?? null,
@@ -1007,6 +1035,7 @@ export async function fetchIndiaStatementsBundle(
     websiteDomain,
     marketCap,
     currency: "INR",
+    retrievedAt: screenerRetrievedAt,
     incomeStatements,
     balanceSheets,
     cashFlows,

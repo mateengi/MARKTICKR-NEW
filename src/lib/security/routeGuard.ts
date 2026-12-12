@@ -42,16 +42,27 @@ export type AdminGuardResult =
   | { ok: false; auth: AdminAuthResult; response: NextResponse };
 
 const SENSITIVE_ENV_KEYS = [
+  "DATABASE_URL",
   "UPSTASH_REDIS_REST_URL",
   "UPSTASH_REDIS_REST_TOKEN",
   "MARKTICKR_ADMIN_TOKEN",
   "MARKTICKR_IP_HASH_SALT",
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
+  "FMP_API_KEY",
+  "EODHD_API_KEY",
+  "INDIANAPI_API_KEY",
+  "UPSTOX_ANALYTICS_TOKEN",
   "TWELVE_DATA_API_KEY",
   "FINNHUB_API_KEY",
   "GNEWS_API_KEY",
+  "ALPHA_VANTAGE_API_KEY",
+  "NEWS_API_KEY",
   "CRON_SECRET",
+  "ANGEL_API_KEY",
+  "ANGEL_CLIENT_CODE",
+  "ANGEL_PASSWORD",
+  "ANGEL_TOTP_SECRET",
   "ANGEL_ONE_API_KEY",
   "ANGEL_ONE_CLIENT_CODE",
   "ANGEL_ONE_PASSWORD",
@@ -226,8 +237,8 @@ export function redactSensitiveText(rawText: string): string {
 
   clean = clean
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]")
-    .replace(/([?&](?:apikey|api_key|token|key|secret|password|auth)=)[^&\s]+/gi, "$1[REDACTED]")
-    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, "$1[REDACTED]:[REDACTED]@")
+    .replace(/([?&](?:apikey|api_key|api_token|token|key|secret|password|auth)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/((?:https?|postgres(?:ql)?):\/\/)([^:@/\s]+):([^@/\s]+)@/gi, "$1[REDACTED]:[REDACTED]@")
     .replace(/(rediss?:\/\/)([^:@/\s]*:)?([^@/\s]+)@/gi, "$1[REDACTED]@");
 
   return clean;

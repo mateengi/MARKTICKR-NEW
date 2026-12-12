@@ -10,7 +10,12 @@ import {
   type StatementBundleResult,
 } from "./types";
 
-const SEC_USER_AGENT = "MARKTICKR/1.0 (research@marktickr.app)";
+function getSecUserAgent(): string {
+  return (
+    process.env.SEC_EDGAR_USER_AGENT?.trim() ||
+    "MARKTICKR/1.0 (research@marktickr.app)"
+  );
+}
 const TICKER_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface SecFact {
@@ -46,7 +51,7 @@ async function getSecMap() {
   const res = await fetchJsonWithRetry<
     Record<string, { cik_str: number; ticker: string; title: string }>
   >("https://www.sec.gov/files/company_tickers.json", {
-    headers: { "User-Agent": SEC_USER_AGENT },
+    headers: { "User-Agent": getSecUserAgent() },
     timeoutMs: 8000,
     retries: 1,
   });
@@ -167,7 +172,7 @@ export async function fetchSecEdgarBundle(
   const res = await fetchJsonWithRetry<SecCompanyFacts>(
     `https://data.sec.gov/api/xbrl/companyfacts/CIK${meta.cik}.json`,
     {
-      headers: { "User-Agent": SEC_USER_AGENT },
+      headers: { "User-Agent": getSecUserAgent() },
       timeoutMs: 11_000,
       retries: 1,
     }
@@ -265,6 +270,8 @@ export async function fetchSecEdgarBundle(
   const fcfFin = extractSecFactsByEnd(gaap, ["NetCashProvidedByUsedInFinancingActivities"], "USD", periodType, false);
   const netCashChg = extractSecFactsByEnd(gaap, ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect", "CashAndCashEquivalentsPeriodIncreaseDecrease"], "USD", periodType, false);
 
+  const retrievedAt = new Date().toISOString();
+  const edgarBrowseUrl = `https://www.sec.gov/edgar/browse/?CIK=${meta.cik}`;
   const makeMeta = (endDate: string, src?: ExtractedFact) => {
     const yr = Number(endDate.slice(0, 4));
     const fy = src?.fy ?? (Number.isFinite(yr) ? yr : null);
@@ -289,6 +296,10 @@ export async function fetchSecEdgarBundle(
       classification: "as_reported" as const,
       restated: src?.restated ?? null,
       sourceProvider: `SEC EDGAR (${periodType === "annual" ? "10-K" : "10-Q"} XBRL)`,
+      sourceUrl: edgarBrowseUrl,
+      consolidationType: "consolidated" as const,
+      unitScale: "base_currency" as const,
+      retrievedAt,
     };
   };
 
@@ -414,6 +425,7 @@ export async function fetchSecEdgarBundle(
     companyName: res.data.entityName || meta.title,
     currency: "USD",
     cik: meta.cik,
+    retrievedAt,
     incomeStatements,
     balanceSheets,
     cashFlows,

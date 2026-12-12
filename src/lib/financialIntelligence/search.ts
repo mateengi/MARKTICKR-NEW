@@ -1,5 +1,5 @@
 import { searchAngelNseEquities } from "@/lib/angelOne";
-import { NSE_STOCKS } from "@/lib/india/universe";
+import { BSE_STOCKS, NSE_STOCKS } from "@/lib/india/universe";
 import { searchFmpSymbols } from "./providers/fmp";
 import { classifyIndustry, fetchJsonWithRetry } from "./providers/types";
 import type { CompanySearchResult, ExchangeCode } from "./types";
@@ -88,7 +88,7 @@ export async function searchCompaniesGlobal(
     });
   }
 
-  // 2. Angel One Full NSE Equity Master (2,000+ NSE stocks across Large/Mid/Small cap)
+  // 2. Angel One Full NSE Equity Master & BSE Universe Equities
   for (const hit of searchAngelNseEquities(q, 10)) {
     const matched = NSE_STOCKS.find((s) => s.symbol === hit.ticker);
     const sym = `${hit.ticker}.NS`;
@@ -104,6 +104,27 @@ export async function searchCompaniesGlobal(
       industryClass: classifyIndustry(matched?.fallbackSector, null, sym),
       sourceProvider: "Angel One NSE Master",
     });
+  }
+
+  for (const bse of BSE_STOCKS) {
+    if (
+      bse.symbol.includes(upperQ) ||
+      bse.yahooSymbol.toUpperCase().includes(upperQ) ||
+      bse.name.toUpperCase().includes(upperQ)
+    ) {
+      addCandidate({
+        symbol: bse.yahooSymbol,
+        displayTicker: bse.symbol,
+        name: bse.name,
+        exchange: "BSE",
+        region: "INDIA",
+        currency: "INR",
+        sector: bse.fallbackSector,
+        industry: null,
+        industryClass: classifyIndustry(bse.fallbackSector, null, bse.yahooSymbol),
+        sourceProvider: "BSE Universe",
+      });
+    }
   }
 
   // 3. FMP Search (NASDAQ / NYSE / NSE / BSE)

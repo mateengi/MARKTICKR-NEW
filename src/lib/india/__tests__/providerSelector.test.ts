@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { GET as indiaGet } from "../../../app/api/india/route";
+import { resetRateLimitStateForTests } from "../../security/rateLimit";
+import { resetRedisClientForTests } from "../../security/redis";
+import { resetIpHashStateForTests } from "../../security/requestIp";
 import { resetUpstoxConfigStateForTests } from "../../upstox/config";
 import { resetUpstoxFeedSingletonForTests } from "../../upstox/feed";
 import {
@@ -107,6 +110,9 @@ afterEach(() => {
   resetUpstoxConfigStateForTests();
   resetUpstoxInstrumentsForTests();
   resetUpstoxFeedSingletonForTests();
+  resetRateLimitStateForTests();
+  resetRedisClientForTests();
+  resetIpHashStateForTests();
 });
 
 describe("India Provider Selection & Health Engine", () => {
@@ -485,8 +491,19 @@ describe("India Provider Selection & Health Engine", () => {
       return new Response("Not Found", { status: 404 });
     }) as typeof fetch;
 
+    setTestEnv({
+      MARKTICKR_ADMIN_TOKEN: "owner-admin-secret-token-32-chars-minimum!",
+      MARKTICKR_IP_HASH_SALT: "prod-ip-hash-salt-32-chars-minimum-ok!",
+      UPSTASH_REDIS_REST_URL: undefined,
+      UPSTASH_REDIS_REST_TOKEN: undefined,
+    });
+
     const devRes = await indiaGet(
-      new Request("http://localhost/api/india?refresh=1")
+      new Request("http://localhost/api/india?refresh=1", {
+        headers: {
+          Authorization: "Bearer owner-admin-secret-token-32-chars-minimum!",
+        },
+      })
     );
     assert.equal(devRes.status, 200);
     const devBody = (await devRes.json()) as {
@@ -517,7 +534,12 @@ describe("India Provider Selection & Health Engine", () => {
     assert.ok(typeof yahooHealth?.lastSuccessfulUpdate === "string");
 
     // 2. Switch to production: Upstox endpoints must NEVER be fetched
-    setTestEnv({ NODE_ENV: "production", VERCEL: "1" });
+    setTestEnv({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      MARKTICKR_ADMIN_TOKEN: "owner-admin-secret-token-32-chars-minimum!",
+      MARKTICKR_IP_HASH_SALT: "prod-ip-hash-salt-32-chars-minimum-ok!",
+    });
     resetUpstoxConfigStateForTests();
     let upstoxCalledInProd = false;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -549,7 +571,12 @@ describe("India Provider Selection & Health Engine", () => {
     }) as typeof fetch;
 
     const prodRes = await indiaGet(
-      new Request("http://localhost/api/india?refresh=1")
+      new Request("http://localhost/api/india?refresh=1", {
+        headers: {
+          "x-vercel-forwarded-for": "203.0.113.77",
+          Authorization: "Bearer owner-admin-secret-token-32-chars-minimum!",
+        },
+      })
     );
     assert.equal(prodRes.status, 200);
     assert.equal(upstoxCalledInProd, false);

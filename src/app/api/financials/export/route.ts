@@ -5,6 +5,11 @@ import {
   type StatementDataset,
 } from "@/lib/financialAnalysis/engine";
 import { exportFinancialAnalysisWorkbook } from "@/lib/financialAnalysis/excelExport";
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -16,6 +21,12 @@ function sanitizeFilenameSlug(raw: string): string {
 }
 
 export async function POST(request: Request) {
+  const rl = await guardEndpointRateLimit(request, {
+    rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+    customMessage: "Export rate limit exceeded. Please retry shortly.",
+  });
+  if (!rl.ok) return rl.response;
+
   try {
     let body: unknown;
     try {
@@ -50,15 +61,18 @@ export async function POST(request: Request) {
       dataset.symbol || dataset.companyName || "COMPANY"
     );
 
-    return new NextResponse(new Uint8Array(buffer), {
-      status: 200,
-      headers: {
-        "Content-Type":
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="MARKTICKR_${slug}_Statement_Analysis.xlsx"`,
-        "Cache-Control": "no-store",
-      },
-    });
+    return applyRateLimitHeaders(
+      new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="MARKTICKR_${slug}_Statement_Analysis.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      }),
+      rl.headers
+    );
   } catch (err) {
     if (err instanceof StatementValidationError) {
       return NextResponse.json(

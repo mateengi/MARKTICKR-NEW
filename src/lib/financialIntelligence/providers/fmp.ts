@@ -152,11 +152,18 @@ export async function fetchFmpUsStatements(
   });
 
   const prof = Array.isArray(profRes.data) ? profRes.data[0] : undefined;
+  const retrievedAt = new Date().toISOString();
 
   const mapMeta = (row: Record<string, unknown>) => {
     const reportDate = String(row.date || "").slice(0, 10);
     const fy = finiteOrNull(row.fiscalYear);
     const calYr = Number(reportDate.slice(0, 4));
+    const filingLink =
+      typeof row.finalLink === "string" && row.finalLink.startsWith("http")
+        ? row.finalLink
+        : typeof row.link === "string" && row.link.startsWith("http")
+          ? row.link
+          : null;
     return {
       periodKey: reportDate,
       label: formatFmpLabel(row, periodType),
@@ -172,6 +179,10 @@ export async function fetchFmpUsStatements(
       classification: "standardized" as const,
       restated: null,
       sourceProvider: "FMP (/stable)",
+      sourceUrl: filingLink,
+      consolidationType: "consolidated" as const,
+      unitScale: "base_currency" as const,
+      retrievedAt,
     };
   };
 
@@ -263,6 +274,7 @@ export async function fetchFmpUsStatements(
     marketCap: finiteOrNull(prof?.marketCap),
     spotPrice: finiteOrNull(prof?.price),
     cik: typeof incRes.data[0]?.cik === "string" ? incRes.data[0].cik : null,
+    retrievedAt,
     incomeStatements,
     balanceSheets,
     cashFlows,

@@ -25,6 +25,7 @@ export interface StatementBundleResult {
   cik?: string | null;
   logoUrl?: string | null;
   websiteDomain?: string | null;
+  retrievedAt?: string | null;
   incomeStatements: IncomeStatementRecord[];
   balanceSheets: BalanceSheetRecord[];
   cashFlows: CashFlowRecord[];

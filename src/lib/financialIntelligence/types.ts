@@ -4,6 +4,21 @@ export type StatementPeriodType = "annual" | "quarterly" | "ttm";
 export type HistoryRange = "5y" | "10y";
 export type IndustryClass = "industrial" | "financial_institution";
 export type DataClassification = "as_reported" | "standardized" | "derived_ttm";
+export type ConsolidationType = "consolidated" | "standalone" | "unknown";
+export type UnitScale =
+  | "base_currency"
+  | "crores_normalized"
+  | "millions_normalized"
+  | "per_share"
+  | "shares";
+export type DataQualityStatus =
+  | "verified"
+  | "validated_with_warnings"
+  | "validation_failed"
+  | "derived"
+  | "unverified";
+
+export const UNAVAILABLE_METRIC_LABEL = "Not available from current provider" as const;
 
 export interface CompanySearchResult {
   symbol: string; // Canonical symbol (e.g. AAPL, RELIANCE.NS, RELIANCE.BO)
@@ -33,6 +48,47 @@ export interface StatementPeriodMeta {
   classification: DataClassification;
   restated: boolean | null;
   sourceProvider: string;
+  sourceUrl?: string | null;
+  consolidationType?: ConsolidationType;
+  unitScale?: UnitScale;
+  retrievedAt?: string | null;
+  dataQualityStatus?: DataQualityStatus;
+}
+
+export interface EvidenceLedgerEntry {
+  id: string;
+  domain:
+    | "market_quote"
+    | "income_statement"
+    | "balance_sheet"
+    | "cash_flow"
+    | "ratio"
+    | "filing"
+    | "consensus"
+    | "valuation_input";
+  metricOrPeriod: string;
+  provider: string;
+  sourceUrl: string | null;
+  ticker: string;
+  exchange: ExchangeCode;
+  reportingPeriod: string | null;
+  filingDate: string | null;
+  currency: string;
+  units: string;
+  consolidationType: ConsolidationType;
+  retrievedAt: string;
+  restated: boolean | null;
+  dataQualityStatus: DataQualityStatus;
+  notes?: string;
+}
+
+export interface DataFreshnessSummary {
+  marketQuoteRetrievedAt: string | null;
+  marketQuoteSource: string | null;
+  fundamentalRetrievedAt: string | null;
+  fundamentalSource: string | null;
+  latestReportDate: string | null;
+  latestFilingDate: string | null;
 }
 
 /**
@@ -187,6 +243,7 @@ export interface CompanyOverviewMeta {
   cik?: string | null;
   logoUrl?: string | null;
   websiteDomain?: string | null;
+  freshness?: DataFreshnessSummary;
 }
 
 export interface DcfLiveInputs {
@@ -219,5 +276,6 @@ export interface CompanyFinancialIntelligence {
   validation: ValidationSummary;
   dcfInputs: DcfLiveInputs;
   providerHealth: ProviderHealthStatus[];
+  evidenceLedger?: EvidenceLedgerEntry[];
   availabilityNote?: string;
 }

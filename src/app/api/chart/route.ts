@@ -4,6 +4,12 @@ import {
   isAngelOneConfigured,
   resolveAngelIndiaToken,
 } from "@/lib/angelOne";
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { NextResponse } from "next/server";
 
@@ -433,6 +439,7 @@ async function getChartPerformance(
 }
 
 export async function GET(request: Request) {
+  let rlHeaders: HeadersInit | undefined;
   try {
     const { searchParams } = new URL(request.url);
     const symbol = (searchParams.get("symbol") || "NASDAQ:AAPL").toUpperCase();
@@ -450,6 +457,13 @@ export async function GET(request: Request) {
       );
     }
 
+    const rl = await guardEndpointRateLimit(request, {
+      rules: SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: "Chart data rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
+    rlHeaders = rl.headers;
+
     const yahooSymbol = resolveYahooSymbol(symbol);
 
     if (statsOnly) {
@@ -458,12 +472,15 @@ export async function GET(request: Request) {
         yahooSymbol,
         preferYahoo
       );
-      return NextResponse.json({
-        symbol,
-        yahooSymbol,
-        performance,
-        source: performance?.source || "",
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          symbol,
+          yahooSymbol,
+          performance,
+          source: performance?.source || "",
+        }),
+        rl.headers
+      );
     }
 
     const cacheKey = `${symbol}|${range}|${interval}`;
@@ -475,7 +492,10 @@ export async function GET(request: Request) {
         yahooSymbol,
         cached.data.source === "Yahoo Finance"
       );
-      return NextResponse.json({ ...cached.data, performance });
+      return applyRateLimitHeaders(
+        NextResponse.json({ ...cached.data, performance }),
+        rl.headers
+      );
     }
 
     const requestPromise = pendingRequests.has(cacheKey)
@@ -540,21 +560,18 @@ export async function GET(request: Request) {
         });
       }
 
-      return NextResponse.json(enriched);
+      return applyRateLimitHeaders(NextResponse.json(enriched), rl.headers);
     } finally {
       if (isOwner) {
         pendingRequests.delete(cacheKey);
       }
     }
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to load historical chart data.",
-      },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load historical chart data.",
+      status: 502,
+      headers: rlHeaders,
+      logEvent: "api.chart.error",
+    });
   }
 }

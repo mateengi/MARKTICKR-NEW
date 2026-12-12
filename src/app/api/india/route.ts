@@ -32,6 +32,13 @@ import {
   isUpstoxPrivateModeEnabled,
   type UpstoxQuote,
 } from "@/lib/upstox";
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  checkAdminAuth,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -1019,22 +1026,39 @@ async function searchAllIndiaStocks(rawQuery: string) {
 }
 
 export async function GET(request: Request) {
+  let rlHeaders: HeadersInit | undefined;
   try {
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("q") || "").trim();
-    if (searchQuery.length >= 2) {
-      const searchResult = await searchAllIndiaStocks(searchQuery);
-      return NextResponse.json(searchResult);
-    }
-
     const forceRefresh = searchParams.get("refresh") === "1";
 
+    const isAdmin = forceRefresh && checkAdminAuth(request).authenticated;
+    const rl = await guardEndpointRateLimit(request, {
+      rules:
+        forceRefresh && !isAdmin
+          ? SECURITY_RATE_LIMIT_POLICIES.refreshIndia
+          : SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: forceRefresh
+        ? "Indian market refresh rate limit exceeded. Please retry shortly."
+        : "Indian market data rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
+    rlHeaders = rl.headers;
+
+    if (searchQuery.length >= 2) {
+      const searchResult = await searchAllIndiaStocks(searchQuery);
+      return applyRateLimitHeaders(NextResponse.json(searchResult), rl.headers);
+    }
+
     if (!forceRefresh && cachedPayload && Date.now() < cachedPayload.expiresAt) {
-      return NextResponse.json({
-        ...cachedPayload.data,
-        cached: true,
-        dataFreshness: "cached",
-      });
+      return applyRateLimitHeaders(
+        NextResponse.json({
+          ...cachedPayload.data,
+          cached: true,
+          dataFreshness: "cached",
+        }),
+        rl.headers
+      );
     }
 
     if (!pendingFetch) {
@@ -1051,11 +1075,13 @@ export async function GET(request: Request) {
       };
     }
 
-    return NextResponse.json(payload);
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to fetch NSE India market data." },
-      { status: 500 }
-    );
+    return applyRateLimitHeaders(NextResponse.json(payload), rl.headers);
+  } catch (error) {
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Failed to fetch NSE India market data.",
+      status: 500,
+      headers: rlHeaders,
+      logEvent: "api.india.error",
+    });
   }
 }

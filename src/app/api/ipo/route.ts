@@ -1,3 +1,10 @@
+import { SECURITY_RATE_LIMIT_POLICIES } from "@/lib/security/rateLimit";
+import {
+  applyRateLimitHeaders,
+  buildSanitizedErrorResponse,
+  checkAdminAuth,
+  guardEndpointRateLimit,
+} from "@/lib/security/routeGuard";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -417,24 +424,44 @@ async function fetchIndianIpos(): Promise<IndianIpoPayload> {
 }
 
 export async function GET(request: Request) {
+  let rlHeaders: HeadersInit | undefined;
   try {
     const { searchParams } = new URL(request.url);
     const slug = (searchParams.get("slug") || "").trim();
     const forceRefresh = searchParams.get("refresh") === "1";
 
+    const isAdmin = forceRefresh && checkAdminAuth(request).authenticated;
+    const rl = await guardEndpointRateLimit(request, {
+      rules:
+        forceRefresh && !isAdmin
+          ? SECURITY_RATE_LIMIT_POLICIES.refreshIpo
+          : SECURITY_RATE_LIMIT_POLICIES.marketPublic,
+      customMessage: forceRefresh
+        ? "IPO refresh rate limit exceeded. Please retry shortly."
+        : "IPO data rate limit exceeded. Please retry shortly.",
+    });
+    if (!rl.ok) return rl.response;
+    rlHeaders = rl.headers;
+
     if (slug) {
       const detail = await fetchIpoDetail(slug, forceRefresh);
       if (!detail) {
-        return NextResponse.json(
-          { error: "Unable to load detailed IPO prospectus & financials." },
-          { status: 404 }
+        return applyRateLimitHeaders(
+          NextResponse.json(
+            { error: "Unable to load detailed IPO prospectus & financials." },
+            { status: 404 }
+          ),
+          rl.headers
         );
       }
-      return NextResponse.json({ detail });
+      return applyRateLimitHeaders(NextResponse.json({ detail }), rl.headers);
     }
 
     if (!forceRefresh && cachedPayload && Date.now() < cachedPayload.expiresAt) {
-      return NextResponse.json(cachedPayload.data);
+      return applyRateLimitHeaders(
+        NextResponse.json(cachedPayload.data),
+        rl.headers
+      );
     }
 
     if (!pendingFetch) {
@@ -451,19 +478,17 @@ export async function GET(request: Request) {
       };
     }
 
-    return NextResponse.json(payload);
+    return applyRateLimitHeaders(NextResponse.json(payload), rl.headers);
   } catch (error) {
     if (cachedPayload) {
-      return NextResponse.json(cachedPayload.data);
+      const res = NextResponse.json(cachedPayload.data);
+      return rlHeaders ? applyRateLimitHeaders(res, rlHeaders) : res;
     }
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to load Indian IPO data.",
-      },
-      { status: 502 }
-    );
+    return buildSanitizedErrorResponse(error, {
+      fallbackMessage: "Unable to load Indian IPO data.",
+      status: 502,
+      headers: rlHeaders,
+      logEvent: "api.ipo.error",
+    });
   }
 }
