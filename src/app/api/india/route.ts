@@ -15,6 +15,10 @@ import {
   type IndiaProviderId,
   type ProviderCandidateQuote,
 } from "@/lib/india/providerSelector";
+import {
+  hydrateIndiaFundamentals,
+  type IndiaStaticFundamental,
+} from "@/lib/india/fundamentals";
 import { NSE_INDICES, NSE_STOCKS } from "@/lib/india/universe";
 import { getYahooAuth } from "@/lib/quantModel";
 import {
@@ -29,7 +33,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CACHE_DURATION = 3 * 1000; // 3s coalesced live market cache
-const FUNDAMENTALS_TTL = 30 * 60 * 1000; // 30m cache for static debt/equity & exact ROE
 
 export type IndiaIndex = {
   symbol: string;
@@ -62,6 +65,7 @@ export type IndiaStock = {
   pb: number | null;
   eps: number | null;
   divYieldPct: number | null;
+  rocePct?: number | null;
   roePct: number | null;
   debtToEquity: number | null;
   fiftyDayAvg: number | null;
@@ -96,17 +100,8 @@ type IndiaMarketPayload = {
   totalUniverse: number;
 };
 
-type StaticFundamental = {
-  sector?: string;
-  roePct?: number | null;
-  debtToEquity?: number | null;
-  divYieldPct?: number | null;
-  expiresAt: number;
-};
-
 let cachedPayload: { data: IndiaMarketPayload; expiresAt: number } | null = null;
 let pendingFetch: Promise<IndiaMarketPayload> | null = null;
-const fundamentalsCache = new Map<string, StaticFundamental>();
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -210,64 +205,6 @@ async function fetchBatchV7Quotes(
   return resultMap;
 }
 
-async function warmStaticFundamentals(
-  symbolsToWarm: string[],
-  auth: { cookie: string; crumb: string } | null
-) {
-  if (!auth || symbolsToWarm.length === 0) return;
-  const now = Date.now();
-  const stale = symbolsToWarm.filter((s) => {
-    const cached = fundamentalsCache.get(s);
-    return !cached || now >= cached.expiresAt;
-  });
-  if (stale.length === 0) return;
-
-  // Warm up to 10 symbols per batch to avoid Yahoo throttling on 50-stock cold start
-  for (let i = 0; i < stale.length; i += 10) {
-    const chunk = stale.slice(i, i + 10);
-    await Promise.all(
-      chunk.map(async (sym) => {
-        try {
-          const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(
-            sym
-          )}?modules=summaryDetail,financialData,assetProfile&crumb=${encodeURIComponent(
-            auth.crumb
-          )}`;
-          const res = await fetch(url, {
-            headers: {
-              "User-Agent": "Mozilla/5.0",
-              ...(auth.cookie ? { Cookie: auth.cookie } : {}),
-            },
-            cache: "no-store",
-            signal: AbortSignal.timeout(4500),
-          });
-          if (!res.ok) return;
-          const json = await res.json();
-          const r = json?.quoteSummary?.result?.[0];
-          if (!r) return;
-          const roeRaw = toNum(r?.financialData?.returnOnEquity?.raw);
-          const deRaw = toNum(r?.financialData?.debtToEquity?.raw);
-          const divRaw = toNum(r?.summaryDetail?.dividendYield?.raw);
-          const sector =
-            typeof r?.assetProfile?.sector === "string"
-              ? r.assetProfile.sector.trim()
-              : undefined;
-          fundamentalsCache.set(sym, {
-            sector,
-            roePct: roeRaw !== null ? Number((roeRaw * 100).toFixed(1)) : null,
-            debtToEquity: deRaw !== null ? Number(deRaw.toFixed(1)) : null,
-            divYieldPct:
-              divRaw !== null ? Number((divRaw * 100).toFixed(2)) : null,
-            expiresAt: Date.now() + FUNDAMENTALS_TTL,
-          });
-        } catch {
-          // Non-blocking enrichment
-        }
-      })
-    );
-  }
-}
-
 async function resolveIndiaStockRow(
   item: {
     yahooSymbol: string;
@@ -278,6 +215,7 @@ async function resolveIndiaStockRow(
   angelQuotes: Map<string, AngelOneQuote>,
   batchQuotes: Map<string, Record<string, unknown>>,
   upstoxQuotes: Map<string, UpstoxQuote>,
+  screenerMap: Map<string, IndiaStaticFundamental>,
   latencies: {
     upstoxMs: number | null;
     angelMs: number | null;
@@ -294,7 +232,7 @@ async function resolveIndiaStockRow(
     upstoxQuotes.get(item.yahooSymbol.toUpperCase());
   const aq = token ? angelQuotes.get(token) : undefined;
   const q = batchQuotes.get(item.yahooSymbol.toUpperCase());
-  const fund = fundamentalsCache.get(item.yahooSymbol);
+  const sf = screenerMap.get(item.yahooSymbol.toUpperCase());
 
   const candidates: ProviderCandidateQuote[] = [];
   const expectedByProvider: Partial<Record<IndiaProviderId, string[]>> = {};
@@ -436,31 +374,39 @@ async function resolveIndiaStockRow(
   const dayHigh = selected.high;
   const dayLow = selected.low;
   const fiftyTwoWeekHigh =
-    selected.week52High ?? toNum(q?.fiftyTwoWeekHigh);
-  const fiftyTwoWeekLow = selected.week52Low ?? toNum(q?.fiftyTwoWeekLow);
+    selected.week52High ?? toNum(q?.fiftyTwoWeekHigh) ?? sf?.week52High ?? null;
+  const fiftyTwoWeekLow =
+    selected.week52Low ?? toNum(q?.fiftyTwoWeekLow) ?? sf?.week52Low ?? null;
   const marketState = selected.marketState;
 
   const mktCapRaw = toNum(q?.marketCap);
   const marketCapCr =
-    mktCapRaw !== null ? Math.round(mktCapRaw / 1e7) : null;
-  const pe = toNum(q?.trailingPE);
-  const pb = toNum(q?.priceToBook);
-  const eps = toNum(q?.epsTrailingTwelveMonths);
-  const fiftyDayAvg = toNum(q?.fiftyDayAverage);
-  const twoHundredDayAvg = toNum(q?.twoHundredDayAverage);
+    sf?.marketCapCr ?? (mktCapRaw !== null ? Math.round(mktCapRaw / 1e7) : null);
+  const pe = sf?.pe ?? toNum(q?.trailingPE);
+  const livePbFromBook =
+    sf?.bookValue !== null && sf?.bookValue !== undefined && sf.bookValue > 0 && price > 0
+      ? Number((price / sf.bookValue).toFixed(2))
+      : null;
+  const pb = livePbFromBook ?? toNum(q?.priceToBook);
+  const eps =
+    toNum(q?.epsTrailingTwelveMonths) ??
+    (pe !== null && pe > 0 && price > 0 ? Number((price / pe).toFixed(2)) : null);
+  const fiftyDayAvg = sf?.fiftyDayAvg ?? toNum(q?.fiftyDayAverage);
+  const twoHundredDayAvg = sf?.twoHundredDayAvg ?? toNum(q?.twoHundredDayAverage);
 
   const trailDivRaw = toNum(q?.trailingAnnualDividendYield);
   const v7DivYield =
     trailDivRaw !== null && trailDivRaw > 0
       ? Number((trailDivRaw * 100).toFixed(2))
       : null;
-  const divYieldPct = fund?.divYieldPct ?? v7DivYield;
+  const divYieldPct = sf?.divYieldPct ?? v7DivYield;
 
   const derivedRoe =
     eps !== null && pb !== null && price > 0
       ? Number((((eps * pb) / price) * 100).toFixed(1))
       : null;
-  const roePct = fund?.roePct ?? derivedRoe;
+  const roePct = sf?.roePct ?? derivedRoe;
+  const rocePct = sf?.rocePct ?? null;
 
   return {
     stock: {
@@ -471,7 +417,7 @@ async function resolveIndiaStockRow(
         typeof q?.shortName === "string" && q.shortName.trim()
           ? q.shortName.replace(/\s+(LIMITED|LTD\.?)$/i, "").trim()
           : item.name,
-      sector: fund?.sector || item.fallbackSector,
+      sector: item.fallbackSector,
       price,
       change,
       percentChange,
@@ -483,8 +429,9 @@ async function resolveIndiaStockRow(
       pb: pb !== null ? Number(pb.toFixed(2)) : null,
       eps: eps !== null ? Number(eps.toFixed(2)) : null,
       divYieldPct,
+      rocePct,
       roePct,
-      debtToEquity: fund?.debtToEquity ?? null,
+      debtToEquity: sf?.debtToEquity ?? null,
       fiftyDayAvg,
       twoHundredDayAvg,
       fiftyTwoWeekHigh,
@@ -537,6 +484,10 @@ async function fetchAllIndiaMarketData(
 
   const upstoxPrivateEnabled = isUpstoxPrivateModeEnabled();
   const upstoxStart = Date.now();
+  const screenerFundamentalsPromise = hydrateIndiaFundamentals(
+    NSE_STOCKS.map((s) => s.yahooSymbol),
+    { priorityCount: 16, syncBudgetMs: 2400 }
+  );
 
   let yahooMs: number | null = null;
   let upstoxMs: number | null = null;
@@ -616,19 +567,7 @@ async function fetchAllIndiaMarketData(
     });
   }
 
-  // Non-blocking fundamentals hydration only when Yahoo auth is already warm or fallback active
-  const hasStaleFundamentals = NSE_STOCKS.some((s) => {
-    const cached = fundamentalsCache.get(s.yahooSymbol);
-    return !cached || Date.now() >= cached.expiresAt;
-  });
-  if (missingYahooSymbols.length > 0 && hasStaleFundamentals) {
-    void getYahooAuth(false).then((auth) =>
-      warmStaticFundamentals(
-        NSE_STOCKS.map((s) => s.yahooSymbol),
-        auth
-      )
-    );
-  }
+  const screenerMap = await screenerFundamentalsPromise;
 
   const selectedProviderCounts: Record<IndiaProviderId, number> = {
     upstox_ws: 0,
@@ -792,7 +731,13 @@ async function fetchAllIndiaMarketData(
 
   const stockOutcomes = await Promise.all(
     NSE_STOCKS.map((item) =>
-      resolveIndiaStockRow(item, angelQuotes, batchQuotes, upstoxQuotes, {
+      resolveIndiaStockRow(
+        item,
+        angelQuotes,
+        batchQuotes,
+        upstoxQuotes,
+        screenerMap,
+        {
         upstoxMs,
         angelMs,
         yahooMs,
@@ -901,6 +846,11 @@ async function searchAllNseStocks(rawQuery: string) {
         status: getLastUpstoxStatus(),
       };
 
+  const searchScreenerPromise = hydrateIndiaFundamentals(yahooSymbols, {
+    priorityCount: Math.min(yahooSymbols.length, 12),
+    syncBudgetMs: 1800,
+  });
+
   const missingSearchAfterUpstox = findUncoveredAfterUpstox(
     yahooSymbols,
     upstoxSearchResult.quotesBySymbol
@@ -919,10 +869,12 @@ async function searchAllNseStocks(rawQuery: string) {
     upstoxSearchResult.quotesBySymbol,
     angelQuotes
   );
-  const batchQuotes =
+  const [batchQuotes, searchScreenerMap] = await Promise.all([
     missingSearchSymbols.length > 0
-      ? await fetchBatchV7Quotes(missingSearchSymbols)
-      : new Map<string, Record<string, unknown>>();
+      ? fetchBatchV7Quotes(missingSearchSymbols)
+      : Promise.resolve(new Map<string, Record<string, unknown>>()),
+    searchScreenerPromise,
+  ]);
 
   const rows = await Promise.all(
     matches.map((m) =>
@@ -936,6 +888,7 @@ async function searchAllNseStocks(rawQuery: string) {
         angelQuotes,
         batchQuotes,
         upstoxSearchResult.quotesBySymbol,
+        searchScreenerMap,
         { upstoxMs: null, angelMs: null, yahooMs: null }
       )
     )

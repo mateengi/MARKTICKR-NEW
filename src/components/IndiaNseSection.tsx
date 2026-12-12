@@ -731,7 +731,7 @@ export default function IndiaNseSection({
                   )}
 
                   {/* Market Lens Fundamental Snapshot */}
-                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-800 bg-[var(--mtk-inset)] p-2 text-[11px]">
+                  <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-lg border border-blue-400/15 bg-[var(--mtk-inset)] p-2 text-[11px]">
                     <div>
                       <span className="block text-[9px] text-slate-500">
                         P/E
@@ -750,23 +750,38 @@ export default function IndiaNseSection({
                     </div>
                     <div>
                       <span className="block text-[9px] text-slate-500">
+                        ROCE
+                      </span>
+                      <span className="font-semibold text-cyan-300">
+                        {stock.rocePct !== null && stock.rocePct !== undefined
+                          ? `${stock.rocePct}%`
+                          : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[9px] text-slate-500">
                         Trend
                       </span>
-                      <span
-                        className={`font-semibold ${
-                          stock.above50Dma && stock.above200Dma
-                            ? "text-emerald-300"
+                      {stock.fiftyDayAvg === null &&
+                      stock.twoHundredDayAvg === null ? (
+                        <span className="font-semibold text-slate-400">—</span>
+                      ) : (
+                        <span
+                          className={`font-semibold ${
+                            stock.above50Dma && stock.above200Dma
+                              ? "text-emerald-300"
+                              : !stock.above50Dma && !stock.above200Dma
+                                ? "text-rose-300"
+                                : "text-amber-300"
+                          }`}
+                        >
+                          {stock.above50Dma && stock.above200Dma
+                            ? "↑ 50/200"
                             : !stock.above50Dma && !stock.above200Dma
-                              ? "text-rose-300"
-                              : "text-amber-300"
-                        }`}
-                      >
-                        {stock.above50Dma && stock.above200Dma
-                          ? "↑ 50/200"
-                          : !stock.above50Dma && !stock.above200Dma
-                            ? "↓ DMA"
-                            : "~ Mixed"}
-                      </span>
+                              ? "↓ DMA"
+                              : "~ Mixed"}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </button>
@@ -821,6 +836,7 @@ export default function IndiaNseSection({
                 <th className="px-3 py-3 text-right">P/E</th>
                 <th className="px-3 py-3 text-right">P/B</th>
                 <th className="px-3 py-3 text-right">ROE</th>
+                <th className="px-3 py-3 text-right">ROCE</th>
                 <th className="px-3 py-3 text-right">D/E</th>
                 <th className="px-3 py-3 text-center">50 / 200 DMA</th>
                 <th className="px-3 py-3 text-right">Actions</th>
@@ -887,27 +903,38 @@ export default function IndiaNseSection({
                     <td className="px-3 py-2.5 text-right font-semibold text-emerald-300">
                       {s.roePct !== null ? `${s.roePct}%` : "—"}
                     </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-cyan-300">
+                      {s.rocePct !== null && s.rocePct !== undefined
+                        ? `${s.rocePct}%`
+                        : "—"}
+                    </td>
                     <td className="px-3 py-2.5 text-right text-slate-300">
                       {s.debtToEquity !== null ? s.debtToEquity : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-center">
-                      <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                          s.above50Dma && s.above200Dma
-                            ? "bg-emerald-500/15 text-emerald-300"
+                      {s.fiftyDayAvg === null && s.twoHundredDayAvg === null ? (
+                        <span className="rounded bg-slate-800/70 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                          —
+                        </span>
+                      ) : (
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                            s.above50Dma && s.above200Dma
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : !s.above50Dma && !s.above200Dma
+                                ? "bg-rose-500/15 text-rose-300"
+                                : "bg-amber-500/15 text-amber-300"
+                          }`}
+                        >
+                          {s.above50Dma && s.above200Dma
+                            ? "Above Both"
                             : !s.above50Dma && !s.above200Dma
-                              ? "bg-rose-500/15 text-rose-300"
-                              : "bg-amber-500/15 text-amber-300"
-                        }`}
-                      >
-                        {s.above50Dma && s.above200Dma
-                          ? "Above Both"
-                          : !s.above50Dma && !s.above200Dma
-                            ? "Below Both"
-                            : s.above200Dma
-                              ? "Above 200"
-                              : "Above 50"}
-                      </span>
+                              ? "Below Both"
+                              : s.above200Dma
+                                ? "Above 200"
+                                : "Above 50"}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
