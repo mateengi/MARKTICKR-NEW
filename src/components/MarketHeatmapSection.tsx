@@ -905,7 +905,7 @@ function HeatmapBoard({
                       : { opacity: { duration: 0.14 }, scale: { duration: 0.14 } }
                   }
                   style={{ left: hudLeft, top: hudTop }}
-                  className="pointer-events-none absolute z-40 hidden w-60 rounded-xl border border-cyan-400/45 bg-slate-950/92 p-3 text-left shadow-[0_14px_36px_rgba(0,0,0,0.75)] backdrop-blur-md sm:block"
+                  className="pointer-events-none absolute z-40 hidden w-60 max-w-[calc(100%-24px)] rounded-xl border border-cyan-400/45 bg-[#060f23]/95 p-3 text-left shadow-[0_14px_36px_rgba(2,6,23,0.8)] backdrop-blur-md sm:block"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1058,7 +1058,7 @@ export default function MarketHeatmapSection({
   }
 
   return (
-    <section id="heatmaps" className="mb-14 scroll-mt-24">
+    <section id="heatmaps" className="mb-8 scroll-mt-28">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">

@@ -373,7 +373,7 @@ export default function IndiaNseSection({
   }
 
   return (
-    <section id="india-nse" className="mb-12">
+    <section id="india-nse" className="mb-8 scroll-mt-28">
       {/* Header Banner */}
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>

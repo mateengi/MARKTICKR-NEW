@@ -529,7 +529,7 @@ export default function FinancialStatementEngineSection({
   if (!tickerListKey && !report) {
     return (
       <div
-        className={`mt-6 rounded-2xl border ${accentBorder} bg-[var(--mtk-panel)] p-4 text-xs text-slate-400`}
+        className={`mt-4 rounded-2xl border ${accentBorder} bg-[var(--mtk-panel)] p-4 text-xs text-slate-400`}
       >
         Add any US or Indian NSE stock to your Watchlist to activate the
         automated Financial Statement Analysis Engine here.
@@ -539,7 +539,7 @@ export default function FinancialStatementEngineSection({
 
   return (
     <div
-      className={`mt-6 rounded-2xl border ${accentBorder} bg-[var(--mtk-panel)] p-5 shadow-[0_12px_36px_rgba(2,6,23,0.45)]`}
+      className={`mtk-glass-card mt-4 rounded-2xl border ${accentBorder} p-5`}
     >
       {/* Panel Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-4">

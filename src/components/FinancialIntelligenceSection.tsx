@@ -716,7 +716,7 @@ export default function FinancialIntelligenceSection({
   const latestCf = orderedCashFlow[0] ?? null;
 
   return (
-    <section id="financial-intelligence" className="mb-12 scroll-mt-24">
+    <section id="financial-intelligence" className="mb-8 scroll-mt-28">
       <div className="mtk-glass-shell rounded-2xl p-5 sm:p-6">
         {/* Top Terminal Bar: Back | Wide Pill Search | Exchange Switcher | Scale | Export */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-400/15 pb-4">

@@ -222,7 +222,7 @@ export default function IndianIpoSection({
       : filteredIpos.slice(0, 8);
 
   return (
-    <section id="ipo" className="mb-14 scroll-mt-24">
+    <section id="ipo" className="mb-8 scroll-mt-28">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
@@ -697,9 +697,9 @@ function IpoDetailModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#020612]/80 p-3 backdrop-blur-md sm:p-6"
     >
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[var(--mtk-panel)] p-6 shadow-2xl">
+      <div className="mtk-glass-shell max-h-[calc(100vh-2.5rem)] w-full max-w-3xl overflow-y-auto rounded-2xl p-5 shadow-2xl sm:p-6">
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="flex min-w-0 items-center gap-3">

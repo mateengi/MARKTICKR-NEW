@@ -165,15 +165,16 @@ export function AmbientTerminalBackdrop() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      <div className="absolute -top-40 left-1/2 h-[480px] w-[920px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(41,98,255,0.22),rgba(6,182,212,0.09)_45%,transparent_72%)]" />
+      <div className="absolute -top-44 left-1/4 h-[520px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.24),rgba(6,182,212,0.1)_48%,transparent_72%)]" />
+      <div className="absolute right-[-120px] top-16 h-[460px] w-[620px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.16),rgba(59,130,246,0.06)_52%,transparent_74%)]" />
       <div
-        className="absolute inset-0 opacity-[0.1]"
+        className="absolute inset-0 opacity-[0.09]"
         style={{
           backgroundImage:
-            "linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)",
+            "linear-gradient(to right, rgba(56,189,248,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.16) 1px, transparent 1px)",
           backgroundSize: "64px 64px",
           maskImage:
-            "radial-gradient(ellipse 80% 55% at 50% 15%, black 35%, transparent 100%)",
+            "radial-gradient(ellipse 85% 60% at 50% 12%, black 35%, transparent 100%)",
         }}
       />
     </div>
@@ -192,7 +193,7 @@ export function HeaderTickerTape({
   if (items.length === 0) return null;
 
   return (
-    <div className="group/tape relative overflow-hidden border-t border-slate-800/70 bg-black/40 py-1.5">
+    <div className="group/tape relative overflow-hidden border-t border-blue-400/15 bg-[var(--mtk-well)]/80 py-1.5">
       <div className="mtk-marquee-track flex w-max items-center gap-4 px-4 group-hover/tape:[animation-play-state:paused]">
         {doubled.map((row, idx) => (
           <button
@@ -255,9 +256,9 @@ export default function TradingViewHeroStage({
   const reduceMotion = useReducedMotion();
 
   return (
-    <section className="mb-10">
+    <section className="mb-6">
       {/* TradingView Editorial Hero */}
-      <div className="mx-auto max-w-4xl pt-2 text-center">
+      <div className="mx-auto max-w-4xl pt-1 text-center">
         <motion.div
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -353,8 +354,14 @@ export default function TradingViewHeroStage({
             Forex ({forexCount})
           </a>
           <a
+            href="#financial-intelligence"
+            className="mtk-tab-glow rounded-full border border-blue-400/60 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:-translate-y-0.5"
+          >
+            Financial Intelligence
+          </a>
+          <a
             href="#analyst"
-            className="flex items-center gap-1.5 rounded-full border border-blue-500/50 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-[0_0_16px_rgba(66,133,244,0.35)]"
+            className="flex items-center gap-1.5 rounded-full border border-purple-400/50 bg-[var(--mtk-card)] px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:-translate-y-0.5 hover:border-purple-400 hover:shadow-[0_0_16px_rgba(168,85,247,0.35)]"
           >
             <GeminiSparkle className="h-3.5 w-3.5" />
             <span>Ask Gemini AI</span>
@@ -363,7 +370,7 @@ export default function TradingViewHeroStage({
       </div>
 
       {/* Global Display Currency Strip */}
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-[var(--mtk-control)]/90 px-4 py-3 backdrop-blur-md">
+      <div className="mtk-surface-card mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-400/25 bg-[var(--mtk-control)]/90 px-4 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
             View Currency
@@ -458,16 +465,16 @@ export function TradingViewSuperchartWorkbench({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.1 }}
       transition={{ duration: 0.45 }}
-      className="mb-12 scroll-mt-28"
+      className="mb-8 scroll-mt-28"
     >
       <RgbCard
         hoverable={false}
         interactiveSpotlight={false}
         variant="gemini"
-        className="overflow-hidden bg-[#0a0e17] p-0"
+        className="overflow-hidden bg-[var(--mtk-panel)] p-0"
       >
         {/* Workbench Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 bg-[#0d121d] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-400/20 bg-[var(--mtk-control)] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="hidden items-center gap-1.5 sm:inline-flex">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
@@ -549,7 +556,7 @@ export function TradingViewSuperchartWorkbench({
 
         {/* Workbench: Left Tool Rail | Live Superchart */}
         <div className="grid grid-cols-1 lg:grid-cols-[46px_1fr]">
-          <div className="hidden flex-col items-center gap-2 border-r border-slate-800/80 bg-[#0b1019] py-3 lg:flex">
+          <div className="hidden flex-col items-center gap-2 border-r border-blue-400/15 bg-[var(--mtk-well)] py-3 lg:flex">
             {DRAWING_TOOLS.map((tool) => {
               const active = activeTool === tool.id;
               return (

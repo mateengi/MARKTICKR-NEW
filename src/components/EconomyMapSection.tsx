@@ -293,7 +293,7 @@ export default function EconomyMapSection({
   };
 
   return (
-    <section id="economy" className="mb-12 scroll-mt-24">
+    <section id="economy" className="mb-8 scroll-mt-28">
       <RgbCard
         variant={cardVariant}
         hoverable={false}

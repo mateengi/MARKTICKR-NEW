@@ -54,9 +54,9 @@ export default function TopMoversStrip({
   const tabIdSlug = marketLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   return (
-    <div className="mt-5">
+    <div className="mt-4">
       <div
-        className={`relative overflow-hidden rounded-2xl border bg-[var(--mtk-panel)] p-4 transition-colors duration-300 ${
+        className={`relative overflow-hidden rounded-2xl border bg-[var(--mtk-panel)]/95 p-4 backdrop-blur-md transition-colors duration-300 ${
           isHigh
             ? "border-emerald-500/30 shadow-[0_0_28px_rgba(16,185,129,0.1)]"
             : "border-rose-500/30 shadow-[0_0_28px_rgba(244,63,94,0.1)]"

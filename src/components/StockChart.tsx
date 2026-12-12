@@ -1069,7 +1069,7 @@ export default function StockChart({
                 </button>
 
                 {intervalMenuOpen && (
-                  <div className="absolute left-0 top-full z-40 mt-1.5 w-40 rounded-lg border border-slate-700/90 bg-slate-900 p-1.5 shadow-2xl">
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-40 rounded-lg border border-blue-400/30 bg-[#061025]/95 p-1.5 shadow-2xl backdrop-blur-md">
                     <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       Intraday
                     </div>
@@ -1199,7 +1199,7 @@ export default function StockChart({
                 </button>
 
                 {styleMenuOpen && (
-                  <div className="absolute left-0 top-full z-40 mt-1.5 w-44 rounded-lg border border-slate-700/90 bg-slate-900 p-1.5 shadow-2xl">
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-44 rounded-lg border border-blue-400/30 bg-[#061025]/95 p-1.5 shadow-2xl backdrop-blur-md">
                     {CHART_STYLE_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
@@ -1269,7 +1269,7 @@ export default function StockChart({
                 </button>
 
                 {indicatorsMenuOpen && (
-                  <div className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-slate-700/90 bg-slate-900 p-2 shadow-2xl">
+                  <div className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-blue-400/30 bg-[#061025]/95 p-2 shadow-2xl backdrop-blur-md">
                     <div className="mb-1 flex items-center justify-between px-2 py-1">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Technical Overlays &amp; Volume

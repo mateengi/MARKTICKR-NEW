@@ -18,13 +18,27 @@
   --background: #040915;
   --foreground: #ffffff;
   --mtk-bg: #040915;
-  --mtk-header: rgba(4, 9, 21, 0.82);
-  --mtk-card: #0a142a;
-  --mtk-inset: #050c1d;
-  --mtk-panel: #081124;
-  --mtk-control: #0c1833;
-  --mtk-well: #060e20;
+  --mtk-header: rgba(4, 10, 24, 0.86);
+  --mtk-card: rgba(11, 22, 48, 0.88);
+  --mtk-inset: rgba(5, 11, 27, 0.92);
+  --mtk-panel: rgba(8, 17, 38, 0.92);
+  --mtk-control: rgba(12, 25, 54, 0.9);
+  --mtk-well: rgba(6, 14, 33, 0.9);
   --mtk-active: #122447;
+}
+
+[data-theme="navy"] header {
+  border-bottom-color: rgba(56, 189, 248, 0.18);
+  box-shadow: 0 10px 34px rgba(2, 6, 23, 0.55);
+}
+
+[data-theme="navy"] .mtk-surface-card {
+  background: linear-gradient(165deg, rgba(12, 23, 49, 0.88), rgba(6, 12, 28, 0.95));
+  border-color: rgba(59, 130, 246, 0.22);
+  box-shadow:
+    0 12px 32px rgba(2, 6, 23, 0.52),
+    inset 0 1px 0 rgba(148, 163, 184, 0.09);
+  backdrop-filter: blur(12px);
 }
 
 .mtk-glass-shell {

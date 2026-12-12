@@ -257,7 +257,7 @@ export default memo(function FinancialNewsSection({
   const remaining = Math.max(0, filteredNews.length - displayedNews.length);
 
   return (
-    <section id="news" className="mb-12 scroll-mt-24">
+    <section id="news" className="mb-6 scroll-mt-28">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="mb-1 text-sm font-semibold tracking-widest text-cyan-400">

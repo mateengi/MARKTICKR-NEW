@@ -183,17 +183,17 @@ const THEME_STORAGE_KEY = "marktickr-bg-theme";
 const THEME_CHANGE_EVENT = "marktickr-bg-theme-change";
 
 function getThemeSnapshot(): AppTheme {
-  if (typeof window === "undefined") return "oled";
+  if (typeof window === "undefined") return "navy";
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    return saved === "navy" ? "navy" : "oled";
+    return saved === "oled" ? "oled" : "navy";
   } catch {
-    return "oled";
+    return "navy";
   }
 }
 
 function getThemeServerSnapshot(): AppTheme {
-  return "oled";
+  return "navy";
 }
 
 function subscribeTheme(callback: () => void) {
@@ -1266,7 +1266,7 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[var(--mtk-bg)] text-white transition-colors duration-300">
       <AmbientTerminalBackdrop />
-      <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[var(--mtk-header)] px-6 py-2.5 backdrop-blur-md transition-colors duration-300">
+      <header className="sticky top-0 z-[60] border-b border-blue-400/20 bg-[var(--mtk-header)] px-4 py-2.5 backdrop-blur-md transition-colors duration-300 sm:px-6">
         <div className="mx-auto max-w-7xl space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a
@@ -1288,8 +1288,8 @@ export default function Home() {
                 aria-label="Background theme"
                 className="rounded-lg border border-cyan-500/40 bg-[var(--mtk-control)] px-3 py-1.5 text-xs font-semibold text-slate-200 outline-none transition hover:border-cyan-400 focus:border-cyan-400"
               >
+                <option value="navy">◆ Sapphire Glass</option>
                 <option value="oled">● Black Theme (OLED)</option>
-                <option value="navy">◆ Navy Theme</option>
               </select>
 
               <label htmlFor="global-currency-header" className="sr-only">
@@ -1428,7 +1428,7 @@ export default function Home() {
             </a>
             <a
               href="#financial-intelligence"
-              className="rounded-lg px-2.5 py-1 transition hover:bg-slate-800/80 hover:text-cyan-300"
+              className="mtk-tab-glow rounded-lg border border-blue-400/50 px-2.5 py-1 font-semibold text-cyan-100 transition hover:text-white"
             >
               Financial Intel
             </a>
@@ -1453,8 +1453,8 @@ export default function Home() {
           </nav>
         </div>
       </header>
-      <div className="relative z-10 overflow-x-clip">
-        <div className="border-b border-slate-800/70">
+      <div className="relative overflow-x-clip">
+        <div className="border-b border-blue-400/15">
           <HeaderTickerTape
             items={liveTickerItems}
             onSelectSymbol={(item) => {
@@ -1473,7 +1473,7 @@ export default function Home() {
           />
         </div>
 
-        <div className="mx-auto max-w-7xl px-6 py-8">
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
         <TradingViewHeroStage
           displayCurrency={displayCurrency}
           onChangeCurrency={setDisplayCurrency}
@@ -1491,7 +1491,7 @@ export default function Home() {
         />
 
         <Reveal delay={0.1}>
-          <section id="markets" className="mb-12">
+          <section id="markets" className="mb-8 scroll-mt-28">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-2xl font-semibold">
                 US Market Watch
@@ -1674,7 +1674,7 @@ export default function Home() {
         />
 
         {!marketLoading && !marketError && workingStocks.length > 0 && (
-          <div className="mb-8">
+          <div className="mb-5">
             <TopMoversStrip
               marketLabel="US Equities"
               items={workingStocks.map((stock): TopMoverItem => {
@@ -1702,7 +1702,7 @@ export default function Home() {
           </div>
         )}
 
-        <div className="mb-12">
+        <div className="mb-8">
           <FinancialStatementEngineSection
             scope="us"
             title="US Equities Statement & Red-Flag Analyzer"
@@ -1756,7 +1756,7 @@ export default function Home() {
           onAskAi={(prompt) => askAboutAsset(prompt, "NONE", "ipo")}
         />
 
-        <section id="crypto" className="mb-12">
+        <section id="crypto" className="mb-8 scroll-mt-28">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="mb-1 text-2xl font-semibold">
@@ -2016,7 +2016,7 @@ export default function Home() {
         </section>
 
         {/* METALS COMMODITIES */}
-        <section id="metals" className="mb-12">
+        <section id="metals" className="mb-8 scroll-mt-28">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="mb-1 bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(245,158,11,0.55)]">
@@ -2370,7 +2370,7 @@ export default function Home() {
         />
 
         {/* ENERGY: CRUDE OIL & NATURAL GAS */}
-        <section id="energy" className="mb-12">
+        <section id="energy" className="mb-8 scroll-mt-28">
           <div className="mb-5">
             <p className="mb-1 bg-gradient-to-r from-amber-300 via-slate-200 to-sky-300 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(56,189,248,0.45)]">
               CRUDE OIL &amp; NATURAL GAS
@@ -2559,7 +2559,7 @@ export default function Home() {
         </section>
 
         {/* CURRENCY EXCHANGE / FOREX */}
-        <section id="forex" className="mb-12">
+        <section id="forex" className="mb-8 scroll-mt-28">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="mb-1 bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-400 bg-clip-text text-sm font-semibold tracking-widest text-transparent drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]">
@@ -2907,10 +2907,10 @@ export default function Home() {
         <RgbCard
           hoverable={false}
           variant="gemini"
-          outerClassName="mb-12"
+          outerClassName="mb-8"
           className="bg-[var(--mtk-card)] p-6"
         >
-          <section id="analyst">
+          <section id="analyst" className="scroll-mt-28">
             <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
               <GeminiSparkle className="h-4 w-4" />
               <span className="bg-gradient-to-r from-sky-400 via-indigo-400 to-rose-400 bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(66,133,244,0.75)]">
@@ -3105,7 +3105,7 @@ export default function Home() {
         </RgbCard>
 
         {/* WATCHLIST */}
-        <section id="watchlist" className="mb-12">
+        <section id="watchlist" className="mb-8 scroll-mt-28">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="mb-1 text-sm font-semibold tracking-widest text-cyan-400">
@@ -3430,9 +3430,15 @@ export default function Home() {
             title="Watchlist Equities Statement & Red-Flag Analyzer"
             defaultTickers={watchlist
               .filter((w) => w.type === "stock" || w.type === "india")
-              .map((w) =>
-                w.type === "india" ? `${w.symbol}.NS` : w.symbol.toUpperCase()
-              )}
+              .map((w) => {
+                const clean = w.symbol.toUpperCase();
+                if (w.type === "india") {
+                  return clean.endsWith(".NS") || clean.endsWith(".BO")
+                    ? clean
+                    : `${clean}.NS`;
+                }
+                return clean;
+              })}
             onAskAi={(prompt, ticker) => askAboutAsset(prompt, ticker)}
           />
         </section>
@@ -3444,7 +3450,7 @@ export default function Home() {
           onRefresh={refreshNews}
         />
 
-        <footer className="mt-12 border-t border-slate-800 pt-6 text-sm text-slate-500">
+        <footer className="mt-4 border-t border-blue-400/20 pt-5 text-sm text-slate-400">
           MARKTICKR — Financial Intelligence Platform
         </footer>
         </div>
