@@ -141,7 +141,7 @@ MANDATORY EPISTEMIC & ANTI-HALLUCINATION RULES:
    - For financial institutions (BANKING / INSURANCE) or when \`scenarios.dcfApplicable\` is false, set numerical DCF drivers to null and discuss sector-appropriate valuation (e.g. P/B vs. ROE excess return or relative multiples).
 
 OUTPUT FORMAT:
-Return strictly valid JSON conforming to the provided responseSchema containing all 9 sections in \`sections\` (${M4_RESEARCH_SECTION_ORDER.join(", ")}) and Bull/Base/Bear drivers in \`scenarios\`. Keep prose crisp, analytical, and concise (2-4 high-signal sentences per narrative; 3-5 factual bullet points per section).
+Return strictly valid JSON conforming to the provided responseSchema containing all 9 sections in \`sections\` (${M4_RESEARCH_SECTION_ORDER.join(", ")}) and Bull/Base/Bear drivers in \`scenarios\`. Keep prose crisp, analytical, and concise (2-3 crisp sentences per narrative; max 3 factual keyPoints per section; max 2 short limitation strings) so the entire JSON object completes reliably without truncation.
 `.trim();
 
 function compactContextForPrompt(

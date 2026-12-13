@@ -272,6 +272,7 @@ export function createDefaultGeminiRunner(apiKey: string): GeminiRunnerFn {
   const cfg = getResearchGeminiConfig();
   return async (input) => {
     const ai = getAiClient(apiKey);
+    const supportsThinkingLevel = /^gemini-3/i.test(input.model);
     const response = await ai.models.generateContent({
       model: input.model,
       contents: input.prompt,
@@ -279,7 +280,9 @@ export function createDefaultGeminiRunner(apiKey: string): GeminiRunnerFn {
         systemInstruction: input.systemInstruction,
         temperature: input.temperature,
         maxOutputTokens: input.maxOutputTokens,
-        thinkingConfig: { thinkingLevel: cfg.thinkingLevel },
+        ...(supportsThinkingLevel
+          ? { thinkingConfig: { thinkingLevel: cfg.thinkingLevel } }
+          : {}),
         responseMimeType: "application/json",
         responseSchema: INSTITUTIONAL_RESEARCH_RESPONSE_SCHEMA,
         abortSignal: input.signal,
@@ -502,6 +505,18 @@ export async function generateInstitutionalResearchDetailed(params: {
           );
         } catch (err) {
           lastError = err;
+          console.warn(
+            JSON.stringify({
+              ts: new Date().toISOString(),
+              event: "research_model_attempt_failed",
+              symbol: prepared.canonicalSymbol,
+              attempt: attempt + 1,
+              model,
+              detail: redactSensitiveText(
+                err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+              ).slice(0, 200),
+            })
+          );
           if (signal?.aborted) break;
           const abortInfo = isAbortOrTimeoutError(err);
           if (abortInfo.isAbort) break;

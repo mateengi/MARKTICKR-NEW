@@ -4,9 +4,9 @@ export const DEFAULT_RESEARCH_GEMINI_MODEL = "gemini-3.5-flash-lite" as const;
 
 export const ALLOWED_RESEARCH_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-pro",
+  "gemini-3.1-flash-lite",
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
 ] as const;
 
 export type AllowedResearchGeminiModel =
@@ -40,7 +40,7 @@ export function getResearchGeminiConfig(): ResearchGeminiConfig {
 
   const fallbackModel: AllowedResearchGeminiModel | null =
     primaryModel === "gemini-3.5-flash-lite"
-      ? "gemini-2.5-flash-lite"
+      ? "gemini-3.1-flash-lite"
       : "gemini-3.5-flash-lite";
 
   return {
@@ -48,7 +48,7 @@ export function getResearchGeminiConfig(): ResearchGeminiConfig {
     fallbackModel,
     temperature: 0.15,
     thinkingLevel: ThinkingLevel.MINIMAL,
-    maxOutputTokens: 4800,
+    maxOutputTokens: 8192,
     timeoutMs: 38_000,
     maxRetries: 1,
     cacheTtlMs: 15 * 60 * 1000,

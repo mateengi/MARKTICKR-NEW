@@ -588,8 +588,10 @@ describe("Phase 2 Milestone 4 — Context Builder, Config & Evidence Registry", 
     const defCfg = getResearchGeminiConfig();
     assert.equal(defCfg.primaryModel, DEFAULT_RESEARCH_GEMINI_MODEL);
 
-    setEnv({ GEMINI_RESEARCH_MODEL: "gemini-2.5-flash" });
-    assert.equal(getResearchGeminiConfig().primaryModel, "gemini-2.5-flash");
+    setEnv({ GEMINI_RESEARCH_MODEL: "gemini-3.6-flash" });
+    assert.equal(getResearchGeminiConfig().primaryModel, "gemini-3.6-flash");
+    assert.equal(getResearchGeminiConfig().maxOutputTokens, 8192);
+    assert.equal(getResearchGeminiConfig().fallbackModel, "gemini-3.5-flash-lite");
 
     setEnv({ GEMINI_RESEARCH_MODEL: "untrusted-evil-model" });
     assert.equal(
