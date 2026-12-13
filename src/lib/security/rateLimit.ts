@@ -526,6 +526,19 @@ export const SECURITY_RATE_LIMIT_POLICIES = {
       degradedLimit: 12,
     },
   ] satisfies RateLimitRule[],
+  researchUncached: [
+    { id: "research:burst", limit: 4, window: "1 m", kind: "ai_generation" },
+    { id: "research:hourly", limit: 25, window: "1 h", kind: "ai_generation" },
+  ] satisfies RateLimitRule[],
+  researchCached: [
+    {
+      id: "research:cache",
+      limit: 30,
+      window: "1 m",
+      kind: "market_data",
+      degradedLimit: 12,
+    },
+  ] satisfies RateLimitRule[],
   newsAnalyzeUncached: [
     {
       id: "news_analyze:burst",

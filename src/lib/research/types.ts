@@ -331,3 +331,317 @@ function canonicalStringify(value: unknown): string {
 export function computeCanonicalHash(payload: unknown): string {
   return createHash("sha256").update(canonicalStringify(payload)).digest("hex");
 }
+
+// ---------------------------------------------------------------------------
+// Phase 2 Milestone 4: Gemini Institutional Research Engine Types
+// ---------------------------------------------------------------------------
+
+import type {
+  ConsolidationType,
+  DataQualityReport,
+  HistoryRange,
+  StatementPeriodType,
+  ValidationIssue,
+} from "@/lib/financialIntelligence/types";
+
+export const M4_RESEARCH_SECTION_ORDER = [
+  "executive_summary",
+  "business_analysis",
+  "financial_performance",
+  "ratio_analysis",
+  "growth_analysis",
+  "risk_assessment",
+  "bull_base_bear_scenarios",
+  "valuation_analysis",
+  "conclusion",
+] as const;
+
+export type M4ResearchSectionId = (typeof M4_RESEARCH_SECTION_ORDER)[number];
+
+export const M4_RESEARCH_SECTION_TITLES: Record<M4ResearchSectionId, string> = {
+  executive_summary: "1. Executive Summary",
+  business_analysis: "2. Business Analysis",
+  financial_performance: "3. Financial Performance",
+  ratio_analysis: "4. Ratio Analysis",
+  growth_analysis: "5. Growth Analysis",
+  risk_assessment: "6. Risk Assessment",
+  bull_base_bear_scenarios: "7. Bull / Base / Bear Scenarios",
+  valuation_analysis: "8. Valuation Analysis",
+  conclusion: "9. Conclusion",
+};
+
+export type M4ClaimClassification =
+  | "reported_fact"
+  | "derived_metric"
+  | "ai_interpretation"
+  | "forecast_assumption"
+  | "unavailable";
+
+export interface ResearchEvidenceItem {
+  evidenceId: string;
+  canonicalSymbol?: string;
+  domain:
+    | EvidenceLedgerEntry["domain"]
+    | "company_profile"
+    | "growth_trends"
+    | "ratio"
+    | "validation"
+    | "discrepancy";
+  label: string;
+  provider: string;
+  period: string;
+  fiscalYear: number | null;
+  sourceUrl: string | null;
+  reportedOrDerived: "reported" | "derived" | "market" | "unavailable";
+  formula: string | null;
+  limitations: string[];
+  currency: string | null;
+  units: string | null;
+  consolidationType: ConsolidationType;
+  retrievedAt: string;
+  valueSummary: string | null;
+}
+
+export interface ResearchEvidenceRegistry {
+  canonicalSymbol: string;
+  exchange: ExchangeCode;
+  items: ResearchEvidenceItem[];
+  byId: Record<string, ResearchEvidenceItem>;
+  allowedUrls: string[];
+  validPeriods: string[];
+}
+
+export interface ResearchContextCompatibility {
+  compatible: boolean;
+  currency: string;
+  accountingStandard: "US-GAAP" | "IFRS" | "IND-AS" | "UNKNOWN";
+  consolidationType: ConsolidationType;
+  excludedPeriods: Array<{ periodLabel: string; reason: string }>;
+  notes: string[];
+}
+
+export interface ResearchContextStatementSnapshot {
+  periodKey: string;
+  label: string;
+  periodType: StatementPeriodType;
+  reportDate: string;
+  filingDate: string | null;
+  fiscalYear: number | null;
+  currency: string;
+  reportedUnit: string;
+  consolidationType: ConsolidationType;
+  accountingStandard: string;
+  provider: string;
+  classification: string;
+  evidenceId: string;
+  metrics: Record<string, number | null>;
+}
+
+export interface ResearchContextRatioSnapshot {
+  id: string;
+  label: string;
+  category: string;
+  format: "pct" | "multiple" | "days" | "amount";
+  value: number | null;
+  displayValue: string;
+  formula: string;
+  reportingPeriod: string;
+  applicable: boolean;
+  notApplicableReason?: string;
+  basis: "reported" | "derived" | "annualized_ttm" | "unavailable";
+  periodBasis: string;
+  sourceProviders: string[];
+  limitations: string[];
+  evidenceId: string;
+}
+
+export interface ResearchContext {
+  contextVersion: string;
+  contextHash: string;
+  builtAt: string;
+  horizon: ResearchHorizon;
+  periodMode: StatementPeriodType;
+  range: HistoryRange;
+  company: {
+    canonicalSymbol: string;
+    legacySymbol: string;
+    displayTicker: string;
+    name: string;
+    exchange: ExchangeCode;
+    region: MarketRegion;
+    sector: string;
+    industry: string;
+    industryClass: IndustryClass;
+    archetype: SectorArchetype;
+    recommendedValuation: ValuationMethodology;
+    currency: string;
+    fiscalYearEnd: string | null;
+    accountingStandard: "US-GAAP" | "IFRS" | "IND-AS" | "UNKNOWN";
+    sharesOutstanding: number | null;
+    marketCap: number | null;
+    spotPrice: number | null;
+    priceChangePct: number | null;
+    priceSource: string | null;
+    cik: string | null;
+    isin: string | null;
+    bseCode: string | null;
+    businessOverview: string;
+    latestReportDate: string | null;
+    statementProvider: string;
+  };
+  freshness: DataFreshnessSummary;
+  compatibility: ResearchContextCompatibility;
+  dataQuality: {
+    overallScore: number;
+    grade: DataQualityReport["grade"];
+    dataCoveragePct: number;
+    provenanceCoveragePct: number;
+    lowQualityMode: boolean;
+    warnings: string[];
+    errors: string[];
+    explanation: string;
+    dimensions: Array<{
+      id: string;
+      label: string;
+      score: number;
+      status: string;
+    }>;
+  };
+  statements: {
+    income: ResearchContextStatementSnapshot[];
+    balanceSheet: ResearchContextStatementSnapshot[];
+    cashFlow: ResearchContextStatementSnapshot[];
+  };
+  growthSummary: {
+    periodsCompared: number;
+    revenueCagrPct: number | null;
+    netIncomeCagrPct: number | null;
+    latestRevenueGrowthPct: number | null;
+    latestNetIncomeGrowthPct: number | null;
+    trends: Array<{
+      label: string;
+      revenue: number | null;
+      netIncome: number | null;
+      freeCashFlow: number | null;
+      grossMarginPct: number | null;
+      operatingMarginPct: number | null;
+      netMarginPct: number | null;
+      roePct: number | null;
+      debtToEquity: number | null;
+      revenueGrowthPct: number | null;
+      netIncomeGrowthPct: number | null;
+    }>;
+  };
+  ratios: ResearchContextRatioSnapshot[];
+  discrepancies: Array<{
+    id: string;
+    severity: string;
+    periodLabel: string;
+    message: string;
+    evidenceId: string;
+  }>;
+  validationIssues: Array<{
+    id: string;
+    severity: string;
+    statement: string;
+    periodLabel: string;
+    message: string;
+    evidenceId: string;
+  }>;
+  missingCriticalMetrics: string[];
+  evidenceIds: string[];
+}
+
+export type ScenarioCaseKey = "bear" | "base" | "bull";
+
+export interface InstitutionalScenarioCase {
+  scenario: ScenarioCaseKey;
+  label: string;
+  provenanceLabel: "Model Scenario Estimate";
+  thesis: string;
+  revenueGrowthPct: number | null;
+  ebitMarginPct: number | null;
+  waccPct: number | null;
+  terminalGrowthPct: number | null;
+  impliedEnterpriseValue: number | null;
+  impliedEquityValue: number | null;
+  impliedValuePerShare: number | null;
+  upsideDownsidePct: number | null;
+  keyAssumptions: string[];
+  catalysts: string[];
+  downsideRisks: string[];
+}
+
+export interface InstitutionalScenarioValuation {
+  methodology: ValuationMethodology;
+  dcfApplicable: boolean;
+  unavailableReason: string | null;
+  currency: string;
+  spotPrice: number | null;
+  reportingPeriod: string | null;
+  sourceProvider: string | null;
+  explicitDisclaimer: string;
+  cases: Record<ScenarioCaseKey, InstitutionalScenarioCase>;
+}
+
+export interface M4ResearchClaim {
+  statement: string;
+  kind: M4ClaimClassification;
+  evidenceIds: string[];
+}
+
+export interface InstitutionalSectionContent {
+  id: M4ResearchSectionId;
+  title: string;
+  summary: string;
+  narrative: string;
+  keyPoints: M4ResearchClaim[];
+  evidenceIds: string[];
+  limitations: string[];
+  dataStatus: "complete" | "partial" | "unavailable";
+}
+
+export interface ResearchReportValidationResult {
+  valid: boolean;
+  status: "verified" | "verified_with_warnings" | "rejected";
+  checkedAt: string;
+  errors: string[];
+  warnings: string[];
+  unknownEvidenceIds: string[];
+  inventedUrls: string[];
+  periodMismatches: string[];
+  metricMismatches: string[];
+  scenarioIssues: string[];
+  citedEvidenceCount: number;
+  validEvidenceCount: number;
+}
+
+export interface InstitutionalResearchReport {
+  reportVersion: string;
+  promptVersion: string;
+  contextHash: string;
+  company: ResearchContext["company"];
+  periodMode: StatementPeriodType;
+  range: HistoryRange;
+  horizon: ResearchHorizon;
+  generatedAt: string;
+  cached: boolean;
+  status: "completed" | "partial_low_quality";
+  freshness: DataFreshnessSummary;
+  dataQuality: ResearchContext["dataQuality"];
+  sectionOrder: readonly M4ResearchSectionId[];
+  sections: Record<M4ResearchSectionId, InstitutionalSectionContent>;
+  scenarios: InstitutionalScenarioValuation;
+  evidenceList: ResearchEvidenceItem[];
+  evidenceById: Record<string, ResearchEvidenceItem>;
+  validation: ResearchReportValidationResult;
+  discrepancies: ValidationIssue[];
+  limitations: string[];
+  methodologyNotes: string[];
+  usage: {
+    model: string;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    elapsedMs: number;
+  };
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import MarkdownRenderer from "@/components/MarkdownRenderer";
+import { InstitutionalResearchPanel } from "@/components/InstitutionalResearchPanel";
 import RgbCard from "@/components/RgbCard";
 import { computeDcfModel, type DcfDrivers } from "@/lib/dcfMath";
 import Image from "next/image";
@@ -15,7 +16,11 @@ import type {
   IncomeStatementRecord,
   StatementPeriodType,
 } from "@/lib/financialIntelligence/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import type {
+  InstitutionalResearchReport,
+  ResearchHorizon,
+} from "@/lib/research/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type IntelTab =
   | "overview"
@@ -456,6 +461,13 @@ export default function FinancialIntelligenceSection({
   } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [instHorizon, setInstHorizon] = useState<ResearchHorizon>("3y");
+  const [instReport, setInstReport] =
+    useState<InstitutionalResearchReport | null>(null);
+  const [instLoading, setInstLoading] = useState(false);
+  const [instError, setInstError] = useState("");
+  const instAbortRef = useRef<AbortController | null>(null);
+  const instReqSeqRef = useRef(0);
   const [showHealthDrawer, setShowHealthDrawer] = useState(false);
   const [expandedRatioId, setExpandedRatioId] = useState<string | null>(null);
 
@@ -465,6 +477,8 @@ export default function FinancialIntelligenceSection({
       setLoadError("");
       setAiReport(null);
       setAiError("");
+      setInstReport(null);
+      setInstError("");
       fetch(
         `/api/financials/${encodeURIComponent(
           sym
@@ -499,6 +513,14 @@ export default function FinancialIntelligenceSection({
 
   useEffect(() => {
     let cancelled = false;
+    instAbortRef.current?.abort();
+    instReqSeqRef.current += 1;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setInstReport(null);
+      setInstError("");
+      setInstLoading(false);
+    });
     fetch(
       `/api/financials/${encodeURIComponent(
         selectedSymbol
@@ -667,8 +689,63 @@ export default function FinancialIntelligenceSection({
     setLoading(true);
     setAiReport(null);
     setAiError("");
+    setInstReport(null);
+    setInstError("");
     setLocalSymbol(sym);
     onSymbolChange?.(sym);
+  };
+
+  const runInstitutionalResearch = async () => {
+    if (!data) return;
+    instAbortRef.current?.abort();
+    const controller = new AbortController();
+    instAbortRef.current = controller;
+    const reqId = ++instReqSeqRef.current;
+
+    setInstLoading(true);
+    setInstError("");
+    try {
+      const targetSym = data.overview.canonicalId || data.overview.symbol;
+      const res = await fetch(
+        `/api/financials/${encodeURIComponent(targetSym)}/research`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            period: periodMode,
+            range,
+            horizon: instHorizon,
+          }),
+        }
+      );
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        cached?: boolean;
+        report?: InstitutionalResearchReport;
+      };
+      if (instReqSeqRef.current !== reqId) return;
+      if (!res.ok || !json.ok || !json.report) {
+        throw new Error(json.error || "Institutional AI Research failed.");
+      }
+      setInstReport({
+        ...json.report,
+        cached: Boolean(json.cached ?? json.report.cached),
+      });
+    } catch (err) {
+      if (instReqSeqRef.current !== reqId) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setInstError(
+        err instanceof Error
+          ? err.message
+          : "Unable to generate Institutional AI Research."
+      );
+    } finally {
+      if (instReqSeqRef.current === reqId) {
+        setInstLoading(false);
+      }
+    }
   };
 
   const runAiFundamentalResearch = async () => {
@@ -1874,8 +1951,20 @@ export default function FinancialIntelligenceSection({
                       {aiLoading
                         ? "Analyzing with Gemini..."
                         : aiReport
-                          ? "Regenerate 10-Pillar Research"
+                          ? "Regenerate Summary Research"
                           : "Generate AI Fundamental Research ✦"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("ai");
+                        if (!instReport && !instLoading) {
+                          void runInstitutionalResearch();
+                        }
+                      }}
+                      className="w-full rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-300"
+                    >
+                      Open 9-Section Institutional Research ✦
                     </button>
                     {onRunDcfAndAnalyst && (
                       <button
@@ -2282,39 +2371,21 @@ export default function FinancialIntelligenceSection({
               </div>
             )}
 
-            {/* FULL AI RESEARCH TAB */}
+            {/* FULL INSTITUTIONAL AI RESEARCH TAB */}
             {activeTab === "ai" && (
-              <div className="mtk-glass-gemini mt-4 rounded-xl p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-bold text-white">
-                      Gemini AI Fundamental Research — {overview.name}
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      10-pillar institutional analysis grounded strictly in{" "}
-                      {overview.statementProvider} ({overview.latestReportDate || "Latest"}).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void runAiFundamentalResearch()}
-                    disabled={aiLoading}
-                    className="rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
-                  >
-                    {aiLoading
-                      ? "Analyzing..."
-                      : aiReport
-                        ? "Regenerate Report"
-                        : "Generate Full Research"}
-                  </button>
-                </div>
-                {aiError && <p className="mt-3 text-xs text-rose-300">{aiError}</p>}
-                {aiReport && (
-                  <div className="mt-4 rounded-xl border border-blue-400/20 bg-[#050b19] p-4 text-sm">
-                    <MarkdownRenderer content={aiReport.research} />
-                  </div>
-                )}
-              </div>
+              <InstitutionalResearchPanel
+                key={`${overview.canonicalId || overview.symbol}:${periodMode}:${range}`}
+                data={data}
+                periodMode={periodMode}
+                range={range}
+                report={instReport}
+                loading={instLoading}
+                error={instError}
+                horizon={instHorizon}
+                onHorizonChange={(h) => setInstHorizon(h)}
+                onGenerate={() => void runInstitutionalResearch()}
+                onAskFollowUp={onRunDcfAndAnalyst}
+              />
             )}
 
             {/* LIVE DCF TAB */}
