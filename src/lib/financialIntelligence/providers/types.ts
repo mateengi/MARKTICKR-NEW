@@ -1,9 +1,11 @@
 import type {
   BalanceSheetRecord,
   CashFlowRecord,
+  ExchangeCode,
   IncomeStatementRecord,
   IndustryClass,
   ProviderHealthStatus,
+  ValidationIssue,
 } from "../types";
 
 export interface ProviderFetchOutcome<T> {
@@ -17,18 +19,33 @@ export interface ProviderFetchOutcome<T> {
 export interface StatementBundleResult {
   providerName: string;
   companyName?: string | null;
+  exchange?: ExchangeCode | null;
   sector?: string | null;
   industry?: string | null;
   currency?: string | null;
   marketCap?: number | null;
   spotPrice?: number | null;
+  sharesOutstanding?: number | null;
+  fiscalYearEnd?: string | null;
+  businessOverview?: string | null;
   cik?: string | null;
+  isin?: string | null;
+  bseCode?: string | null;
+  nseSymbol?: string | null;
+  cusip?: string | null;
+  country?: string | null;
+  ceo?: string | null;
+  ipoDate?: string | null;
+  isAdr?: boolean | null;
+  accountingStandard?: "US-GAAP" | "IFRS" | "IND-AS" | "UNKNOWN";
+  secFilingForms?: string[];
   logoUrl?: string | null;
   websiteDomain?: string | null;
   retrievedAt?: string | null;
   incomeStatements: IncomeStatementRecord[];
   balanceSheets: BalanceSheetRecord[];
   cashFlows: CashFlowRecord[];
+  discrepancies?: ValidationIssue[];
 }
 
 const healthMap = new Map<string, ProviderHealthStatus>();

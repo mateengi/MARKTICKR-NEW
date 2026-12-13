@@ -1,7 +1,9 @@
 import { fetchAngelOneNseQuotes, isAngelOneConfigured } from "@/lib/angelOne";
+import { BSE_STOCKS, NSE_STOCKS } from "@/lib/india/universe";
 import { getUpstashRedis } from "@/lib/security/redis";
 import { fetchTradingViewQuotes } from "@/lib/tradingView";
 import { buildEvidenceLedger } from "./evidence";
+import { buildCanonicalId, parseCompanyIdentifier } from "./identity";
 import { fetchFmpUsStatements } from "./providers/fmp";
 import { fetchIndiaStatementsBundle } from "./providers/indiaStatements";
 import {
@@ -15,6 +17,7 @@ import {
   getFiProviderHealthReport,
   type StatementBundleResult,
 } from "./providers/types";
+import { evaluateDataQuality } from "./quality";
 import {
   buildHistoricalTrends,
   buildTtmStatements,
@@ -36,11 +39,19 @@ import { validateFinancialStatements } from "./validation";
 const STATEMENT_MEM_TTL_MS = 30 * 60 * 1000; // Static filings cached 30m
 const QUOTE_MEM_TTL_MS = 30 * 1000; // Live spot quotes cached 30s separately
 
+type CachedStatementPayload = {
+  bundle: StatementBundleResult;
+  discrepancies: ValidationIssue[];
+};
+
 const statementCache = new Map<
   string,
-  { expiresAt: number; data: StatementBundleResult }
+  { expiresAt: number; data: CachedStatementPayload }
 >();
-const inFlightBundle = new Map<string, Promise<StatementBundleResult | null>>();
+const inFlightBundle = new Map<
+  string,
+  Promise<{ bundle: StatementBundleResult | null; discrepancies: ValidationIssue[] }>
+>();
 
 const quoteCache = new Map<
   string,
@@ -57,49 +68,26 @@ const quoteCache = new Map<
   }
 >();
 
-function detectMarketAndExchange(rawSymbol: string): {
-  canonical: string;
-  displayTicker: string;
-  region: "INDIA" | "US";
-  exchange: ExchangeCode;
-} {
-  const upper = rawSymbol.trim().toUpperCase();
-  if (upper.startsWith("NSE:")) {
-    const bare = upper.slice(4);
-    return { canonical: `${bare}.NS`, displayTicker: bare, region: "INDIA", exchange: "NSE" };
-  }
-  if (upper.startsWith("BSE:")) {
-    const bare = upper.slice(4);
-    return { canonical: `${bare}.BO`, displayTicker: bare, region: "INDIA", exchange: "BSE" };
-  }
-  if (upper.startsWith("NASDAQ:")) {
-    const bare = upper.slice(7);
-    return { canonical: bare, displayTicker: bare, region: "US", exchange: "NASDAQ" };
-  }
-  if (upper.startsWith("NYSE:")) {
-    const bare = upper.slice(5);
-    return { canonical: bare, displayTicker: bare, region: "US", exchange: "NYSE" };
-  }
-  if (upper.endsWith(".NS")) {
-    return { canonical: upper, displayTicker: upper.slice(0, -3), region: "INDIA", exchange: "NSE" };
-  }
-  if (upper.endsWith(".BO")) {
-    return { canonical: upper, displayTicker: upper.slice(0, -3), region: "INDIA", exchange: "BSE" };
-  }
-  return { canonical: upper, displayTicker: upper, region: "US", exchange: "OTHER" };
+export function resetOrchestratorCachesForTests() {
+  statementCache.clear();
+  quoteCache.clear();
+  inFlightBundle.clear();
 }
 
 /**
  * Fetches live price, daily %, market cap & exchange via MARKTICKR's existing quote infrastructure
  * independently of cached static financial statements.
+ * Strict exchange isolation: BSE securities NEVER fall back to NSE quotes.
  */
 async function fetchLiveSpotMeta(
   canonical: string,
   displayTicker: string,
   region: "INDIA" | "US",
-  exchangeHint: ExchangeCode
+  exchangeHint: ExchangeCode,
+  bseAlphaSlug?: string | null
 ) {
-  const cached = quoteCache.get(canonical);
+  const quoteCacheKey = `${exchangeHint}:${canonical}:${bseAlphaSlug || ""}`;
+  const cached = quoteCache.get(quoteCacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached;
   }
@@ -116,12 +104,21 @@ async function fetchLiveSpotMeta(
     // 1. TradingView Scanner covers NSE, BSE, NASDAQ, NYSE market caps + live spot without keys
     const tvCandidates =
       region === "INDIA"
-        ? [
-            exchangeHint === "BSE"
-              ? `BSE:${displayTicker}`
-              : `NSE:${displayTicker}`,
-          ]
-        : [`NASDAQ:${displayTicker}`, `NYSE:${displayTicker}`];
+        ? exchangeHint === "BSE"
+          ? Array.from(
+              new Set(
+                [
+                  bseAlphaSlug ? `BSE:${bseAlphaSlug}` : null,
+                  `BSE:${displayTicker}`,
+                ].filter((v): v is string => Boolean(v))
+              )
+            )
+          : [`NSE:${displayTicker}`]
+        : exchangeHint === "NASDAQ"
+          ? [`NASDAQ:${displayTicker}`]
+          : exchangeHint === "NYSE"
+            ? [`NYSE:${displayTicker}`]
+            : [`NASDAQ:${displayTicker}`, `NYSE:${displayTicker}`];
 
     const tvMap = await fetchTradingViewQuotes(tvCandidates);
     for (const cand of tvCandidates) {
@@ -132,7 +129,10 @@ async function fetchLiveSpotMeta(
         marketCap = q.marketCap;
         sector = q.sector || null;
         name = q.description || null;
-        source = "TradingView Live Quote";
+        source =
+          exchangeHint === "BSE"
+            ? "TradingView BSE Quote"
+            : "TradingView Live Quote";
         if (cand.startsWith("NASDAQ:")) detectedExchange = "NASDAQ";
         if (cand.startsWith("NYSE:")) detectedExchange = "NYSE";
         if (cand.startsWith("NSE:")) detectedExchange = "NSE";
@@ -141,7 +141,7 @@ async function fetchLiveSpotMeta(
       }
     }
 
-    // 2. Angel One SmartAPI live price priority for NSE equities when configured
+    // 2. Angel One SmartAPI live price priority exclusively for NSE equities (never substituted for BSE)
     if (region === "INDIA" && detectedExchange === "NSE" && isAngelOneConfigured()) {
       const angel = await fetchAngelOneNseQuotes([`${displayTicker}.NS`]);
       const match = angel.get(`${displayTicker}.NS`);
@@ -152,24 +152,36 @@ async function fetchLiveSpotMeta(
       }
     }
 
-    // 3. Yahoo chart fallback for spot price on uncovered tickers
+    // 3. Yahoo chart fallback (strictly keeps .BO suffix for BSE, never .NS)
     if (spotPrice === null) {
+      const yahooQuoteSymbol =
+        region === "INDIA" && exchangeHint === "BSE" && bseAlphaSlug
+          ? `${bseAlphaSlug}.BO`
+          : canonical;
       const yChart = await fetchJsonWithRetry<{
         chart?: { result?: Array<{ meta?: Record<string, unknown> }> };
       }>(
         `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-          canonical
+          yahooQuoteSymbol
         )}?interval=1d&range=2d`,
         { headers: { "User-Agent": "Mozilla/5.0" }, timeoutMs: 5000, retries: 0 }
       );
       const meta = yChart.data?.chart?.result?.[0]?.meta;
+      const yExRaw = `${String(meta?.exchangeName || "")} ${String(meta?.fullExchangeName || "")}`.toUpperCase();
+      const yExMismatch =
+        region === "US" &&
+        ((exchangeHint === "NASDAQ" && (yExRaw.includes("NYQ") || yExRaw.includes("NYSE"))) ||
+          (exchangeHint === "NYSE" && (yExRaw.includes("NMS") || yExRaw.includes("NGM") || yExRaw.includes("NCM") || yExRaw.includes("NASDAQ"))));
       const p = Number(meta?.regularMarketPrice);
       const prev = Number(meta?.chartPreviousClose);
-      if (Number.isFinite(p) && p > 0) {
+      if (!yExMismatch && Number.isFinite(p) && p > 0) {
         spotPrice = p;
         changePct = Number.isFinite(prev) && prev > 0 ? ((p - prev) / prev) * 100 : null;
         name = typeof meta?.shortName === "string" ? meta.shortName : name;
-        source = "Yahoo Chart Fallback";
+        source =
+          region === "INDIA" && exchangeHint === "BSE"
+            ? "Yahoo BSE Chart Fallback"
+            : "Yahoo Chart Fallback";
       }
     }
   } catch {
@@ -187,7 +199,7 @@ async function fetchLiveSpotMeta(
     name,
     detectedExchange,
   };
-  quoteCache.set(canonical, entry);
+  quoteCache.set(quoteCacheKey, entry);
   return entry;
 }
 
@@ -197,7 +209,8 @@ async function fetchLiveSpotMeta(
 function mergeUsFmpAndSec(
   fmp: StatementBundleResult | null,
   sec: StatementBundleResult | null,
-  range: HistoryRange
+  range: HistoryRange,
+  symbolHint?: string
 ): {
   bundle: StatementBundleResult | null;
   discrepancies: ValidationIssue[];
@@ -207,39 +220,149 @@ function mergeUsFmpAndSec(
   if (!fmp) return { bundle: sec, discrepancies };
   if (!sec) return { bundle: fmp, discrepancies };
 
-  // Cross-check latest common fiscal period Revenue & Net Income between FMP and official SEC 10-K/10-Q
-  const fmpLatest = fmp.incomeStatements[0];
-  const secMatch = sec.incomeStatements.find(
-    (s) => s.reportDate.slice(0, 7) === fmpLatest?.reportDate.slice(0, 7)
-  );
-  if (
-    fmpLatest?.revenue &&
-    secMatch?.revenue &&
-    Math.abs(fmpLatest.revenue - secMatch.revenue) / Math.max(1, secMatch.revenue) > 0.03
-  ) {
-    discrepancies.push({
-      id: `cross-rev-${fmpLatest.periodKey}`,
-      severity: "warning",
-      statement: "cross_provider",
-      periodLabel: fmpLatest.label,
-      message: `FMP standardized Revenue ($${(fmpLatest.revenue / 1e9).toFixed(
-        2
-      )}B) differs >3% from SEC XBRL ($${(secMatch.revenue / 1e9).toFixed(2)}B).`,
-      expectedValue: secMatch.revenue,
-      observedValue: fmpLatest.revenue,
-    });
+  const isBankEntity =
+    classifyIndustry(fmp.sector, fmp.industry || sec.industry, symbolHint ?? "") ===
+    "financial_institution";
+
+  // Cross-check overlapping periods between FMP standardized and official SEC XBRL (10-K/10-Q)
+  const formatUsdShort = (n: number) =>
+    Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : `$${(n / 1e6).toFixed(1)}M`;
+
+  const compatCompare = (
+    a: { currency: string; accountingStandard?: string; consolidationType?: string; periodType: string },
+    b: { currency: string; accountingStandard?: string; consolidationType?: string; periodType: string }
+  ) =>
+    a.currency === b.currency &&
+    a.periodType === b.periodType &&
+    (!a.consolidationType || !b.consolidationType || a.consolidationType === b.consolidationType) &&
+    (!a.accountingStandard ||
+      !b.accountingStandard ||
+      a.accountingStandard === "UNKNOWN" ||
+      b.accountingStandard === "UNKNOWN" ||
+      a.accountingStandard === b.accountingStandard);
+
+  const checkMetricConflict = (
+    id: string,
+    periodLabel: string,
+    metricLabel: string,
+    fmpVal: number | null,
+    secVal: number | null,
+    pctThreshold: number,
+    definitionExplanation?: string
+  ) => {
+    if (fmpVal === null || secVal === null || Math.abs(secVal) <= 1e6) return;
+    const absDiff = Math.abs(fmpVal - secVal);
+    const pct = absDiff / Math.max(1e6, Math.abs(secVal));
+    if (pct > pctThreshold) {
+      discrepancies.push({
+        id,
+        severity: definitionExplanation ? "info" : "warning",
+        statement: "cross_provider",
+        periodLabel,
+        message: definitionExplanation
+          ? `FMP ${metricLabel} (${formatUsdShort(fmpVal)}) vs SEC XBRL (${formatUsdShort(
+              secVal
+            )}): ${definitionExplanation}`
+          : `FMP standardized ${metricLabel} (${formatUsdShort(
+              fmpVal
+            )}) differs ${(pct * 100).toFixed(1)}% (${formatUsdShort(
+              absDiff
+            )} abs) from SEC XBRL (${formatUsdShort(
+              secVal
+            )}); FMP standardized retained while SEC XBRL kept visible as audit benchmark.`,
+        expectedValue: secVal,
+        observedValue: fmpVal,
+      });
+    }
+  };
+
+  for (const fmpInc of fmp.incomeStatements) {
+    const secMatch = sec.incomeStatements.find(
+      (s) => s.reportDate.slice(0, 7) === fmpInc.reportDate.slice(0, 7)
+    );
+    if (!secMatch || !compatCompare(fmpInc, secMatch)) continue;
+    const fmpBsMatch = fmp.balanceSheets.find(
+      (b) => b.reportDate.slice(0, 7) === fmpInc.reportDate.slice(0, 7)
+    );
+    const secBsMatch = sec.balanceSheets.find(
+      (b) => b.reportDate.slice(0, 7) === fmpInc.reportDate.slice(0, 7)
+    );
+    const niAligned =
+      fmpInc.netIncome !== null &&
+      secMatch.netIncome !== null &&
+      Math.abs(fmpInc.netIncome - secMatch.netIncome) / Math.max(1e6, Math.abs(secMatch.netIncome)) <= 0.02;
+    const assetsAligned =
+      !fmpBsMatch?.totalAssets ||
+      !secBsMatch?.totalAssets ||
+      Math.abs(fmpBsMatch.totalAssets - secBsMatch.totalAssets) /
+        Math.max(1e6, Math.abs(secBsMatch.totalAssets)) <=
+        0.02;
+    const bankRevExplanation =
+      isBankEntity && niAligned && assetsAligned
+        ? "bank gross interest + non-interest income vs SEC net revenue after interest expense (accounting presentation difference; Net Income & Total Assets align)."
+        : undefined;
+
+    checkMetricConflict(
+      `cross-rev-${fmpInc.periodKey}`,
+      fmpInc.label,
+      "Revenue",
+      fmpInc.revenue,
+      secMatch.revenue,
+      0.03,
+      bankRevExplanation
+    );
+    checkMetricConflict(
+      `cross-ni-${fmpInc.periodKey}`,
+      fmpInc.label,
+      "Net Income",
+      fmpInc.netIncome,
+      secMatch.netIncome,
+      0.05
+    );
+  }
+
+  for (const fmpBs of fmp.balanceSheets) {
+    const secMatch = sec.balanceSheets.find(
+      (s) => s.reportDate.slice(0, 7) === fmpBs.reportDate.slice(0, 7)
+    );
+    if (!secMatch || !compatCompare(fmpBs, secMatch)) continue;
+    checkMetricConflict(
+      `cross-assets-${fmpBs.periodKey}`,
+      fmpBs.label,
+      "Total Assets",
+      fmpBs.totalAssets,
+      secMatch.totalAssets,
+      0.03
+    );
+  }
+
+  for (const fmpCf of fmp.cashFlows) {
+    const secMatch = sec.cashFlows.find(
+      (s) => s.reportDate.slice(0, 7) === fmpCf.reportDate.slice(0, 7)
+    );
+    if (!secMatch || !compatCompare(fmpCf, secMatch)) continue;
+    checkMetricConflict(
+      `cross-ocf-${fmpCf.periodKey}`,
+      fmpCf.label,
+      "Operating Cash Flow",
+      fmpCf.operatingCashFlow,
+      secMatch.operatingCashFlow,
+      0.05
+    );
   }
 
   const maxTarget = range === "10y" ? 10 : 5;
 
-  const mergeLists = <T extends { reportDate: string }>(
+  const mergeLists = <T extends { reportDate: string; currency: string }>(
     primary: T[],
     secondary: T[]
   ): T[] => {
+    const baseCurrency = primary[0]?.currency;
     const usedMonths = new Set(primary.map((r) => r.reportDate.slice(0, 7)));
     const combined = [...primary];
     for (const s of secondary) {
       if (combined.length >= maxTarget) break;
+      if (baseCurrency && s.currency !== baseCurrency) continue;
       const ym = s.reportDate.slice(0, 7);
       if (!usedMonths.has(ym)) {
         usedMonths.add(ym);
@@ -266,12 +389,26 @@ function mergeUsFmpAndSec(
       providerName:
         range === "10y" ? "FMP + SEC EDGAR (10-K/10-Q XBRL)" : "FMP + SEC EDGAR Verified",
       companyName: fmp.companyName || sec.companyName,
+      exchange: fmp.exchange ?? sec.exchange ?? null,
       sector: fmp.sector,
-      industry: fmp.industry,
+      industry: fmp.industry || sec.industry || null,
       currency: fmp.currency || sec.currency || "USD",
       marketCap: fmp.marketCap,
       spotPrice: fmp.spotPrice,
+      sharesOutstanding: fmp.sharesOutstanding ?? sec.sharesOutstanding ?? null,
+      fiscalYearEnd: sec.fiscalYearEnd ?? fmp.fiscalYearEnd ?? null,
+      businessOverview: fmp.businessOverview ?? null,
       cik: resolvedCik,
+      isin: fmp.isin ?? null,
+      cusip: fmp.cusip ?? null,
+      country: fmp.country ?? sec.country ?? null,
+      ceo: fmp.ceo ?? null,
+      ipoDate: fmp.ipoDate ?? null,
+      isAdr: fmp.isAdr ?? sec.isAdr ?? null,
+      accountingStandard: sec.accountingStandard ?? fmp.accountingStandard ?? "US-GAAP",
+      secFilingForms: sec.secFilingForms,
+      logoUrl: fmp.logoUrl ?? null,
+      websiteDomain: fmp.websiteDomain ?? sec.websiteDomain ?? null,
       retrievedAt: fmp.retrievedAt || sec.retrievedAt || new Date().toISOString(),
       incomeStatements: attachFallbackUrl(mergeLists(fmp.incomeStatements, sec.incomeStatements)),
       balanceSheets: attachFallbackUrl(mergeLists(fmp.balanceSheets, sec.balanceSheets)),
@@ -285,28 +422,32 @@ async function fetchStatementBundleUncached(
   canonical: string,
   region: "INDIA" | "US",
   periodType: Exclude<StatementPeriodType, "ttm">,
-  range: HistoryRange
+  range: HistoryRange,
+  exchangeHint: ExchangeCode
 ): Promise<{
   bundle: StatementBundleResult | null;
   discrepancies: ValidationIssue[];
 }> {
   if (region === "INDIA") {
-    // Check optional specialists smoothly if configured, without blocking primary India hybrid loader
+    // Check optional specialists cleanly (negative 401/403 cached); never feed unverified data
     const [indiaBundle] = await Promise.all([
       fetchIndiaStatementsBundle(canonical, periodType, range),
       probeIndianApiStatements(canonical),
       probeEodhdStatements(canonical),
     ]);
-    return { bundle: indiaBundle, discrepancies: [] };
+    return {
+      bundle: indiaBundle,
+      discrepancies: indiaBundle?.discrepancies ?? [],
+    };
   }
 
   // US stocks: Fetch FMP standardized (up to 5 periods) & SEC EDGAR (up to 10Y + official audit verification) concurrently
   const [fmpBundle, secBundle] = await Promise.all([
-    fetchFmpUsStatements(canonical, periodType),
-    fetchSecEdgarBundle(canonical, periodType, range === "10y" ? 10 : 5),
+    fetchFmpUsStatements(canonical, periodType, exchangeHint),
+    fetchSecEdgarBundle(canonical, periodType, range === "10y" ? 10 : 5, exchangeHint),
   ]);
 
-  return mergeUsFmpAndSec(fmpBundle, secBundle, range);
+  return mergeUsFmpAndSec(fmpBundle, secBundle, range, canonical);
 }
 
 async function getCachedStatementBundle(
@@ -314,29 +455,30 @@ async function getCachedStatementBundle(
   region: "INDIA" | "US",
   periodType: Exclude<StatementPeriodType, "ttm">,
   range: HistoryRange,
-  bypassCache = false
+  bypassCache = false,
+  exchangeHint: ExchangeCode = "OTHER"
 ): Promise<{
   bundle: StatementBundleResult | null;
   discrepancies: ValidationIssue[];
 }> {
-  const cacheKey = `mtk:fi:stmt:v2:${canonical}:${periodType}:${range}`;
+  const cacheKey = `mtk:fi:stmt:v4:${canonical}:${exchangeHint}:${periodType}:${range}`;
 
   if (!bypassCache) {
     const mem = statementCache.get(cacheKey);
     if (mem && mem.expiresAt > Date.now()) {
-      return { bundle: mem.data, discrepancies: [] };
+      return mem.data;
     }
 
     const redis = getUpstashRedis();
     if (redis) {
       try {
-        const hit = await redis.get<StatementBundleResult>(cacheKey);
-        if (hit && Array.isArray(hit.incomeStatements)) {
+        const hit = await redis.get<CachedStatementPayload>(cacheKey);
+        if (hit && hit.bundle && Array.isArray(hit.bundle.incomeStatements)) {
           statementCache.set(cacheKey, {
             expiresAt: Date.now() + STATEMENT_MEM_TTL_MS,
             data: hit,
           });
-          return { bundle: hit, discrepancies: [] };
+          return hit;
         }
       } catch {
         // Proceed cleanly to live fetch when Redis is unavailable
@@ -346,40 +488,41 @@ async function getCachedStatementBundle(
 
   const pending = inFlightBundle.get(cacheKey);
   if (pending && !bypassCache) {
-    const data = await pending;
-    return { bundle: data, discrepancies: [] };
+    return pending;
   }
 
-  let capturedDiscrepancies: ValidationIssue[] = [];
   const work = (async () => {
     const res = await fetchStatementBundleUncached(
       canonical,
       region,
       periodType,
-      range
+      range,
+      exchangeHint
     );
-    capturedDiscrepancies = res.discrepancies;
     if (res.bundle && res.bundle.incomeStatements.length > 0) {
+      const payload: CachedStatementPayload = {
+        bundle: res.bundle,
+        discrepancies: res.discrepancies,
+      };
       statementCache.set(cacheKey, {
         expiresAt: Date.now() + STATEMENT_MEM_TTL_MS,
-        data: res.bundle,
+        data: payload,
       });
       const redis = getUpstashRedis();
       if (redis) {
         try {
-          await redis.set(cacheKey, res.bundle, { ex: 1800 });
+          await redis.set(cacheKey, payload, { ex: 1800 });
         } catch {
           // Non-fatal cache write error
         }
       }
     }
-    return res.bundle;
+    return res;
   })();
 
   inFlightBundle.set(cacheKey, work);
   try {
-    const bundle = await work;
-    return { bundle, discrepancies: capturedDiscrepancies };
+    return await work;
   } finally {
     inFlightBundle.delete(cacheKey);
   }
@@ -399,22 +542,60 @@ export async function getCompanyFinancialIntelligence(
 ): Promise<CompanyFinancialIntelligence> {
   const periodMode: StatementPeriodType = options?.periodMode ?? "annual";
   const range: HistoryRange = options?.range ?? "5y";
-  const { canonical, displayTicker, region, exchange } =
-    detectMarketAndExchange(rawSymbol);
+  const parsedId = parseCompanyIdentifier(rawSymbol);
+  const {
+    canonical,
+    displayTicker,
+    region,
+    exchange,
+    explicitExchange,
+    bseCode,
+    knownBseSlug,
+  } = parsedId;
 
   const fetchPeriod: Exclude<StatementPeriodType, "ttm"> =
     periodMode === "ttm" ? "quarterly" : periodMode;
 
-  const [stmtOutcome, spotMeta] = await Promise.all([
-    getCachedStatementBundle(
+  let stmtOutcome: { bundle: StatementBundleResult | null; discrepancies: ValidationIssue[] };
+  let spotMeta: Awaited<ReturnType<typeof fetchLiveSpotMeta>>;
+
+  // For numeric BSE codes without a pre-mapped ticker slug, resolve statements first so Screener discovers the BSE alpha ticker for TradingView/Yahoo BSE quote lookup (never falling back to NSE)
+  if (region === "INDIA" && exchange === "BSE" && !knownBseSlug) {
+    stmtOutcome = await getCachedStatementBundle(
       canonical,
       region,
       fetchPeriod,
       range,
-      options?.bypassCache
-    ),
-    fetchLiveSpotMeta(canonical, displayTicker, region, exchange),
-  ]);
+      options?.bypassCache,
+      exchange
+    );
+    const discoveredSlug = stmtOutcome.bundle?.nseSymbol || null;
+    spotMeta = await fetchLiveSpotMeta(
+      canonical,
+      displayTicker,
+      region,
+      exchange,
+      discoveredSlug
+    );
+  } else {
+    [stmtOutcome, spotMeta] = await Promise.all([
+      getCachedStatementBundle(
+        canonical,
+        region,
+        fetchPeriod,
+        range,
+        options?.bypassCache,
+        exchange
+      ),
+      fetchLiveSpotMeta(
+        canonical,
+        displayTicker,
+        region,
+        exchange,
+        knownBseSlug
+      ),
+    ]);
+  }
 
   const rawBundle = stmtOutcome.bundle;
   const resolvedName =
@@ -431,20 +612,41 @@ export async function getCompanyFinancialIntelligence(
   let balanceSheets: BalanceSheetRecord[] = rawBundle?.balanceSheets ?? [];
   let cashFlows: CashFlowRecord[] = rawBundle?.cashFlows ?? [];
 
-  if (periodMode === "ttm" && rawBundle) {
-    const ttm = buildTtmStatements({
+  let trailingTtmBundle: {
+    income: IncomeStatementRecord[];
+    balance: BalanceSheetRecord[];
+    cashFlow: CashFlowRecord[];
+  } | null = null;
+
+  if ((periodMode === "ttm" || periodMode === "quarterly") && rawBundle) {
+    trailingTtmBundle = buildTtmStatements({
       quarterlyIncome: rawBundle.incomeStatements,
       quarterlyBalance: rawBundle.balanceSheets,
       quarterlyCashFlow: rawBundle.cashFlows,
     });
-    incomeStatements = ttm.income;
-    balanceSheets = ttm.balance;
-    cashFlows = ttm.cashFlow;
+  }
+
+  if (periodMode === "ttm" && trailingTtmBundle) {
+    incomeStatements = trailingTtmBundle.income;
+    balanceSheets = trailingTtmBundle.balance;
+    cashFlows = trailingTtmBundle.cashFlow;
   }
 
   const currency =
     rawBundle?.currency || (region === "INDIA" ? "INR" : "USD");
   const spotPrice = spotMeta.spotPrice ?? rawBundle?.spotPrice ?? null;
+  const effectivePriceSource =
+    spotMeta.spotPrice !== null
+      ? spotMeta.source
+      : rawBundle?.spotPrice !== null && rawBundle?.spotPrice !== undefined
+        ? `${rawBundle.providerName} Profile Quote`
+        : null;
+  const effectiveQuoteRetrievedAt =
+    spotMeta.spotPrice !== null
+      ? spotMeta.retrievedAt
+      : rawBundle?.spotPrice !== null && rawBundle?.spotPrice !== undefined
+        ? rawBundle.retrievedAt ?? new Date().toISOString()
+        : null;
   const marketCap =
     region === "INDIA"
       ? rawBundle?.marketCap ?? spotMeta.marketCap ?? null
@@ -478,6 +680,13 @@ export async function getCompanyFinancialIntelligence(
     spotPrice,
     marketCap,
     quoteCurrency,
+    marketQuoteRetrievedAt: effectiveQuoteRetrievedAt,
+    priceSource: effectivePriceSource,
+    trailingTtm: trailingTtmBundle,
+    allQuarterlyBalance:
+      periodMode === "ttm" || periodMode === "quarterly"
+        ? rawBundle?.balanceSheets
+        : undefined,
     forwardPe: null,
   });
 
@@ -495,7 +704,8 @@ export async function getCompanyFinancialIntelligence(
       region,
       "annual",
       "5y",
-      false
+      false,
+      exchange
     );
     dcfSourceBundle = annRes.bundle ?? rawBundle;
   }
@@ -508,7 +718,44 @@ export async function getCompanyFinancialIntelligence(
   });
 
   const resolvedExchange: ExchangeCode =
-    exchange !== "OTHER" ? exchange : spotMeta.detectedExchange ?? "OTHER";
+    exchange !== "OTHER"
+      ? exchange
+      : rawBundle?.exchange && rawBundle.exchange !== "OTHER"
+        ? rawBundle.exchange
+        : spotMeta.detectedExchange ?? "OTHER";
+
+  const resolvedBseCode = rawBundle?.bseCode ?? bseCode ?? null;
+  const resolvedCanonicalId = buildCanonicalId({
+    exchange: resolvedExchange,
+    symbol: canonical,
+    displayTicker,
+    bseCode: resolvedBseCode,
+  });
+
+  const hasIndianCollision =
+    !explicitExchange &&
+    region === "US" &&
+    (NSE_STOCKS.some((s) => s.symbol === displayTicker) ||
+      BSE_STOCKS.some((s) => s.symbol === displayTicker));
+  const listingNoteParts: string[] = [];
+  if (hasIndianCollision) {
+    listingNoteParts.push(
+      `Bare ticker ${displayTicker} also exists on Indian exchanges; use NSE:${displayTicker} or BSE:... for Indian filings.`
+    );
+  } else if (!explicitExchange && resolvedExchange !== "OTHER") {
+    listingNoteParts.push(
+      `Resolved bare ticker ${displayTicker} to ${resolvedCanonicalId}.`
+    );
+  }
+  if (
+    rawBundle?.secFilingForms?.some((f) => f === "20-F" || f === "6-K") &&
+    incomeStatements.length === 0
+  ) {
+    listingNoteParts.push(
+      `Foreign Private Issuer SEC filings (${rawBundle.secFilingForms.join(", ")}) detected; uniform US-GAAP USD XBRL statements unavailable.`
+    );
+  }
+  const listingNote = listingNoteParts.length > 0 ? listingNoteParts.join(" ") : null;
 
   const providerHealth = getFiProviderHealthReport({
     FMP: Boolean(process.env.FMP_API_KEY?.trim()),
@@ -519,8 +766,8 @@ export async function getCompanyFinancialIntelligence(
   const availabilityNote =
     incomeStatements.length === 0
       ? periodMode === "ttm"
-        ? `TTM requires 4 consecutive quarterly reports; insufficient quarterly data returned for ${canonical}.`
-        : `No verified financial statements returned for ${canonical} across active providers.`
+        ? `TTM requires 4 consecutive quarterly reports; insufficient quarterly data returned for ${resolvedCanonicalId}.`
+        : listingNote || `No verified financial statements returned for ${resolvedCanonicalId} across active providers.`
       : undefined;
 
   const resolvedLogoUrl =
@@ -542,8 +789,8 @@ export async function getCompanyFinancialIntelligence(
     exchange: resolvedExchange,
     currency,
     spotPrice,
-    priceSource: spotMeta.source,
-    marketQuoteRetrievedAt: spotMeta.retrievedAt,
+    priceSource: effectivePriceSource,
+    marketQuoteRetrievedAt: effectiveQuoteRetrievedAt,
     fundamentalRetrievedAt,
     incomeStatements,
     balanceSheets,
@@ -552,9 +799,35 @@ export async function getCompanyFinancialIntelligence(
     validation,
   });
 
+  const dataQuality = evaluateDataQuality({
+    incomeStatements,
+    balanceSheets,
+    cashFlows,
+    industryClass,
+    statementProvider: rawBundle?.providerName || "Unavailable",
+    freshness,
+    validation,
+    discrepancies: crossDiscrepancies,
+    spotPrice,
+  });
+
+  const resolvedSharesOutstanding =
+    rawBundle?.sharesOutstanding ??
+    incomeStatements[0]?.dilutedSharesOutstanding ??
+    incomeStatements[0]?.basicSharesOutstanding ??
+    null;
+
+  const resolvedFiscalYearEnd =
+    rawBundle?.fiscalYearEnd ??
+    (dcfSourceBundle?.incomeStatements?.[0]?.reportDate?.slice(5, 10) ||
+      (periodMode === "annual"
+        ? incomeStatements[0]?.reportDate?.slice(5, 10) || null
+        : null));
+
   return {
     overview: {
       symbol: canonical,
+      canonicalId: resolvedCanonicalId,
       displayTicker,
       name: resolvedName,
       exchange: resolvedExchange,
@@ -566,12 +839,26 @@ export async function getCompanyFinancialIntelligence(
       marketCap,
       spotPrice,
       priceChangePct: spotMeta.changePct,
-      priceSource: spotMeta.source,
+      priceSource: effectivePriceSource,
       latestReportDate:
         incomeStatements[0]?.reportDate || balanceSheets[0]?.reportDate || null,
       statementProvider: rawBundle?.providerName || "Unavailable",
       retrievedAt: fundamentalRetrievedAt,
+      sharesOutstanding: resolvedSharesOutstanding,
+      fiscalYearEnd: resolvedFiscalYearEnd,
+      businessOverview: rawBundle?.businessOverview ?? null,
       cik: rawBundle?.cik ?? null,
+      isin: rawBundle?.isin ?? null,
+      bseCode: resolvedBseCode,
+      nseSymbol: rawBundle?.nseSymbol ?? (resolvedExchange === "NSE" ? displayTicker : null),
+      cusip: rawBundle?.cusip ?? null,
+      country: rawBundle?.country ?? (region === "INDIA" ? "IN" : "US"),
+      ceo: rawBundle?.ceo ?? null,
+      ipoDate: rawBundle?.ipoDate ?? null,
+      isAdr: rawBundle?.isAdr ?? null,
+      accountingStandard: rawBundle?.accountingStandard ?? (region === "INDIA" ? "IND-AS" : "UNKNOWN"),
+      secFilingForms: rawBundle?.secFilingForms,
+      listingNote,
       logoUrl: resolvedLogoUrl,
       websiteDomain: rawBundle?.websiteDomain ?? null,
       freshness,
@@ -584,6 +871,8 @@ export async function getCompanyFinancialIntelligence(
     ratios,
     historicalTrends,
     validation,
+    discrepancies: crossDiscrepancies,
+    dataQuality,
     dcfInputs,
     providerHealth,
     evidenceLedger,

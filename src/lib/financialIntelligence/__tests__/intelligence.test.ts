@@ -160,7 +160,7 @@ describe("MARKTICKR Global Financial Intelligence Engine", () => {
       marketCap: 2000,
       forwardPe: null,
     });
-    assert.equal(ratiosInd.length, 24);
+    assert.equal(ratiosInd.length, 32);
     const byId = new Map(ratiosInd.map((r) => [r.id, r]));
     assert.ok(Math.abs((byId.get("gross_margin")!.value ?? 0) - 0.4) < 1e-9);
     assert.ok(Math.abs((byId.get("current_ratio")!.value ?? 0) - 2.0) < 1e-9);
@@ -187,10 +187,13 @@ describe("MARKTICKR Global Financial Intelligence Engine", () => {
   });
 
   it("derives valid 4Q TTM only when 4 consecutive quarters exist and builds chronological growth trends", () => {
-    const q = [4, 3, 2, 1].map((n) =>
+    const qDates = ["2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31"];
+    const q = [4, 3, 2, 1].map((n, idx) =>
       makeIncome({
-        periodKey: `2025-0${n * 2}-30`,
+        periodKey: qDates[idx],
+        reportDate: qDates[idx],
         label: `Q${n} 2025`,
+        fiscalPeriod: `Q${n}`,
         periodType: "quarterly",
         revenue: 100 * n,
         netIncome: 15 * n,
@@ -198,9 +201,23 @@ describe("MARKTICKR Global Financial Intelligence Engine", () => {
     );
     const ttm = buildTtmStatements({
       quarterlyIncome: q,
-      quarterlyBalance: [makeBalance({ periodType: "quarterly" })],
-      quarterlyCashFlow: [4, 3, 2, 1].map((n) =>
-        makeCashFlow({ periodKey: `2025-0${n * 2}-30`, periodType: "quarterly", operatingCashFlow: 50, capitalExpenditure: 10, freeCashFlow: 40 })
+      quarterlyBalance: [
+        makeBalance({
+          periodKey: "2025-12-31",
+          reportDate: "2025-12-31",
+          periodType: "quarterly",
+        }),
+      ],
+      quarterlyCashFlow: [4, 3, 2, 1].map((n, idx) =>
+        makeCashFlow({
+          periodKey: qDates[idx],
+          reportDate: qDates[idx],
+          fiscalPeriod: `Q${n}`,
+          periodType: "quarterly",
+          operatingCashFlow: 50,
+          capitalExpenditure: 10,
+          freeCashFlow: 40,
+        })
       ),
     });
     assert.equal(ttm.income.length, 1);

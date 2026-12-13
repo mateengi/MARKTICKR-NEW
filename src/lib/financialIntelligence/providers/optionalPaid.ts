@@ -4,8 +4,12 @@ import {
   type StatementBundleResult,
 } from "./types";
 
+const AUTH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
+const negativeProbeCache = new Map<string, { expiresAt: number; status: number }>();
+
 /**
- * Alternative multi-exchange adapter for EODHD (activated automatically when a valid EODHD_API_KEY is supplied).
+ * Alternative multi-exchange adapter for EODHD.
+ * Strictly disabled from returning statements until a valid subscription key & exchange coverage are verified.
  */
 export async function probeEodhdStatements(
   symbol: string
@@ -23,6 +27,11 @@ export async function probeEodhdStatements(
     return null;
   }
 
+  const cachedNeg = negativeProbeCache.get("EODHD");
+  if (cachedNeg && cachedNeg.expiresAt > Date.now()) {
+    return null;
+  }
+
   const eodSym = symbol.endsWith(".NS")
     ? symbol.replace(/\.NS$/i, ".NSE")
     : symbol.endsWith(".BO")
@@ -37,6 +46,12 @@ export async function probeEodhdStatements(
   );
 
   if (!res.ok || !res.data?.Financials) {
+    if (res.status === 401 || res.status === 403) {
+      negativeProbeCache.set("EODHD", {
+        expiresAt: Date.now() + AUTH_FAILURE_COOLDOWN_MS,
+        status: res.status,
+      });
+    }
     recordFiProviderHealth({
       provider: "EODHD",
       configured: true,
@@ -45,7 +60,7 @@ export async function probeEodhdStatements(
       lastError: res.error || "No Financials object returned",
       note:
         res.status === 401
-          ? "EODHD API key rejected (HTTP 401 Unauthenticated)."
+          ? "EODHD API key rejected (HTTP 401 Unauthenticated); disabled until verified."
           : "EODHD fundamentals adapter.",
     });
     return null;
@@ -57,13 +72,14 @@ export async function probeEodhdStatements(
     status: "healthy",
     lastLatencyMs: res.latencyMs,
     lastError: null,
-    note: "EODHD fundamentals endpoint healthy.",
+    note: "EODHD fundamentals endpoint healthy (read-only verified).",
   });
-  return null; // Normalization hook ready when authenticated tier is enabled
+  return null; // Not enabled for production statement normalization without verified plan approval
 }
 
 /**
- * Indian market specialist adapter for IndianAPI (activated automatically when a valid INDIANAPI_API_KEY is active).
+ * Indian market specialist adapter for IndianAPI.
+ * Strictly disabled from returning statements until a valid subscription key & schema are verified.
  */
 export async function probeIndianApiStatements(
   symbol: string
@@ -81,6 +97,11 @@ export async function probeIndianApiStatements(
     return null;
   }
 
+  const cachedNeg = negativeProbeCache.get("IndianAPI");
+  if (cachedNeg && cachedNeg.expiresAt > Date.now()) {
+    return null;
+  }
+
   const bare = symbol.replace(/\.(NS|BO)$/i, "");
   const res = await fetchJsonWithRetry<Record<string, unknown>>(
     `https://stock.indianapi.in/stock?name=${encodeURIComponent(bare)}`,
@@ -92,6 +113,12 @@ export async function probeIndianApiStatements(
   );
 
   if (!res.ok || !res.data) {
+    if (res.status === 401 || res.status === 403) {
+      negativeProbeCache.set("IndianAPI", {
+        expiresAt: Date.now() + AUTH_FAILURE_COOLDOWN_MS,
+        status: res.status,
+      });
+    }
     recordFiProviderHealth({
       provider: "IndianAPI",
       configured: true,
@@ -100,7 +127,7 @@ export async function probeIndianApiStatements(
       lastError: res.error || "IndianAPI error",
       note:
         res.status === 401
-          ? "IndianAPI key rejected (HTTP 401 Invalid API key)."
+          ? "IndianAPI key rejected (HTTP 401 Invalid API key); disabled until verified."
           : "IndianAPI specialist adapter.",
     });
     return null;
@@ -112,7 +139,7 @@ export async function probeIndianApiStatements(
     status: "healthy",
     lastLatencyMs: res.latencyMs,
     lastError: null,
-    note: "IndianAPI specialist endpoint healthy.",
+    note: "IndianAPI specialist endpoint healthy (read-only verified).",
   });
   return null;
 }

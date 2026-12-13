@@ -12,23 +12,117 @@ function pctDiff(a: number, b: number): number {
   return Math.abs(a - b) / denom;
 }
 
-function checkDuplicatePeriods(
-  records: Array<{ periodKey: string; label: string }>,
+function checkPeriodStructure(
+  records: Array<{
+    periodKey: string;
+    reportDate: string;
+    fiscalYear: number | null;
+    fiscalPeriod: string;
+    periodType: string;
+    label: string;
+  }>,
   statement: ValidationIssue["statement"],
   issues: ValidationIssue[]
 ) {
-  const seen = new Set<string>();
-  for (const r of records) {
-    if (seen.has(r.periodKey)) {
+  const seenKeys = new Set<string>();
+  const seenMonths = new Set<string>();
+  const seenFiscal = new Set<string>();
+  const seenNonTtmTypes = new Set<string>();
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (seenKeys.has(r.periodKey)) {
       issues.push({
-        id: `dup-${statement}-${r.periodKey}`,
+        id: `dup-${statement}-${r.periodKey}-${i}`,
         severity: "warning",
         statement,
         periodLabel: r.label,
         message: `Duplicate reporting period detected (${r.periodKey}).`,
       });
+    } else {
+      seenKeys.add(r.periodKey);
+
+      const ym = r.reportDate?.slice(0, 7);
+      if (ym && seenMonths.has(ym)) {
+        issues.push({
+          id: `overlap-month-${statement}-${r.periodKey}-${i}`,
+          severity: "warning",
+          statement,
+          periodLabel: r.label,
+          message: `Overlapping report month (${ym}) detected in ${statement} (${r.periodKey}).`,
+        });
+      }
+      if (ym) seenMonths.add(ym);
+
+      const fyFp = r.fiscalYear !== null ? `${r.fiscalYear}:${r.fiscalPeriod}` : null;
+      if (fyFp && r.fiscalPeriod !== "TTM" && seenFiscal.has(fyFp)) {
+        issues.push({
+          id: `overlap-fy-${statement}-${r.periodKey}-${i}`,
+          severity: "warning",
+          statement,
+          periodLabel: r.label,
+          message: `Overlapping fiscal period (${fyFp}) detected in ${statement}.`,
+        });
+      }
+      if (fyFp && r.fiscalPeriod !== "TTM") seenFiscal.add(fyFp);
     }
-    seen.add(r.periodKey);
+
+    if (r.periodType === "annual" || r.periodType === "quarterly") {
+      seenNonTtmTypes.add(r.periodType);
+    }
+
+    if (i > 0 && records[i - 1].reportDate && r.reportDate && records[i - 1].reportDate < r.reportDate) {
+      issues.push({
+        id: `order-${statement}-${r.periodKey}-${i}`,
+        severity: "warning",
+        statement,
+        periodLabel: r.label,
+        message: `Statements are not strictly ordered newest-to-oldest (${records[i - 1].reportDate} precedes ${r.reportDate}).`,
+      });
+    }
+  }
+
+  if (seenNonTtmTypes.size > 1) {
+    issues.push({
+      id: `mixed-period-${statement}`,
+      severity: "error",
+      statement,
+      periodLabel: records[0]?.label || "All",
+      message: `Incompatible mixed period types (${Array.from(seenNonTtmTypes).join(" + ")}) in ${statement}; never mix annual and quarterly statements.`,
+    });
+  }
+}
+
+function checkUnitScaleJumps(
+  values: Array<{ periodKey: string; label: string; periodType: string; value: number | null }>,
+  statement: ValidationIssue["statement"],
+  metricName: string,
+  issues: ValidationIssue[]
+) {
+  for (let i = 1; i < values.length; i++) {
+    const curr = values[i - 1];
+    const prev = values[i];
+    if (
+      curr.periodType !== prev.periodType ||
+      curr.value === null ||
+      prev.value === null ||
+      curr.value <= 0 ||
+      prev.value <= 0
+    ) {
+      continue;
+    }
+    const ratio = curr.value / prev.value;
+    if (ratio > 500 || ratio < 1 / 500) {
+      issues.push({
+        id: `scale-jump-${statement}-${curr.periodKey}`,
+        severity: "warning",
+        statement,
+        periodLabel: curr.label,
+        message: `Suspicious unit or scale jump detected in ${metricName} between ${prev.label} and ${curr.label} (${ratio.toFixed(1)}x); verify raw unit scaling.`,
+        expectedValue: prev.value,
+        observedValue: curr.value,
+      });
+    }
   }
 }
 
@@ -64,13 +158,36 @@ export function validateFinancialStatements(params: {
 }): ValidationSummary {
   const issues: ValidationIssue[] = [...(params.crossProviderDiscrepancies ?? [])];
 
-  checkDuplicatePeriods(params.incomeStatements, "income", issues);
-  checkDuplicatePeriods(params.balanceSheets, "balance_sheet", issues);
-  checkDuplicatePeriods(params.cashFlows, "cash_flow", issues);
+  checkPeriodStructure(params.incomeStatements, "income", issues);
+  checkPeriodStructure(params.balanceSheets, "balance_sheet", issues);
+  checkPeriodStructure(params.cashFlows, "cash_flow", issues);
 
   checkCurrencyConsistency(params.incomeStatements, "income", issues);
   checkCurrencyConsistency(params.balanceSheets, "balance_sheet", issues);
   checkCurrencyConsistency(params.cashFlows, "cash_flow", issues);
+
+  checkUnitScaleJumps(
+    params.incomeStatements.map((r) => ({
+      periodKey: r.periodKey,
+      label: r.label,
+      periodType: r.periodType,
+      value: r.revenue,
+    })),
+    "income",
+    "Revenue",
+    issues
+  );
+  checkUnitScaleJumps(
+    params.balanceSheets.map((r) => ({
+      periodKey: r.periodKey,
+      label: r.label,
+      periodType: r.periodType,
+      value: r.totalAssets,
+    })),
+    "balance_sheet",
+    "Total Assets",
+    issues
+  );
 
   // 1. Income Statement validation
   for (const inc of params.incomeStatements) {
@@ -120,6 +237,16 @@ export function validateFinancialStatements(params: {
 
   // 2. Balance Sheet equation audit: Assets = Liabilities + Equity (+ Minority Interest when excluded from Equity)
   for (const bs of params.balanceSheets) {
+    if (bs.totalAssets === null) {
+      issues.push({
+        id: `bs-missing-assets-${bs.periodKey}`,
+        severity: "warning",
+        statement: "balance_sheet",
+        periodLabel: bs.label,
+        message: "Total Assets unavailable for this balance sheet period.",
+      });
+    }
+
     if (bs.totalAssets !== null && bs.totalAssets <= 0) {
       issues.push({
         id: `bs-nonpos-assets-${bs.periodKey}`,
@@ -161,6 +288,16 @@ export function validateFinancialStatements(params: {
 
   // 3. Cash Flow reconciliation audit
   for (const cf of params.cashFlows) {
+    if (cf.operatingCashFlow === null) {
+      issues.push({
+        id: `cf-missing-ocf-${cf.periodKey}`,
+        severity: "warning",
+        statement: "cash_flow",
+        periodLabel: cf.label,
+        message: "Operating Cash Flow unavailable for this cash flow period.",
+      });
+    }
+
     if (
       cf.operatingCashFlow !== null &&
       cf.investingCashFlow !== null &&

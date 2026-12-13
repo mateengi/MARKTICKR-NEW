@@ -3,7 +3,11 @@ export type ExchangeCode = "NASDAQ" | "NYSE" | "NSE" | "BSE" | "OTHER";
 export type StatementPeriodType = "annual" | "quarterly" | "ttm";
 export type HistoryRange = "5y" | "10y";
 export type IndustryClass = "industrial" | "financial_institution";
-export type DataClassification = "as_reported" | "standardized" | "derived_ttm";
+export type DataClassification =
+  | "as_reported"
+  | "standardized"
+  | "derived_ttm"
+  | "derived_q4";
 export type ConsolidationType = "consolidated" | "standalone" | "unknown";
 export type UnitScale =
   | "base_currency"
@@ -21,8 +25,9 @@ export type DataQualityStatus =
 export const UNAVAILABLE_METRIC_LABEL = "Not available from current provider" as const;
 
 export interface CompanySearchResult {
-  symbol: string; // Canonical symbol (e.g. AAPL, RELIANCE.NS, RELIANCE.BO)
-  displayTicker: string; // Bare ticker (e.g. AAPL, RELIANCE)
+  symbol: string; // Fetch-compatible symbol (e.g. AAPL, RELIANCE.NS, RELIANCE.BO, 500325.BO)
+  canonicalId?: string; // Exchange-qualified identity (e.g. NSE:RELIANCE, BSE:500325, NASDAQ:AAPL, NYSE:JPM)
+  displayTicker: string; // Bare ticker or BSE scrip code (e.g. AAPL, RELIANCE, 500325)
   name: string;
   exchange: ExchangeCode;
   region: MarketRegion;
@@ -31,6 +36,28 @@ export interface CompanySearchResult {
   industry: string | null;
   industryClass: IndustryClass;
   sourceProvider: string;
+  cik?: string | null;
+  bseCode?: string | null;
+  isin?: string | null;
+  disambiguationLabel?: string;
+  ambiguityNotice?: string;
+}
+
+export interface FieldProvenanceEntry {
+  provider: string;
+  sourceConcept: string;
+  reportedValue: number | null;
+  normalizedValue: number | null;
+  currency: string;
+  originalUnit: string;
+  scaleFactor: number;
+  fiscalPeriod: string;
+  filingDate: string | null;
+  retrievedAt: string;
+  sourceUrl: string | null;
+  isDerived: boolean;
+  derivationFormula?: string;
+  selectionReason?: string;
 }
 
 export interface StatementPeriodMeta {
@@ -40,11 +67,16 @@ export interface StatementPeriodMeta {
   calendarYear: number | null;
   fiscalPeriod: string; // "FY", "Q1", "Q2", "Q3", "Q4", "TTM"
   periodType: StatementPeriodType;
-  reportDate: string; // YYYY-MM-DD
+  reportDate: string; // YYYY-MM-DD (normalized period end date)
+  periodStartDate?: string | null; // YYYY-MM-DD
+  periodEndDate?: string | null; // YYYY-MM-DD
+  periodDurationDays?: number | null;
+  fiscalYearEnd?: string | null; // MM-DD e.g. "03-31", "09-27", "12-31"
+  accountingStandard?: "US-GAAP" | "IFRS" | "IND-AS" | "UNKNOWN";
   filingDate: string | null;
   acceptedDate: string | null;
   currency: string; // e.g. "USD", "INR"
-  reportedUnit: string; // Native units, normalized to base currency in values
+  reportedUnit: string; // Native units, e.g. "USD", "INR Crores"
   classification: DataClassification;
   restated: boolean | null;
   sourceProvider: string;
@@ -53,6 +85,12 @@ export interface StatementPeriodMeta {
   unitScale?: UnitScale;
   retrievedAt?: string | null;
   dataQualityStatus?: DataQualityStatus;
+  derivedFrom?: {
+    formula: string;
+    sourcePeriods: string[];
+    method: string;
+  } | null;
+  fieldProvenance?: Record<string, FieldProvenanceEntry>;
 }
 
 export interface EvidenceLedgerEntry {
@@ -101,10 +139,12 @@ export interface IncomeStatementRecord extends StatementPeriodMeta {
   operatingExpenses: number | null;
   researchAndDevelopment: number | null;
   sgaExpenses: number | null;
+  operatingIncome?: number | null;
   ebitda: number | null;
   depreciationAndAmortization: number | null;
   ebit: number | null;
   interestExpense: number | null;
+  otherIncomeExpense?: number | null;
   incomeBeforeTax: number | null;
   incomeTax: number | null;
   netIncome: number | null;
@@ -122,11 +162,19 @@ export interface BalanceSheetRecord extends StatementPeriodMeta {
   shortTermInvestments: number | null;
   accountsReceivable: number | null;
   inventory: number | null;
+  otherCurrentAssets?: number | null;
   currentAssets: number | null;
+  propertyPlantEquipment?: number | null;
+  goodwill?: number | null;
+  intangibleAssets?: number | null;
+  otherNonCurrentAssets?: number | null;
   totalAssets: number | null;
   accountsPayable: number | null;
   shortTermDebt: number | null;
   longTermDebt: number | null;
+  leaseLiabilities?: number | null;
+  otherCurrentLiabilities?: number | null;
+  otherNonCurrentLiabilities?: number | null;
   currentLiabilities: number | null;
   totalLiabilities: number | null;
   shareholdersEquity: number | null;
@@ -134,6 +182,7 @@ export interface BalanceSheetRecord extends StatementPeriodMeta {
   totalDebt: number | null;
   netDebt: number | null;
   minorityInterest: number | null;
+  totalLiabilitiesAndEquity?: number | null;
   // Additional bank/financial balance sheet context when applicable
   deposits?: number | null;
 }
@@ -144,6 +193,8 @@ export interface BalanceSheetRecord extends StatementPeriodMeta {
 export interface CashFlowRecord extends StatementPeriodMeta {
   netIncome: number | null;
   depreciationAndAmortization: number | null;
+  stockBasedCompensation?: number | null;
+  deferredTaxes?: number | null;
   changesInWorkingCapital: number | null;
   operatingCashFlow: number | null;
   capitalExpenditure: number | null; // Positive magnitude or provider convention normalized clearly
@@ -151,6 +202,7 @@ export interface CashFlowRecord extends StatementPeriodMeta {
   investingCashFlow: number | null;
   debtIssued: number | null;
   debtRepaid: number | null;
+  equityIssued?: number | null;
   dividendsPaid: number | null;
   shareBuybacks: number | null;
   financingCashFlow: number | null;
@@ -158,6 +210,17 @@ export interface CashFlowRecord extends StatementPeriodMeta {
   freeCashFlow: number | null;
   beginningCash?: number | null;
   endingCash?: number | null;
+}
+
+export interface RatioInputRef {
+  field: string;
+  statement: "income" | "balance_sheet" | "cash_flow" | "market";
+  periodLabel: string;
+  periodDate: string | null;
+  provider: string;
+  value: number | null;
+  currency: string;
+  basis: "reported" | "derived" | "market";
 }
 
 export interface FinancialRatioMetric {
@@ -168,13 +231,54 @@ export interface FinancialRatioMetric {
     | "Liquidity"
     | "Leverage"
     | "Valuation"
-    | "Efficiency";
+    | "Efficiency"
+    | "Cash Flow";
   format: "pct" | "multiple" | "days" | "amount";
   value: number | null;
   formula: string;
   reportingPeriod: string;
   applicable: boolean;
   notApplicableReason?: string;
+  basis?: "reported" | "derived" | "annualized_ttm" | "unavailable";
+  periodBasis?: "annual" | "quarterly" | "ttm" | "point_in_time" | "mixed";
+  currency?: string | null;
+  inputs?: RatioInputRef[];
+  sourceProviders?: string[];
+  computedAt?: string;
+  methodologyNotes?: string[];
+  limitations?: string[];
+}
+
+export interface DataQualityDimension {
+  id:
+    | "provider_reliability"
+    | "freshness"
+    | "provenance_completeness"
+    | "statement_completeness"
+    | "period_consistency"
+    | "currency_unit_consistency"
+    | "accounting_reconciliation"
+    | "cross_provider_agreement";
+  label: string;
+  score: number; // 0-100
+  weight: number; // 0..1, weights sum to 1.0
+  status: "good" | "warning" | "critical" | "unavailable";
+  summary: string;
+  details: string[];
+}
+
+export interface DataQualityReport {
+  overallScore: number; // 0-100 reproducible score
+  grade: "A" | "B" | "C" | "D" | "F";
+  dataCoveragePct: number;
+  provenanceCoveragePct: number;
+  dimensions: DataQualityDimension[];
+  warnings: string[];
+  errors: string[];
+  sources: string[];
+  evaluatedAt: string;
+  freshness: DataFreshnessSummary;
+  explanation: string;
 }
 
 export interface HistoricalTrendPoint {
@@ -225,6 +329,7 @@ export interface ProviderHealthStatus {
 
 export interface CompanyOverviewMeta {
   symbol: string;
+  canonicalId?: string;
   displayTicker: string;
   name: string;
   exchange: ExchangeCode;
@@ -240,7 +345,21 @@ export interface CompanyOverviewMeta {
   latestReportDate: string | null;
   statementProvider: string;
   retrievedAt: string;
+  sharesOutstanding?: number | null;
+  fiscalYearEnd?: string | null;
+  businessOverview?: string | null;
   cik?: string | null;
+  isin?: string | null;
+  bseCode?: string | null;
+  nseSymbol?: string | null;
+  cusip?: string | null;
+  country?: string | null;
+  ceo?: string | null;
+  ipoDate?: string | null;
+  isAdr?: boolean | null;
+  accountingStandard?: "US-GAAP" | "IFRS" | "IND-AS" | "UNKNOWN";
+  secFilingForms?: string[];
+  listingNote?: string | null;
   logoUrl?: string | null;
   websiteDomain?: string | null;
   freshness?: DataFreshnessSummary;
@@ -277,5 +396,7 @@ export interface CompanyFinancialIntelligence {
   dcfInputs: DcfLiveInputs;
   providerHealth: ProviderHealthStatus[];
   evidenceLedger?: EvidenceLedgerEntry[];
+  discrepancies?: ValidationIssue[];
+  dataQuality?: DataQualityReport;
   availabilityNote?: string;
 }

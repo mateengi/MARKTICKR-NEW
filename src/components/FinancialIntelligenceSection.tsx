@@ -63,7 +63,9 @@ const INCOME_ROWS: Array<StatementRowDef<IncomeStatementRecord>> = [
   { key: "ebitda", label: "EBITDA", highlight: true, get: (r) => r.ebitda },
   { key: "depreciationAndAmortization", label: "Depreciation & Amortisation", indent: true, get: (r) => r.depreciationAndAmortization },
   { key: "ebit", label: "Operating Income (EBIT)", highlight: true, get: (r) => r.ebit },
+  { key: "operatingIncome", label: "Operating Income", highlight: true, get: (r) => r.operatingIncome ?? r.ebit },
   { key: "interestExpense", label: "Interest Expense", get: (r) => r.interestExpense },
+  { key: "otherIncomeExpense", label: "Other Income / (Expense)", get: (r) => r.otherIncomeExpense ?? null },
   { key: "incomeBeforeTax", label: "Income Before Tax", get: (r) => r.incomeBeforeTax },
   { key: "incomeTax", label: "Income Tax", get: (r) => r.incomeTax },
   { key: "netIncome", label: "Net Income", highlight: true, get: (r) => r.netIncome },
@@ -78,16 +80,23 @@ const BALANCE_ROWS: Array<StatementRowDef<BalanceSheetRecord>> = [
   { key: "shortTermInvestments", label: "Short-Term Investments", indent: true, get: (r) => r.shortTermInvestments },
   { key: "accountsReceivable", label: "Accounts Receivable", get: (r) => r.accountsReceivable },
   { key: "inventory", label: "Inventory", get: (r) => r.inventory },
+  { key: "otherCurrentAssets", label: "Other Current Assets", indent: true, get: (r) => r.otherCurrentAssets ?? null },
   { key: "currentAssets", label: "Current Assets", highlight: true, get: (r) => r.currentAssets },
+  { key: "propertyPlantEquipment", label: "Property, Plant & Equipment", get: (r) => r.propertyPlantEquipment ?? null },
+  { key: "goodwill", label: "Goodwill", indent: true, get: (r) => r.goodwill ?? null },
+  { key: "intangibleAssets", label: "Intangible Assets", indent: true, get: (r) => r.intangibleAssets ?? null },
+  { key: "otherNonCurrentAssets", label: "Other Non-Current Assets", indent: true, get: (r) => r.otherNonCurrentAssets ?? null },
   { key: "totalAssets", label: "Total Assets", highlight: true, get: (r) => r.totalAssets },
   { key: "accountsPayable", label: "Accounts Payable", get: (r) => r.accountsPayable },
   { key: "shortTermDebt", label: "Short-Term Debt", indent: true, get: (r) => r.shortTermDebt },
   { key: "longTermDebt", label: "Long-Term Debt", indent: true, get: (r) => r.longTermDebt },
+  { key: "leaseLiabilities", label: "Lease Liabilities", indent: true, get: (r) => r.leaseLiabilities ?? null },
   { key: "deposits", label: "Deposits (Banking)", indent: true, get: (r) => r.deposits },
   { key: "currentLiabilities", label: "Current Liabilities", highlight: true, get: (r) => r.currentLiabilities },
   { key: "totalLiabilities", label: "Total Liabilities", highlight: true, get: (r) => r.totalLiabilities },
   { key: "shareholdersEquity", label: "Shareholders' Equity", highlight: true, get: (r) => r.shareholdersEquity },
   { key: "retainedEarnings", label: "Retained Earnings", indent: true, get: (r) => r.retainedEarnings },
+  { key: "totalLiabilitiesAndEquity", label: "Total Liabilities & Equity", get: (r) => r.totalLiabilitiesAndEquity ?? null },
   { key: "totalDebt", label: "Total Debt", get: (r) => r.totalDebt },
   { key: "netDebt", label: "Net Debt", get: (r) => r.netDebt },
   { key: "minorityInterest", label: "Minority Interest", get: (r) => r.minorityInterest },
@@ -96,6 +105,8 @@ const BALANCE_ROWS: Array<StatementRowDef<BalanceSheetRecord>> = [
 const CASHFLOW_ROWS: Array<StatementRowDef<CashFlowRecord>> = [
   { key: "netIncome", label: "Net Income", get: (r) => r.netIncome },
   { key: "depreciationAndAmortization", label: "Depreciation & Amortisation", get: (r) => r.depreciationAndAmortization },
+  { key: "stockBasedCompensation", label: "Stock-Based Compensation", indent: true, get: (r) => r.stockBasedCompensation ?? null },
+  { key: "deferredTaxes", label: "Deferred Taxes", indent: true, get: (r) => r.deferredTaxes ?? null },
   { key: "changesInWorkingCapital", label: "Changes in Working Capital", get: (r) => r.changesInWorkingCapital },
   { key: "operatingCashFlow", label: "Operating CF", highlight: true, get: (r) => r.operatingCashFlow },
   { key: "capitalExpenditure", label: "Capital Expenditure", get: (r) => r.capitalExpenditure },
@@ -103,10 +114,13 @@ const CASHFLOW_ROWS: Array<StatementRowDef<CashFlowRecord>> = [
   { key: "investingCashFlow", label: "Investing CF", highlight: true, get: (r) => r.investingCashFlow },
   { key: "debtIssued", label: "Debt Issued", indent: true, get: (r) => r.debtIssued },
   { key: "debtRepaid", label: "Debt Repaid", indent: true, get: (r) => r.debtRepaid },
+  { key: "equityIssued", label: "Equity Issued", indent: true, get: (r) => r.equityIssued ?? null },
   { key: "dividendsPaid", label: "Dividends Paid", indent: true, get: (r) => r.dividendsPaid },
   { key: "shareBuybacks", label: "Share Buybacks", indent: true, get: (r) => r.shareBuybacks },
   { key: "financingCashFlow", label: "Financing CF", highlight: true, get: (r) => r.financingCashFlow },
+  { key: "beginningCash", label: "Beginning Cash", indent: true, get: (r) => r.beginningCash ?? null },
   { key: "netChangeInCash", label: "Net Change in Cash", get: (r) => r.netChangeInCash },
+  { key: "endingCash", label: "Ending Cash", indent: true, get: (r) => r.endingCash ?? null },
   { key: "freeCashFlow", label: "Free Cash Flow", highlight: true, get: (r) => r.freeCashFlow },
 ];
 
@@ -166,13 +180,20 @@ function formatScaledValue(
   return val < 0 ? `(${text})` : text;
 }
 
-function formatRatioMetric(r?: FinancialRatioMetric): string {
+function formatRatioMetric(r?: FinancialRatioMetric, currency = "USD"): string {
   if (!r) return "—";
   if (!r.applicable) return "N/A";
   if (r.value === null || !Number.isFinite(r.value)) return "—";
   if (r.format === "pct") return `${(r.value * 100).toFixed(1)}%`;
   if (r.format === "multiple") return `${r.value.toFixed(1)}x`;
   if (r.format === "days") return `${r.value.toFixed(1)} d`;
+  if (r.format === "amount") {
+    if (r.id === "eps") {
+      const sym = (r.currency || currency) === "INR" ? "₹" : "$";
+      return `${r.value < 0 ? "-" : ""}${sym}${Math.abs(r.value).toFixed(2)}`;
+    }
+    return formatCompactBn(r.value, r.currency || currency);
+  }
   return r.value.toFixed(2);
 }
 
@@ -436,6 +457,7 @@ export default function FinancialIntelligenceSection({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
   const [showHealthDrawer, setShowHealthDrawer] = useState(false);
+  const [expandedRatioId, setExpandedRatioId] = useState<string | null>(null);
 
   const loadCompanyBundle = useCallback(
     (sym: string, pMode: StatementPeriodType, rRange: HistoryRange) => {
@@ -580,6 +602,7 @@ export default function FinancialIntelligenceSection({
       "Leverage",
       "Valuation",
       "Efficiency",
+      "Cash Flow",
     ];
     return cats.map((c) => ({
       category: c,
@@ -894,7 +917,9 @@ export default function FinancialIntelligenceSection({
               onClick={() => setShowHealthDrawer((v) => !v)}
               className="rounded-lg border border-blue-400/25 bg-[#071024] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400"
             >
-              Audit ({data?.validation.issues.length ?? 0})
+              {data?.dataQuality
+                ? `Quality ${data.dataQuality.overallScore}/100 (${data.dataQuality.grade}) · Audit (${data.validation.issues.length})`
+                : `Audit (${data?.validation.issues.length ?? 0})`}
             </button>
 
             <button
@@ -929,71 +954,146 @@ export default function FinancialIntelligenceSection({
           ))}
         </div>
 
-        {/* Provider Health & Accounting Audit Drawer */}
+        {/* Provider Health, Data Quality & Accounting Audit Drawer */}
         {showHealthDrawer && data && (
-          <div className="mt-4 grid gap-4 rounded-xl border border-blue-400/20 bg-[#050b1a] p-4 lg:grid-cols-2">
-            <div>
-              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
-                Provider Health &amp; Credentials
-              </h4>
-              <div className="space-y-1.5 text-xs">
-                {data.providerHealth.map((ph) => (
-                  <div
-                    key={ph.provider}
-                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#081227] px-3 py-2"
-                  >
-                    <div>
-                      <span className="font-semibold text-white">{ph.provider}</span>
-                      <p className="text-[11px] text-slate-400">
-                        {ph.lastError ? `${ph.lastError} — ${ph.note}` : ph.note}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                        ph.status === "healthy"
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : ph.status === "degraded"
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-rose-500/20 text-rose-300"
-                      }`}
-                    >
-                      {ph.status}
+          <div className="mt-4 space-y-4 rounded-xl border border-blue-400/20 bg-[#050b1a] p-4">
+            {data.dataQuality && (
+              <div className="rounded-xl border border-cyan-500/25 bg-[#071124] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                      Institutional Data Quality Score
+                    </h4>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {data.dataQuality.explanation}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-xs font-bold text-cyan-200 tabular-nums">
+                      {data.dataQuality.overallScore}/100 · Grade {data.dataQuality.grade}
+                    </span>
+                    <span className="rounded-lg border border-slate-700 bg-[#050b1a] px-2.5 py-1 text-[11px] text-slate-300 tabular-nums">
+                      Coverage {data.dataQuality.dataCoveragePct}% · Provenance{" "}
+                      {data.dataQuality.provenanceCoveragePct}%
                     </span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
-                Accounting Validation Audit ({data.validation.checkedPeriods} Periods)
-              </h4>
-              {data.validation.issues.length === 0 ? (
-                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/20 p-3 text-xs text-emerald-200">
-                  ✓ All accounting checks passed with zero balance-sheet or
-                  currency variances.
                 </div>
-              ) : (
-                <div className="max-h-52 space-y-1.5 overflow-y-auto text-xs">
-                  {data.validation.issues.map((iss) => (
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {data.dataQuality.dimensions.map((d) => (
                     <div
-                      key={iss.id}
-                      className={`rounded-lg border px-3 py-2 ${
-                        iss.severity === "error"
-                          ? "border-rose-500/40 bg-rose-950/25 text-rose-200"
-                          : iss.severity === "warning"
-                            ? "border-amber-500/40 bg-amber-950/20 text-amber-200"
-                            : "border-slate-700 bg-[#081227] text-slate-300"
-                      }`}
+                      key={d.id}
+                      title={d.details.join(" ")}
+                      className="rounded-lg border border-slate-800/80 bg-[#050b1a] px-3 py-2 text-[11px]"
                     >
-                      <span className="font-bold uppercase">
-                        [{iss.severity}] {iss.periodLabel}:
-                      </span>{" "}
-                      {iss.message}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-200">{d.label}</span>
+                        <span
+                          className={`font-bold tabular-nums ${
+                            d.status === "good"
+                              ? "text-emerald-300"
+                              : d.status === "warning"
+                                ? "text-amber-300"
+                                : "text-rose-300"
+                          }`}
+                        >
+                          {d.score}/100
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                        {d.summary}
+                      </p>
                     </div>
                   ))}
                 </div>
-              )}
+
+                <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-400">
+                  <span>
+                    Statement Updated:{" "}
+                    <strong className="text-slate-200">
+                      {data.dataQuality.freshness.fundamentalRetrievedAt || "—"}
+                    </strong>
+                  </span>
+                  <span>
+                    Quote Updated:{" "}
+                    <strong className="text-slate-200">
+                      {data.dataQuality.freshness.marketQuoteRetrievedAt || "—"}
+                    </strong>
+                  </span>
+                  <span>
+                    Sources:{" "}
+                    <strong className="text-slate-200">
+                      {data.dataQuality.sources.join(" · ") || "Unavailable"}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  Provider Health &amp; Credentials
+                </h4>
+                <div className="space-y-1.5 text-xs">
+                  {data.providerHealth.map((ph) => (
+                    <div
+                      key={ph.provider}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#081227] px-3 py-2"
+                    >
+                      <div>
+                        <span className="font-semibold text-white">{ph.provider}</span>
+                        <p className="text-[11px] text-slate-400">
+                          {ph.lastError ? `${ph.lastError} — ${ph.note}` : ph.note}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          ph.status === "healthy"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : ph.status === "degraded"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-rose-500/20 text-rose-300"
+                        }`}
+                      >
+                        {ph.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  Accounting Validation Audit ({data.validation.checkedPeriods} Periods)
+                </h4>
+                {data.validation.issues.length === 0 ? (
+                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+                    ✓ All accounting checks passed with zero balance-sheet or
+                    currency variances.
+                  </div>
+                ) : (
+                  <div className="max-h-52 space-y-1.5 overflow-y-auto text-xs">
+                    {data.validation.issues.map((iss) => (
+                      <div
+                        key={iss.id}
+                        className={`rounded-lg border px-3 py-2 ${
+                          iss.severity === "error"
+                            ? "border-rose-500/40 bg-rose-950/25 text-rose-200"
+                            : iss.severity === "warning"
+                              ? "border-amber-500/40 bg-amber-950/20 text-amber-200"
+                              : "border-slate-700 bg-[#081227] text-slate-300"
+                        }`}
+                      >
+                        <span className="font-bold uppercase">
+                          [{iss.severity}] {iss.periodLabel}:
+                        </span>{" "}
+                        {iss.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1354,7 +1454,7 @@ export default function FinancialIntelligenceSection({
                           onClick={() => setActiveTab("ratios")}
                           className="text-[11px] text-cyan-300 hover:underline"
                         >
-                          All 24 →
+                          All {data.ratios.length} →
                         </button>
                       </div>
 
@@ -1365,6 +1465,8 @@ export default function FinancialIntelligenceSection({
                             "Liquidity",
                             "Leverage",
                             "Valuation",
+                            "Efficiency",
+                            "Cash Flow",
                           ] as const
                         ).map((cat) => (
                           <button
@@ -1391,6 +1493,7 @@ export default function FinancialIntelligenceSection({
                           .map((r) => (
                             <div
                               key={r.id}
+                              title={`${r.formula} (${r.reportingPeriod})`}
                               className="flex items-center justify-between"
                             >
                               <span className="truncate text-slate-300">
@@ -1403,7 +1506,7 @@ export default function FinancialIntelligenceSection({
                                     : "text-white"
                                 }`}
                               >
-                                {formatRatioMetric(r)}
+                                {formatRatioMetric(r, currency)}
                               </span>
                             </div>
                           ))}
@@ -1952,9 +2055,32 @@ export default function FinancialIntelligenceSection({
               </div>
             )}
 
-            {/* ALL 24 FINANCIAL RATIOS TAB */}
+            {/* INSTITUTIONAL FINANCIAL RATIOS & DATA QUALITY TAB */}
             {activeTab === "ratios" && (
               <div className="mt-4 space-y-4">
+                {data.dataQuality && (
+                  <div className="mtk-glass-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                        Data Quality Score · {data.dataQuality.overallScore}/100 (Grade{" "}
+                        {data.dataQuality.grade})
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-300">
+                        Coverage {data.dataQuality.dataCoveragePct}% · Provenance{" "}
+                        {data.dataQuality.provenanceCoveragePct}% · Latest Report{" "}
+                        {data.dataQuality.freshness.latestReportDate || "—"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowHealthDrawer(true)}
+                      className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                    >
+                      Inspect Quality Breakdown →
+                    </button>
+                  </div>
+                )}
+
                 {overview.industryClass === "financial_institution" && (
                   <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3 text-xs text-amber-200">
                     <strong>Banking / Financial Institution Notice:</strong>{" "}
@@ -1973,40 +2099,89 @@ export default function FinancialIntelligenceSection({
                       {grp.category}
                     </h4>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      {grp.items.map((r) => (
-                        <div
-                          key={r.id}
-                          className="rounded-lg border border-blue-400/15 bg-[#050c1d] p-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-white">
-                              {r.label}
-                            </span>
-                            <span className="text-[10px] text-slate-500">
-                              {r.reportingPeriod}
-                            </span>
-                          </div>
-                          <p
-                            className={`mt-1 text-lg font-bold tabular-nums ${
-                              !r.applicable
-                                ? "text-amber-300/80"
-                                : r.value === null
-                                  ? "text-slate-500"
-                                  : "text-cyan-300"
-                            }`}
+                      {grp.items.map((r) => {
+                        const isExpanded = expandedRatioId === r.id;
+                        return (
+                          <div
+                            key={r.id}
+                            title={r.formula}
+                            className="rounded-lg border border-blue-400/15 bg-[#050c1d] p-3"
                           >
-                            {formatRatioMetric(r)}
-                          </p>
-                          <p className="mt-1 font-mono text-[10px] text-slate-400">
-                            {r.formula}
-                          </p>
-                          {r.notApplicableReason && (
-                            <p className="mt-1 text-[10px] text-amber-300/85">
-                              {r.notApplicableReason}
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-semibold text-white">
+                                {r.label}
+                              </span>
+                              <span className="text-[10px] text-slate-500">
+                                {r.reportingPeriod}
+                              </span>
+                            </div>
+                            <p
+                              className={`mt-1 text-lg font-bold tabular-nums ${
+                                !r.applicable
+                                  ? "text-amber-300/80"
+                                  : r.value === null
+                                    ? "text-slate-500"
+                                    : "text-cyan-300"
+                              }`}
+                            >
+                              {formatRatioMetric(r, currency)}
                             </p>
-                          )}
-                        </div>
-                      ))}
+                            <p className="mt-1 font-mono text-[10px] text-slate-400">
+                              {r.formula}
+                            </p>
+                            {r.notApplicableReason && (
+                              <p className="mt-1 text-[10px] text-amber-300/85">
+                                {r.notApplicableReason}
+                              </p>
+                            )}
+                            {(r.inputs?.length || r.methodologyNotes?.length || r.limitations?.length) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedRatioId(isExpanded ? null : r.id)
+                                }
+                                className="mt-1.5 text-[10px] font-semibold text-cyan-300/90 hover:underline"
+                              >
+                                {isExpanded ? "Hide methodology ▴" : "Methodology & sources ▾"}
+                              </button>
+                            ) : null}
+                            {isExpanded && (
+                              <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-2 text-[10px] text-slate-300">
+                                <p>
+                                  Basis:{" "}
+                                  <span className="font-semibold text-white">
+                                    {r.basis || "derived"}
+                                  </span>{" "}
+                                  ({r.periodBasis || "annual"})
+                                </p>
+                                {r.sourceProviders && r.sourceProviders.length > 0 && (
+                                  <p className="text-slate-400">
+                                    Sources: {r.sourceProviders.join(", ")}
+                                  </p>
+                                )}
+                                {r.inputs && r.inputs.length > 0 && (
+                                  <p className="text-slate-400">
+                                    Inputs:{" "}
+                                    {r.inputs
+                                      .map((inp) => `${inp.field} (${inp.periodLabel})`)
+                                      .join(", ")}
+                                  </p>
+                                )}
+                                {r.methodologyNotes?.map((n, idx) => (
+                                  <p key={idx} className="text-emerald-300/90">
+                                    • {n}
+                                  </p>
+                                ))}
+                                {r.limitations?.map((lim, idx) => (
+                                  <p key={idx} className="text-amber-300/90">
+                                    ⚠ {lim}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
