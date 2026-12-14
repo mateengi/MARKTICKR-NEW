@@ -6,7 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit",
+    "test:unit": "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process');const w=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap((e)=>e.isDirectory()?w(p.join(d,e.name)):p.join(d,e.name));const files=w('src').filter((f)=>f.endsWith('.test.ts')&&!f.endsWith('.integration.test.ts')).sort();process.exit(cp.spawnSync(process.execPath,['--import','tsx','--test',...files],{stdio:'inherit'}).status??1);\"",
+    "test:integration": "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process');const w=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap((e)=>e.isDirectory()?w(p.join(d,e.name)):p.join(d,e.name));const files=w('src').filter((f)=>f.endsWith('.integration.test.ts')).sort();process.exit(cp.spawnSync(process.execPath,['--import','tsx','--test',...files],{stdio:'inherit'}).status??1);\"",
+    "test:coverage": "node -e \"const fs=require('fs'),p=require('path'),cp=require('child_process');const w=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap((e)=>e.isDirectory()?w(p.join(d,e.name)):p.join(d,e.name));const files=w('src').filter((f)=>f.endsWith('.test.ts')&&!f.endsWith('.integration.test.ts')).sort();process.exit(cp.spawnSync(process.execPath,['--experimental-test-coverage','--import','tsx','--test',...files],{stdio:'inherit'}).status??1);\"",
+    "audit:deps": "npm audit --audit-level=high",
+    "check": "npm run lint && npm run typecheck && npm run test"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
@@ -34,6 +41,12 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5"
+    }
   }
 }
