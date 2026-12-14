@@ -763,22 +763,40 @@ async function applyReconciliationDelta(
  * Checks whether the remote or env kill switch is active, handling Upstash auto-deserialization
  * ("1", 1, "true", true).
  */
-export async function isRemoteKillSwitchActive(
+type RuntimeKillSwitchState = "active" | "inactive" | "unavailable" | "unknown";
+
+type RuntimeKillSwitchInspection = {
+  runtimeKillSwitch: RuntimeKillSwitchState;
+  redisAvailable: boolean;
+};
+
+async function inspectRuntimeKillSwitch(
   keyPrefix?: string
-): Promise<boolean> {
-  if (getAiBudgetConfig().disabled) return true;
+): Promise<RuntimeKillSwitchInspection> {
   const redis = getUpstashRedis();
-  if (!redis) return false;
+  if (!redis) {
+    return { runtimeKillSwitch: "unavailable", redisAvailable: false };
+  }
   const { killKey } = getAiBudgetKeys(getUtcDateKey(), keyPrefix);
   try {
     const val = await withTimeout(
       redis.get<unknown>(killKey),
       BUDGET_OP_TIMEOUT_MS
     );
-    return isKillSwitchFlagActive(val);
+    return isKillSwitchFlagActive(val)
+      ? { runtimeKillSwitch: "active", redisAvailable: true }
+      : { runtimeKillSwitch: "inactive", redisAvailable: true };
   } catch {
-    return false;
+    return { runtimeKillSwitch: "unknown", redisAvailable: false };
   }
+}
+
+export async function isRemoteKillSwitchActive(
+  keyPrefix?: string
+): Promise<boolean> {
+  if (getAiBudgetConfig().disabled) return true;
+  const inspection = await inspectRuntimeKillSwitch(keyPrefix);
+  return inspection.runtimeKillSwitch === "active";
 }
 
 /**
@@ -809,4 +827,78 @@ export async function setRuntimeAiKillSwitch(
 export function resetAiBudgetForTests(): void {
   emergencyLocalUsage = { dateKey: "", requests: 0, tokens: 0, microUsd: 0 };
   reservationSeq = 0;
+}
+
+/**
+ * Returns AI budget enforcement state without exposing sensitive values.
+ * Distinguishes full enforcement, cached-only mode (Redis unavailable),
+ * disabled state (kill switch), and unknown state.
+ *
+ * Important: cached_only means Redis is unavailable and only verified
+ * cache proofs are allowed. Uncached AI requests will have reduced
+ * emergency limits enforced in-memory (not globally).
+ */
+export type AiBudgetStatusReport = {
+  state: "full" | "cached_only" | "disabled" | "unknown";
+  /**
+   * Fail-closed kill-switch summary: false ONLY when BOTH the env kill switch is
+   * disabled AND the runtime Redis kill switch (`mtk:ai:disabled`) was verified inactive.
+   * True whenever either kill switch is active or Redis state is unavailable/unknown.
+   */
+  killSwitch: boolean;
+  envKillSwitch: boolean;
+  redisAvailable: boolean;
+  runtimeKillSwitch: RuntimeKillSwitchState;
+};
+
+/**
+ * Returns the operational status of the AI budget engine without exposing secrets or Redis keys.
+ * Reports environment kill-switch status (`envKillSwitch`) separately from the runtime Redis
+ * kill switch (`runtimeKillSwitch`), and fails closed (`killSwitch: true`) when Redis is
+ * unavailable or its kill-switch query fails/times out so unavailable is never conflated
+ * with verified-inactive.
+ */
+export async function getAiBudgetStatus(
+  keyPrefix?: string
+): Promise<AiBudgetStatusReport> {
+  const envKillSwitch = getAiBudgetConfig().disabled;
+  const inspection = await inspectRuntimeKillSwitch(keyPrefix);
+
+  if (envKillSwitch || inspection.runtimeKillSwitch === "active") {
+    return {
+      state: "disabled",
+      killSwitch: true,
+      envKillSwitch,
+      redisAvailable: inspection.redisAvailable,
+      runtimeKillSwitch: inspection.runtimeKillSwitch,
+    };
+  }
+
+  if (inspection.runtimeKillSwitch === "unknown") {
+    return {
+      state: "unknown",
+      killSwitch: true,
+      envKillSwitch: false,
+      redisAvailable: false,
+      runtimeKillSwitch: "unknown",
+    };
+  }
+
+  if (inspection.runtimeKillSwitch === "unavailable") {
+    return {
+      state: "cached_only",
+      killSwitch: true,
+      envKillSwitch: false,
+      redisAvailable: false,
+      runtimeKillSwitch: "unavailable",
+    };
+  }
+
+  return {
+    state: "full",
+    killSwitch: false,
+    envKillSwitch: false,
+    redisAvailable: true,
+    runtimeKillSwitch: "inactive",
+  };
 }

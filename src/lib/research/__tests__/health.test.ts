@@ -254,4 +254,114 @@ describe("Phase 1.1 — GET /api/research/health", () => {
     }
     assert.equal(got429, true);
   });
+
+  it("attaches sanitized infrastructure telemetry via route GET only after auth and rate limit pass", async () => {
+    const origFetch = globalThis.fetch;
+    const secretRedisUrl = "https://telemetry-secret.upstash.io";
+    const secretRedisToken = "upstash-secret-token-never-expose";
+
+    try {
+      // Pre-auth 503 (missing admin token) must NOT trigger Redis or leak telemetry
+      let redisQueries = 0;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        redisQueries += 1;
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const parsed = JSON.parse(String(init?.body ?? "[]")) as unknown;
+        const handleCmd = (cmdArr: unknown[]) => {
+          const cmd = String(cmdArr[0] ?? "").toUpperCase();
+          if (cmd === "GET") return { result: "1" };
+          if (cmd === "EVALSHA") return { error: "NOSCRIPT" };
+          if (cmd === "EVAL") return { result: [59, 60] };
+          return { result: null };
+        };
+        if (url.endsWith("/pipeline") && Array.isArray(parsed)) {
+          return new Response(
+            JSON.stringify(parsed.map((c) => handleCmd(c as unknown[]))),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(
+          JSON.stringify(handleCmd(Array.isArray(parsed) ? parsed : [])),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }) as typeof fetch;
+
+      setEnv({
+        NODE_ENV: "production",
+        MARKTICKR_ADMIN_TOKEN: undefined,
+        MARKTICKR_IP_HASH_SALT: IP_SALT,
+        UPSTASH_REDIS_REST_URL: secretRedisUrl,
+        UPSTASH_REDIS_REST_TOKEN: secretRedisToken,
+        DATABASE_URL: undefined,
+      });
+
+      const unconfiguredAdminRes = await researchHealthGet(
+        new Request("https://marktickr.app/api/research/health", {
+          headers: { "x-vercel-forwarded-for": "203.0.113.70" },
+        })
+      );
+      assert.equal(unconfiguredAdminRes.status, 503);
+      assert.equal(unconfiguredAdminRes.headers.get("Cache-Control"), "no-store");
+      const preAuthText = await unconfiguredAdminRes.text();
+      assert.equal(preAuthText.includes("infrastructure"), false);
+      assert.equal(redisQueries, 0);
+
+      // Authenticated DB-unconfigured 503 passes auth & rate limit -> includes infrastructure
+      // and accurately reports runtime Redis kill switch from mtk:ai:disabled
+      setEnv({
+        MARKTICKR_ADMIN_TOKEN: ADMIN_TOKEN,
+      });
+
+      const authedRes = await researchHealthGet(
+        new Request("https://marktickr.app/api/research/health", {
+          headers: {
+            "x-vercel-forwarded-for": "203.0.113.71",
+            Authorization: `Bearer ${ADMIN_TOKEN}`,
+          },
+        })
+      );
+      assert.equal(authedRes.status, 503);
+      assert.equal(authedRes.headers.get("Cache-Control"), "no-store");
+      assert.ok(authedRes.headers.get("X-RateLimit-Limit"));
+      assert.ok(redisQueries >= 1);
+
+      const authedText = await authedRes.text();
+      assert.equal(authedText.includes(secretRedisUrl), false);
+      assert.equal(authedText.includes(secretRedisToken), false);
+      assert.equal(authedText.includes(ADMIN_TOKEN), false);
+      assert.equal(authedText.includes("mtk:ai:disabled"), false);
+
+      const authedJson = JSON.parse(authedText) as {
+        ok: boolean;
+        configured: boolean;
+        status: string;
+        infrastructure: {
+          redis: { status: string };
+          aiBudget: {
+            state: string;
+            killSwitch: boolean;
+            envKillSwitch: boolean;
+            runtimeKillSwitch: string;
+          };
+          rateLimit: { distributedEnabled: boolean };
+        };
+      };
+      assert.equal(authedJson.ok, false);
+      assert.equal(authedJson.configured, false);
+      assert.equal(authedJson.status, "unconfigured");
+      assert.equal(authedJson.infrastructure.redis.status, "healthy");
+      assert.equal(authedJson.infrastructure.aiBudget.state, "disabled");
+      assert.equal(authedJson.infrastructure.aiBudget.killSwitch, true);
+      assert.equal(authedJson.infrastructure.aiBudget.envKillSwitch, false);
+      assert.equal(authedJson.infrastructure.aiBudget.runtimeKillSwitch, "active");
+      assert.equal(authedJson.infrastructure.rateLimit.distributedEnabled, true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

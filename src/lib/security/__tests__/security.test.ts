@@ -5,6 +5,7 @@ import {
   estimateGeminiMicroUsd,
   estimateWorstCaseAiTokens,
   getAiBudgetKeys,
+  getAiBudgetStatus,
   isKillSwitchFlagActive,
   issueVerifiedCacheProof,
   isVerifiedCacheHit,
@@ -18,6 +19,7 @@ import {
   checkEndpointRateLimits,
   checkRateLimit,
   getEmergencyBucketCountForTests,
+  getRateLimitStatus,
   resetRateLimitStateForTests,
   resolveRateLimitBasePrefix,
   type RateLimitRule,
@@ -25,6 +27,7 @@ import {
 import {
   getRedisConfigSignature,
   getRedisConfigStatus,
+  getRedisHealthReport,
   getUpstashRedis,
   resetRedisClientForTests,
 } from "../redis";
@@ -905,5 +908,180 @@ describe("Phase 1.1 Security — Rate limiting, Degraded LRU & Global Emergency 
       "mtk:budget:2026-12-11:reqs"
     );
     assert.equal(resolveRateLimitBasePrefix("mtk:it:run1"), "mtk:rl");
+  });
+});
+
+describe("Security telemetry — kill switch, Redis health, and rate-limit status", () => {
+  it("reports enabled, disabled, unavailable, and fail-closed unknown kill-switch states without exposing secrets", async () => {
+    const origFetch = globalThis.fetch;
+    const secretUrl = "https://secret-telemetry-host.upstash.io";
+    const secretToken = "super-secret-upstash-rest-token-value";
+
+    try {
+      // 1. Unavailable (Redis unconfigured): must fail closed on killSwitch and never claim inactive
+      setTestEnv({
+        NODE_ENV: "production",
+        VERCEL: "1",
+        UPSTASH_REDIS_REST_URL: undefined,
+        UPSTASH_REDIS_REST_TOKEN: undefined,
+        MARKTICKR_AI_DISABLED: undefined,
+      });
+      resetRedisClientForTests();
+      const unavailableStatus = await getAiBudgetStatus();
+      assert.deepEqual(unavailableStatus, {
+        state: "cached_only",
+        killSwitch: true,
+        envKillSwitch: false,
+        redisAvailable: false,
+        runtimeKillSwitch: "unavailable",
+      });
+      assert.notEqual(unavailableStatus.killSwitch, false);
+      assert.notEqual(unavailableStatus.runtimeKillSwitch, "inactive");
+      assert.equal(getRedisHealthReport().status, "unavailable");
+      assert.equal(getRateLimitStatus().distributedEnabled, false);
+
+      // 1b. Environment kill switch active while Redis is unavailable
+      setTestEnv({ MARKTICKR_AI_DISABLED: "true" });
+      const envOnlyDisabledStatus = await getAiBudgetStatus();
+      assert.deepEqual(envOnlyDisabledStatus, {
+        state: "disabled",
+        killSwitch: true,
+        envKillSwitch: true,
+        redisAvailable: false,
+        runtimeKillSwitch: "unavailable",
+      });
+
+      // 2. Enabled (Redis healthy, mtk:ai:disabled unset/null)
+      setTestEnv({
+        NODE_ENV: "production",
+        VERCEL: "1",
+        UPSTASH_REDIS_REST_URL: secretUrl,
+        UPSTASH_REDIS_REST_TOKEN: secretToken,
+        MARKTICKR_AI_DISABLED: undefined,
+      });
+      resetRedisClientForTests();
+      let remoteKillValue: unknown = null;
+      let shouldThrowRedis = false;
+      let shouldTimeoutRedis = false;
+      const requestedKeys: string[] = [];
+
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (shouldThrowRedis) {
+          throw new Error("Simulated Upstash network failure");
+        }
+        if (shouldTimeoutRedis) {
+          return await new Promise<Response>(() => {
+            // Never resolves so withTimeout(BUDGET_OP_TIMEOUT_MS) triggers timeout
+          });
+        }
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const parsed = JSON.parse(String(init?.body ?? "[]")) as unknown;
+
+        const handleCmd = (cmdArr: unknown[]) => {
+          const cmd = String(cmdArr[0] ?? "").toUpperCase();
+          if (cmd === "GET") {
+            requestedKeys.push(String(cmdArr[1] ?? ""));
+            return { result: remoteKillValue };
+          }
+          return { result: null };
+        };
+
+        if (url.endsWith("/pipeline") && Array.isArray(parsed)) {
+          return new Response(
+            JSON.stringify(parsed.map((cmd) => handleCmd(cmd as unknown[]))),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify(handleCmd(Array.isArray(parsed) ? parsed : [])),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }) as typeof fetch;
+
+      const enabledStatus = await getAiBudgetStatus();
+      assert.deepEqual(enabledStatus, {
+        state: "full",
+        killSwitch: false,
+        envKillSwitch: false,
+        redisAvailable: true,
+        runtimeKillSwitch: "inactive",
+      });
+      assert.deepEqual(requestedKeys, ["mtk:ai:disabled"]);
+      assert.equal(getRedisHealthReport().status, "healthy");
+      assert.equal(getRateLimitStatus().distributedEnabled, true);
+
+      // 3a. Disabled via runtime Redis kill switch ("1" and boolean true)
+      remoteKillValue = "1";
+      const redisDisabledStr = await getAiBudgetStatus();
+      assert.deepEqual(redisDisabledStr, {
+        state: "disabled",
+        killSwitch: true,
+        envKillSwitch: false,
+        redisAvailable: true,
+        runtimeKillSwitch: "active",
+      });
+
+      remoteKillValue = true;
+      const redisDisabledBool = await getAiBudgetStatus();
+      assert.equal(redisDisabledBool.state, "disabled");
+      assert.equal(redisDisabledBool.killSwitch, true);
+      assert.equal(redisDisabledBool.envKillSwitch, false);
+      assert.equal(redisDisabledBool.runtimeKillSwitch, "active");
+
+      // 3b. Disabled via MARKTICKR_AI_DISABLED env override while Redis runtime kill switch is inactive
+      remoteKillValue = null;
+      setTestEnv({ MARKTICKR_AI_DISABLED: "true" });
+      const envDisabledStatus = await getAiBudgetStatus();
+      assert.deepEqual(envDisabledStatus, {
+        state: "disabled",
+        killSwitch: true,
+        envKillSwitch: true,
+        redisAvailable: true,
+        runtimeKillSwitch: "inactive",
+      });
+
+      // 4a. Unknown on Redis network error -> fail closed and distinguishable from unavailable
+      setTestEnv({ MARKTICKR_AI_DISABLED: undefined });
+      shouldThrowRedis = true;
+      const unknownErrorStatus = await getAiBudgetStatus();
+      assert.deepEqual(unknownErrorStatus, {
+        state: "unknown",
+        killSwitch: true,
+        envKillSwitch: false,
+        redisAvailable: false,
+        runtimeKillSwitch: "unknown",
+      });
+      assert.notEqual(unknownErrorStatus.runtimeKillSwitch, unavailableStatus.runtimeKillSwitch);
+
+      // 4b. Unknown on Redis query timeout -> fail closed
+      shouldThrowRedis = false;
+      shouldTimeoutRedis = true;
+      const unknownTimeoutStatus = await getAiBudgetStatus();
+      assert.deepEqual(unknownTimeoutStatus, {
+        state: "unknown",
+        killSwitch: true,
+        envKillSwitch: false,
+        redisAvailable: false,
+        runtimeKillSwitch: "unknown",
+      });
+
+      // Verify zero secret or internal-key leakage across all telemetry helpers
+      const serialized = JSON.stringify({
+        aiBudget: unknownTimeoutStatus,
+        redis: getRedisHealthReport(),
+        rateLimit: getRateLimitStatus(),
+      });
+      assert.equal(serialized.includes(secretUrl), false);
+      assert.equal(serialized.includes(secretToken), false);
+      assert.equal(serialized.includes("mtk:ai:disabled"), false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

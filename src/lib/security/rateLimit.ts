@@ -617,6 +617,24 @@ export function getEmergencyBucketCountForTests(): number {
 }
 
 /**
+ * Returns rate-limit enforcement status distinguishing distributed from fallback.
+ * Never reveals bucket keys, identifiers, or internal timestamps.
+ */
+export function getRateLimitStatus(): {
+  distributedEnabled: boolean;
+  emergencyBucketCount: number;
+  globalEmergencyCaps: Record<EndpointLimitKind, number>;
+} {
+  const redis = getUpstashRedis();
+  const distributedEnabled = redis !== null;
+  return {
+    distributedEnabled,
+    emergencyBucketCount: emergencyWindows.size,
+    globalEmergencyCaps: { ...GLOBAL_EMERGENCY_CAPS },
+  };
+}
+
+/**
  * Clears in-memory limiter caches (intended for unit tests).
  */
 export function resetRateLimitStateForTests(): void {

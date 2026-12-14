@@ -131,6 +131,31 @@ export function getUpstashRedis(): Redis | null {
 }
 
 /**
+ * Returns Redis connectivity and configuration health info.
+ * Never exposes URL, token, or connection details.
+ */
+export function getRedisHealthReport(): {
+  status: "healthy" | "unavailable" | "misconfigured" | "unknown";
+  reason?:
+    | "missing_url"
+    | "missing_token"
+    | "invalid_url"
+    | "insecure_protocol";
+} {
+  const status = evaluateRedisConfig().status;
+  if (!status.configured) {
+    return {
+      status: status.reason === "missing_url" ? "unavailable" : "misconfigured",
+      reason: status.reason,
+    };
+  }
+  if (status.valid) {
+    return { status: "healthy" };
+  }
+  return { status: "misconfigured", reason: status.reason };
+}
+
+/**
  * Resets cached Redis client state (intended for unit tests).
  */
 export function resetRedisClientForTests(): void {
